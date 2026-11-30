@@ -11,7 +11,7 @@
     "dev:mcp": "NODE_ENV=development electron . --mcp-server",
     "build": "npm run build:vite && npm run build:electron",
     "build:vite": "vite build",
-    "build:electron": "electron-builder",
+    "build:electron": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
     "build:win": "npm run build:vite && electron-builder --win nsis --x64",
     "preview": "vite preview",
     "release": "bash scripts/release.sh"
