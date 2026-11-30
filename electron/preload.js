@@ -115,6 +115,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openReminderAttachment: (id) => ipcRenderer.invoke('reminderAttachment:open', id),
   deleteReminderAttachment: (id) => ipcRenderer.invoke('reminderAttachment:delete', id),
 
+  // ===== 报销台账 =====
+  listExpenses: () => ipcRenderer.invoke('expense:list'),
+  createExpense: (data) => ipcRenderer.invoke('expense:create', data),
+  updateExpense: (id, data) => ipcRenderer.invoke('expense:update', id, data),
+  deleteExpense: (id) => ipcRenderer.invoke('expense:delete', id),
+  restoreExpense: (id) => ipcRenderer.invoke('expense:restore', id),
+  pickExpenseReceipts: () => ipcRenderer.invoke('expenseReceipt:pick'),
+  addExpenseReceiptFile: (expenseId, file) => ipcRenderer.invoke('expenseReceipt:addFile', expenseId, file),
+  openExpenseReceipt: (id) => ipcRenderer.invoke('expenseReceipt:open', id),
+  deleteExpenseReceipt: (id) => ipcRenderer.invoke('expenseReceipt:delete', id),
+  renameExpenseReceipt: (id, name) => ipcRenderer.invoke('expenseReceipt:rename', id, name),
+  saveExpenseReceipt: (id) => ipcRenderer.invoke('expenseReceipt:saveAs', id),
+  exportExpenseReceipts: (expenseId) => ipcRenderer.invoke('expenseReceipt:exportAll', expenseId),
+  listExpenseFunds: () => ipcRenderer.invoke('expenseFund:list'),
+  createExpenseFund: (data) => ipcRenderer.invoke('expenseFund:create', data),
+  updateExpenseFund: (id, data) => ipcRenderer.invoke('expenseFund:update', id, data),
+  deleteExpenseFund: (id) => ipcRenderer.invoke('expenseFund:delete', id),
+  listExpenseTags: () => ipcRenderer.invoke('expenseTag:list'),
+  createExpenseTag: (data) => ipcRenderer.invoke('expenseTag:create', data),
+  updateExpenseTag: (id, data) => ipcRenderer.invoke('expenseTag:update', id, data),
+  deleteExpenseTag: (id) => ipcRenderer.invoke('expenseTag:delete', id),
+
   // ===== 应用更新 =====
   getAppVersion: () => ipcRenderer.invoke('update:version'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),

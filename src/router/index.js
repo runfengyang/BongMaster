@@ -4,6 +4,8 @@ import ProjectWorkspaceView from '@views/ProjectWorkspaceView.vue'
 import TaskBoardView from '@views/TaskBoardView.vue'
 import CalendarView from '@views/CalendarView.vue'
 import RemindersView from '@views/RemindersView.vue'
+import ExpensesView from '@views/ExpensesView.vue'
+import ExpenseTagsView from '@views/ExpenseTagsView.vue'
 import EntertainmentPlaceholder from '@views/EntertainmentPlaceholder.vue'
 import NotepadView from '@views/NotepadView.vue'
 import HabitView from '@views/HabitView.vue'
@@ -14,6 +16,8 @@ const routes = [
   { path: '/calendar', name: 'Calendar', component: CalendarView },
   { path: '/tasks', name: 'Tasks', component: TaskBoardView },
   { path: '/reminders', name: 'Reminders', component: RemindersView },
+  { path: '/expenses', name: 'Expenses', component: ExpensesView },
+  { path: '/expenses/tags', name: 'ExpenseTags', component: ExpenseTagsView },
   { path: '/daily-tasks', redirect: '/reminders' },
   { path: '/habits', name: 'Habits', component: HabitView },
   { path: '/entertainment', name: 'Entertainment', component: EntertainmentPlaceholder },

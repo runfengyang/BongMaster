@@ -1503,6 +1503,226 @@ class McpServerService {
           },
           required: ['lunar_year', 'lunar_month', 'lunar_day']
         }
+      },
+      {
+        name: 'list_expenses',
+        description: '列出报销台账记录（金额、经费、状态、提交/到账日期、凭证数量），可按状态或经费过滤',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            status: { type: 'string', enum: ['待凭证', '待提交', '审批中', '已到账', '已退回'], description: '按状态过滤' },
+            fund: { type: 'string', description: '按经费名称过滤' },
+            fund_id: { type: ['number', 'string'], description: '按经费ID过滤，传 none 只看未指定经费的记录' },
+            from: { type: 'string', description: '发生日不早于 YYYY-MM-DD' },
+            to: { type: 'string', description: '发生日不晚于 YYYY-MM-DD' }
+          }
+        }
+      },
+      {
+        name: 'create_expense',
+        description: '记录一笔待报销费用（金额、事项、经费来源），状态默认待凭证',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            item: { type: 'string', description: '事项，如「顺丰寄样品」' },
+            amount: { type: 'number', description: '金额，单位元' },
+            fund: { type: 'string', description: '经费来源名称，需已在 App 里创建' },
+            fund_id: { type: ['number', 'null'], description: '经费ID，优先于 fund；null 表示无经费' },
+            spent_on: { type: 'string', description: '费用发生日 YYYY-MM-DD，默认今天' },
+            status: { type: 'string', enum: ['待凭证', '待提交', '审批中', '已到账', '已退回'], description: '状态，默认待凭证' },
+            submitted_on: { type: 'string', description: '提交财务日期 YYYY-MM-DD' },
+            reimbursed_on: { type: 'string', description: '到账日期 YYYY-MM-DD' },
+            note: { type: 'string', description: '备注：发票号、报销单号、经办人…' },
+            tags: { type: 'string', description: '标签，多个用逗号分隔；不存在的会自动创建' }
+          },
+          required: ['item', 'amount']
+        }
+      },
+      {
+        name: 'update_expense',
+        description: '修改一笔报销，常用于推进状态：待凭证 → 待提交 → 审批中 → 已到账（或已退回）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            expense_id: { type: 'number', description: '报销记录ID' },
+            item: { type: 'string', description: '事项' },
+            amount: { type: 'number', description: '金额' },
+            fund: { type: 'string', description: '经费来源名称' },
+            fund_id: { type: ['number', 'null'], description: '经费ID，优先于 fund；传 null 清空经费' },
+            spent_on: { type: 'string', description: '费用发生日 YYYY-MM-DD' },
+            status: { type: 'string', enum: ['待凭证', '待提交', '审批中', '已到账', '已退回'], description: '状态' },
+            submitted_on: { type: 'string', description: '提交日期 YYYY-MM-DD' },
+            reimbursed_on: { type: 'string', description: '到账日期 YYYY-MM-DD' },
+            note: { type: 'string', description: '备注' },
+            tags: { type: 'string', description: '标签，多个用逗号分隔；传空字符串清空' }
+          },
+          required: ['expense_id']
+        }
+      },
+      {
+        name: 'delete_expense',
+        description: '删除一笔报销记录（软删除，可在 App 里撤回或恢复）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            expense_id: { type: 'number', description: '报销记录ID' }
+          },
+          required: ['expense_id']
+        }
+      },
+      {
+        name: 'restore_expense',
+        description: '恢复一笔被删除的报销记录',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            expense_id: { type: 'number', description: '报销记录ID' }
+          },
+          required: ['expense_id']
+        }
+      },
+      {
+        name: 'get_expense',
+        description: '查看单笔报销的完整信息：金额、经费、状态、各日期、备注、标签、凭证文件列表',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            expense_id: { type: 'number', description: '报销记录ID' }
+          },
+          required: ['expense_id']
+        }
+      },
+      {
+        name: 'list_expense_funds',
+        description: '列出经费项目：总额、已用、剩余、起止时间、笔数',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_expense_fund',
+        description: '创建经费项目（可设总额与起止时间），报销记账前经费必须已存在',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: '经费名称，如「国自然青年」' },
+            budget: { type: 'number', description: '总额，0 或留空表示不限额' },
+            start_date: { type: 'string', description: '开始日期 YYYY-MM-DD' },
+            end_date: { type: 'string', description: '结束日期 YYYY-MM-DD' },
+            note: { type: 'string', description: '备注：项目编号、负责人…' }
+          },
+          required: ['name']
+        }
+      },
+      {
+        name: 'update_expense_fund',
+        description: '修改经费项目（名称、总额、起止时间、备注）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            fund_id: { type: 'number', description: '经费ID' },
+            name: { type: 'string', description: '新名称' },
+            budget: { type: 'number', description: '总额' },
+            start_date: { type: 'string', description: '开始日期 YYYY-MM-DD，传空字符串清除' },
+            end_date: { type: 'string', description: '结束日期 YYYY-MM-DD，传空字符串清除' },
+            note: { type: 'string', description: '备注' }
+          },
+          required: ['fund_id']
+        }
+      },
+      {
+        name: 'delete_expense_fund',
+        description: '删除经费项目；它名下的报销记录会回到「未指定」，不会被删除',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            fund_id: { type: 'number', description: '经费ID' }
+          },
+          required: ['fund_id']
+        }
+      },
+      {
+        name: 'list_expense_tags',
+        description: '列出报销标签及各自的使用次数',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_expense_tag',
+        description: '创建报销标签',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: '标签名' }
+          },
+          required: ['name']
+        }
+      },
+      {
+        name: 'update_expense_tag',
+        description: '重命名报销标签',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            tag_id: { type: 'number', description: '标签ID' },
+            name: { type: 'string', description: '新标签名' }
+          },
+          required: ['tag_id', 'name']
+        }
+      },
+      {
+        name: 'delete_expense_tag',
+        description: '删除报销标签（只解除关联，不删报销记录）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            tag_id: { type: 'number', description: '标签ID' }
+          },
+          required: ['tag_id']
+        }
+      },
+      {
+        name: 'add_expense_receipt',
+        description: '给某笔报销添加凭证：传本地文件路径，文件会被复制进 App 的凭证库',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            expense_id: { type: 'number', description: '报销记录ID' },
+            file_path: { type: 'string', description: '本地文件绝对路径（PDF / 图片）' }
+          },
+          required: ['expense_id', 'file_path']
+        }
+      },
+      {
+        name: 'rename_expense_receipt',
+        description: '重命名某个报销凭证',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            receipt_id: { type: 'number', description: '凭证ID（见 get_expense）' },
+            name: { type: 'string', description: '新文件名' }
+          },
+          required: ['receipt_id', 'name']
+        }
+      },
+      {
+        name: 'delete_expense_receipt',
+        description: '删除某个报销凭证（含磁盘文件）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            receipt_id: { type: 'number', description: '凭证ID' }
+          },
+          required: ['receipt_id']
+        }
+      },
+      {
+        name: 'export_expense_receipts',
+        description: '把凭证打包成 zip；不传 expense_id 就导出全部',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            expense_id: { type: 'number', description: '只导出这一笔，省略则导出全部' },
+            target_path: { type: 'string', description: 'zip 保存路径，省略则存到下载文件夹' }
+          }
+        }
       }
     ]
   }
@@ -2588,6 +2808,233 @@ class McpServerService {
         const { LunarDay } = await import('tyme4ts')
         const solar = LunarDay.fromYmd(args.lunar_year, args.lunar_month, args.lunar_day).getSolarDay()
         return `农历 ${args.lunar_year} 年 ${args.lunar_month} 月 ${args.lunar_day} 日 = 阳历 ${solar.getYear()}-${String(solar.getMonth()).padStart(2, '0')}-${String(solar.getDay()).padStart(2, '0')}`
+      }
+
+      case 'list_expenses': {
+        let rows = this.dbService.listExpenses()
+        if (args.status) rows = rows.filter(row => row.status === args.status)
+        if (args.fund) rows = rows.filter(row => (row.fund || '') === args.fund)
+        if (args.fund_id !== undefined && args.fund_id !== null) {
+          rows = args.fund_id === 'none'
+            ? rows.filter(row => !row.fund_id)
+            : rows.filter(row => row.fund_id === Number(args.fund_id))
+        }
+        if (args.from) rows = rows.filter(row => row.spent_on >= args.from)
+        if (args.to) rows = rows.filter(row => row.spent_on <= args.to)
+        if (!rows.length) return '暂无报销记录'
+        const total = rows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0)
+        const lines = rows.map(row => {
+          const parts = [
+            `ID: ${row.id}`,
+            row.spent_on,
+            row.item,
+            `¥${(Number(row.amount) || 0).toFixed(2)}`,
+            row.status
+          ]
+          if (row.fund) parts.push(row.fund)
+          if (row.submitted_on) parts.push(`提交 ${row.submitted_on}`)
+          if (row.reimbursed_on) parts.push(`到账 ${row.reimbursed_on}`)
+          if (row.tags?.length) parts.push(`标签 ${row.tags.map(tag => tag.name).join('、')}`)
+          parts.push(`凭证 ${row.receipts?.length || 0} 个`)
+          if (row.note) parts.push(row.note)
+          return parts.join(' | ')
+        })
+        const byStatus = {}
+        for (const row of rows) {
+          const key = row.status
+          byStatus[key] = (byStatus[key] || 0) + (Number(row.amount) || 0)
+        }
+        const statusLine = Object.entries(byStatus)
+          .map(([key, value]) => `${key} ¥${value.toFixed(2)}`)
+          .join(' · ')
+        return `${lines.join('\n')}\n合计 ${rows.length} 笔：¥${total.toFixed(2)}（${statusLine}）`
+      }
+
+      case 'get_expense': {
+        const row = this.dbService.getExpense(args.expense_id)
+        if (!row) throw new Error(`报销记录ID ${args.expense_id} 不存在`)
+        const lines = [
+          `ID: ${row.id}`,
+          `事项: ${row.item}`,
+          `金额: ¥${(Number(row.amount) || 0).toFixed(2)}`,
+          `状态: ${row.status}`,
+          `发生日: ${row.spent_on}`,
+          `经费: ${row.fund ? `${row.fund}（ID: ${row.fund_id}）` : '未指定'}`,
+          `提交: ${row.submitted_on || '—'}`,
+          `到账: ${row.reimbursed_on || '—'}`,
+          `标签: ${row.tags?.length ? row.tags.map(tag => `${tag.name}(ID:${tag.id})`).join('、') : '—'}`,
+          `备注: ${row.note || '—'}`
+        ]
+        const receipts = row.receipts?.length
+          ? row.receipts.map(receipt => `  - ID ${receipt.id} | ${receipt.original_filename} | ${Math.round((receipt.file_size || 0) / 1024)} KB`).join('\n')
+          : '  （无）'
+        return `${lines.join('\n')}\n凭证:\n${receipts}`
+      }
+
+      case 'list_expense_funds': {
+        const funds = this.dbService.listExpenseFunds()
+        if (!funds.length) return '暂无经费项目'
+        return funds.map(fund => {
+          const parts = [`ID: ${fund.id}`, fund.name]
+          if (fund.budget) {
+            const used = Number(fund.used_amount) || 0
+            parts.push(`已用 ¥${used.toFixed(2)} / ¥${Number(fund.budget).toFixed(2)}`, `剩 ¥${(fund.budget - used).toFixed(2)}`)
+          } else {
+            parts.push(`未设总额（已用 ¥${(Number(fund.used_amount) || 0).toFixed(2)}）`)
+          }
+          if (fund.start_date || fund.end_date) parts.push(`${fund.start_date || '—'} → ${fund.end_date || '—'}`)
+          parts.push(`${fund.expense_count || 0} 笔`)
+          if (fund.note) parts.push(fund.note)
+          return parts.join(' | ')
+        }).join('\n')
+      }
+
+      case 'create_expense_fund': {
+        const fund = this.dbService.createExpenseFund({
+          name: args.name,
+          budget: args.budget,
+          start_date: args.start_date,
+          end_date: args.end_date,
+          note: args.note
+        })
+        return `已创建经费：${fund.name}（ID: ${fund.id}${fund.budget ? `，总额 ¥${Number(fund.budget).toFixed(2)}` : ''}）`
+      }
+
+      case 'update_expense_fund': {
+        const existing = this.dbService.listExpenseFunds().find(fund => fund.id === args.fund_id)
+        if (!existing) throw new Error(`经费ID ${args.fund_id} 不存在`)
+        const fund = this.dbService.updateExpenseFund(args.fund_id, {
+          name: args.name,
+          budget: args.budget,
+          start_date: args.start_date,
+          end_date: args.end_date,
+          note: args.note
+        })
+        return `已更新经费：${fund.name}（ID: ${fund.id}）`
+      }
+
+      case 'delete_expense_fund': {
+        const existing = this.dbService.listExpenseFunds().find(fund => fund.id === args.fund_id)
+        if (!existing) throw new Error(`经费ID ${args.fund_id} 不存在`)
+        this.dbService.deleteExpenseFund(args.fund_id)
+        return `已删除经费：${existing.name}（${existing.expense_count || 0} 笔记录回到「未指定」）`
+      }
+
+      case 'list_expense_tags': {
+        const tags = this.dbService.listExpenseTags()
+        if (!tags.length) return '暂无报销标签'
+        return tags.map(tag => `ID: ${tag.id} | ${tag.name} | ${tag.expense_count || 0} 笔`).join('\n')
+      }
+
+      case 'create_expense_tag': {
+        const tag = this.dbService.createExpenseTag({ name: args.name })
+        return `已创建标签：${tag.name}（ID: ${tag.id}）`
+      }
+
+      case 'update_expense_tag': {
+        const tag = this.dbService.updateExpenseTag(args.tag_id, { name: args.name })
+        return `已重命名标签：${tag.name}（ID: ${tag.id}）`
+      }
+
+      case 'delete_expense_tag': {
+        const tag = this.dbService.listExpenseTags().find(item => item.id === args.tag_id)
+        if (!tag) throw new Error(`标签ID ${args.tag_id} 不存在`)
+        this.dbService.deleteExpenseTag(args.tag_id)
+        return `已删除标签：${tag.name}（${tag.expense_count || 0} 笔记录解除关联）`
+      }
+
+      case 'add_expense_receipt': {
+        const expense = this.dbService.getExpense(args.expense_id)
+        if (!expense) throw new Error(`报销记录ID ${args.expense_id} 不存在`)
+        const filePath = path.resolve(String(args.file_path || ''))
+        if (!fs.existsSync(filePath)) throw new Error(`文件不存在：${filePath}`)
+        const stat = fs.statSync(filePath)
+        if (!stat.isFile()) throw new Error('只能添加文件')
+        if (stat.size > 50 * 1024 * 1024) throw new Error('单个凭证不能超过 50MB')
+        const ext = path.extname(filePath).toLowerCase()
+        const mime = {
+          '.pdf': 'application/pdf',
+          '.png': 'image/png',
+          '.jpg': 'image/jpeg',
+          '.jpeg': 'image/jpeg',
+          '.webp': 'image/webp',
+          '.heic': 'image/heic'
+        }[ext] || 'application/octet-stream'
+        const receipt = this.dbService.addExpenseReceipt(args.expense_id, {
+          name: path.basename(filePath),
+          buffer: fs.readFileSync(filePath),
+          mime_type: mime
+        })
+        return `已添加凭证：${receipt.original_filename}（ID: ${receipt.id}，${Math.round((receipt.file_size || 0) / 1024)} KB）到「${expense.item}」`
+      }
+
+      case 'rename_expense_receipt': {
+        const receipt = this.dbService.renameExpenseReceipt(args.receipt_id, args.name)
+        return `已重命名凭证：${receipt.original_filename}（ID: ${receipt.id}）`
+      }
+
+      case 'delete_expense_receipt': {
+        const receipt = this.dbService.getExpenseReceiptById(args.receipt_id)
+        if (!receipt) throw new Error(`凭证ID ${args.receipt_id} 不存在`)
+        this.dbService.deleteExpenseReceipt(args.receipt_id)
+        return `已删除凭证：${receipt.original_filename}`
+      }
+
+      case 'export_expense_receipts': {
+        const stamp = new Date().toISOString().slice(0, 10)
+        const target = args.target_path
+          ? path.resolve(String(args.target_path))
+          : path.join(require('os').homedir(), 'Downloads', `报销凭证-${stamp}.zip`)
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        const info = await this.dbService.zipExpenseReceipts(target, args.expense_id || null)
+        return `已导出 ${info.files} 个凭证到 ${target}`
+      }
+
+      case 'create_expense': {
+        const row = this.dbService.createExpense({
+          item: args.item,
+          amount: args.amount,
+          fund: args.fund,
+          fund_id: args.fund_id,
+          spent_on: args.spent_on,
+          status: args.status,
+          submitted_on: args.submitted_on,
+          reimbursed_on: args.reimbursed_on,
+          note: args.note,
+          tag_ids: args.tags !== undefined ? this.dbService._resolveExpenseTagIds(args.tags) : undefined
+        })
+        return `已记录报销：${row.item} ¥${(Number(row.amount) || 0).toFixed(2)}（ID: ${row.id}，状态: ${row.status}${row.fund ? `，经费: ${row.fund}` : ''}）`
+      }
+
+      case 'update_expense': {
+        const existing = this.dbService.getExpense(args.expense_id)
+        if (!existing) throw new Error(`报销记录ID ${args.expense_id} 不存在`)
+        const row = this.dbService.updateExpense(args.expense_id, {
+          item: args.item,
+          amount: args.amount,
+          fund: args.fund,
+          fund_id: args.fund_id,
+          spent_on: args.spent_on,
+          status: args.status,
+          submitted_on: args.submitted_on,
+          reimbursed_on: args.reimbursed_on,
+          note: args.note,
+          tag_ids: args.tags !== undefined ? this.dbService._resolveExpenseTagIds(args.tags) : undefined
+        })
+        return `已更新报销：${row.item}（ID: ${row.id}，状态: ${row.status}${row.reimbursed_on ? `，到账 ${row.reimbursed_on}` : ''}）`
+      }
+
+      case 'delete_expense': {
+        const existing = this.dbService.getExpense(args.expense_id)
+        if (!existing) throw new Error(`报销记录ID ${args.expense_id} 不存在`)
+        this.dbService.deleteExpense(args.expense_id)
+        return `已删除报销：${existing.item} ¥${(Number(existing.amount) || 0).toFixed(2)}（ID: ${existing.id}，可恢复）`
+      }
+
+      case 'restore_expense': {
+        const restored = this.dbService.restoreExpense(args.expense_id)
+        if (!restored) throw new Error(`找不到已删除的报销ID ${args.expense_id}`)
+        return `已恢复报销：${restored.item} ¥${(Number(restored.amount) || 0).toFixed(2)}`
       }
 
       default:

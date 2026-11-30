@@ -741,6 +741,76 @@ const registerIpcHandlers = () => {
   })
   ipcMain.handle('reminderAttachment:delete', (event, id) => dbService.deleteReminderAttachment(id))
 
+  // ===== 报销台账 =====
+  ipcMain.handle('expense:list', () => dbService.listExpenses())
+  ipcMain.handle('expense:create', (event, data) => dbService.createExpense(data))
+  ipcMain.handle('expense:update', (event, id, data) => dbService.updateExpense(id, data))
+  ipcMain.handle('expense:delete', (event, id) => dbService.deleteExpense(id))
+  ipcMain.handle('expense:restore', (event, id) => dbService.restoreExpense(id))
+  ipcMain.handle('expenseReceipt:pick', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择报销凭证',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: '凭证', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'webp', 'heic'] }]
+    })
+    if (result.canceled || !result.filePaths.length) return { cancelled: true }
+    return result.filePaths.map((filePath) => {
+      const stat = fs.statSync(filePath)
+      if (stat.size > 50 * 1024 * 1024) throw new Error('单个凭证不能超过 50MB')
+      return {
+        name: path.basename(filePath),
+        size: stat.size,
+        mime_type: mimeForFile(filePath),
+        bufferBase64: fs.readFileSync(filePath).toString('base64')
+      }
+    })
+  })
+  ipcMain.handle('expenseReceipt:addFile', (event, expenseId, file) => dbService.addExpenseReceipt(expenseId, {
+    name: file?.name,
+    buffer: Buffer.from(file?.bufferBase64 || '', 'base64'),
+    mime_type: file?.mime_type
+  }))
+  ipcMain.handle('expenseReceipt:open', async (event, id) => {
+    const receipt = dbService.getExpenseReceiptById(id)
+    if (!receipt) return { success: false, error: '凭证不存在' }
+    const error = await shell.openPath(dbService.getExpenseReceiptPath(receipt))
+    return error ? { success: false, error } : { success: true }
+  })
+  ipcMain.handle('expenseReceipt:delete', (event, id) => dbService.deleteExpenseReceipt(id))
+  ipcMain.handle('expenseReceipt:rename', (event, id, name) => dbService.renameExpenseReceipt(id, name))
+  ipcMain.handle('expenseReceipt:saveAs', async (event, id) => {
+    const receipt = dbService.getExpenseReceiptById(id)
+    if (!receipt) return { success: false, error: '凭证不存在' }
+    const source = dbService.getExpenseReceiptPath(receipt)
+    if (!fs.existsSync(source)) return { success: false, error: '凭证文件已丢失' }
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '保存凭证',
+      defaultPath: path.join(app.getPath('downloads'), receipt.original_filename || 'receipt')
+    })
+    if (result.canceled || !result.filePath) return { cancelled: true }
+    fs.copyFileSync(source, result.filePath)
+    return { success: true, path: result.filePath }
+  })
+  ipcMain.handle('expenseReceipt:exportAll', async (event, expenseId) => {
+    const stamp = new Date().toISOString().slice(0, 10)
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: '导出报销凭证',
+      defaultPath: path.join(app.getPath('downloads'), `报销凭证-${stamp}.zip`),
+      filters: [{ name: 'Zip', extensions: ['zip'] }]
+    })
+    if (result.canceled || !result.filePath) return { cancelled: true }
+    const info = await dbService.zipExpenseReceipts(result.filePath, expenseId || null)
+    return { success: true, path: result.filePath, files: info.files }
+  })
+  ipcMain.handle('expenseFund:list', () => dbService.listExpenseFunds())
+  ipcMain.handle('expenseFund:create', (event, data) => dbService.createExpenseFund(data))
+  ipcMain.handle('expenseFund:update', (event, id, data) => dbService.updateExpenseFund(id, data))
+  ipcMain.handle('expenseFund:delete', (event, id) => dbService.deleteExpenseFund(id))
+  ipcMain.handle('expenseTag:list', () => dbService.listExpenseTags())
+  ipcMain.handle('expenseTag:create', (event, data) => dbService.createExpenseTag(data))
+  ipcMain.handle('expenseTag:update', (event, id, data) => dbService.updateExpenseTag(id, data))
+  ipcMain.handle('expenseTag:delete', (event, id) => dbService.deleteExpenseTag(id))
+
   // ===== 附件管理 =====
   ipcMain.handle('document:getByProjectId', (event, projectId) => dbService.getDocumentsByProjectId(projectId))
   ipcMain.handle('document:upload', async (event, projectId, fileData) => dbService.uploadDocument(projectId, fileData))

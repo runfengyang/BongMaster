@@ -6,6 +6,7 @@ const { v4: uuidv4, v5: uuidv5 } = require('uuid')
 const SYNC_UUID_NAMESPACE = 'DA7E25A2-8A3F-43D3-93E0-725F92AFD087'
 const SYNC_DEVICE_NAME = 'BongMaster Desktop'
 const SYNC_DEVICE_PLATFORM = 'electron'
+const EXPENSE_STATUSES = ['待凭证', '待提交', '审批中', '已到账', '已退回']
 const archiver = require('archiver')
 const extractZip = require('extract-zip')
 const { parseISO, isValid, getISODay, getDate, isWeekend, addDays, addMonths, addYears, format } = require('date-fns')
@@ -390,6 +391,97 @@ class DatabaseService {
       )
     `)
     this.db.exec('CREATE INDEX IF NOT EXISTS idx_reminder_attachments_task ON reminder_attachments(daily_task_id, deleted_at)')
+
+    // 报销台账（本地）
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        spent_on DATE NOT NULL,
+        amount REAL NOT NULL DEFAULT 0,
+        item TEXT NOT NULL,
+        fund TEXT DEFAULT '',
+        category TEXT DEFAULT '',
+        status TEXT DEFAULT '待凭证',
+        submitted_on DATE,
+        reimbursed_on DATE,
+        note TEXT DEFAULT '',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `)
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_expenses_spent ON expenses(spent_on)')
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS expense_receipts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        expense_id INTEGER NOT NULL,
+        filename TEXT NOT NULL,
+        original_filename TEXT NOT NULL,
+        file_size INTEGER DEFAULT 0,
+        mime_type TEXT,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        deleted_at DATETIME
+      )
+    `)
+    this.db.exec('CREATE INDEX IF NOT EXISTS idx_expense_receipts_expense ON expense_receipts(expense_id, deleted_at)')
+
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS expense_funds (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        note TEXT DEFAULT '',
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `)
+    this.ensureColumn('expense_funds', 'budget', 'REAL DEFAULT 0')
+    this.ensureColumn('expense_funds', 'start_date', 'TEXT')
+    this.ensureColumn('expense_funds', 'end_date', 'TEXT')
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS expense_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      )
+    `)
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS expense_tag_links (
+        expense_id INTEGER NOT NULL,
+        tag_id INTEGER NOT NULL,
+        PRIMARY KEY (expense_id, tag_id),
+        FOREIGN KEY (expense_id) REFERENCES expenses(id) ON DELETE CASCADE,
+        FOREIGN KEY (tag_id) REFERENCES expense_tags(id) ON DELETE CASCADE
+      )
+    `)
+    this.ensureColumn('expenses', 'fund_id', 'INTEGER')
+    this.ensureColumn('expenses', 'deleted_at', 'DATETIME')
+    this.db.exec(`UPDATE expenses SET fund = '' WHERE fund IS NULL`)
+    // 早期版本把经费存成自由文本，这里迁成经费项目
+    const legacyFunds = this.db.prepare(
+      "SELECT DISTINCT fund FROM expenses WHERE COALESCE(fund, '') <> '' AND fund_id IS NULL"
+    ).all()
+    for (const row of legacyFunds) {
+      const name = String(row.fund || '').trim()
+      if (!name) continue
+      const existing = this.db.prepare('SELECT id FROM expense_funds WHERE name = ?').get(name)
+      const fundId = existing
+        ? existing.id
+        : this.db.prepare('INSERT INTO expense_funds (name) VALUES (?)').run(name).lastInsertRowid
+      this.db.prepare('UPDATE expenses SET fund_id = ? WHERE fund_id IS NULL AND fund = ?').run(fundId, name)
+    }
+
+    // 类别与标签重复，历史类别转成同名标签
+    const legacyCategories = this.db.prepare(
+      "SELECT id, category FROM expenses WHERE COALESCE(category, '') <> ''"
+    ).all()
+    for (const row of legacyCategories) {
+      const name = String(row.category || '').trim()
+      if (!name) continue
+      const existing = this.db.prepare('SELECT id FROM expense_tags WHERE name = ?').get(name)
+      const tagId = existing
+        ? existing.id
+        : this.db.prepare('INSERT INTO expense_tags (name) VALUES (?)').run(name).lastInsertRowid
+      this.db.prepare('INSERT OR IGNORE INTO expense_tag_links (expense_id, tag_id) VALUES (?, ?)').run(row.id, tagId)
+      this.db.prepare("UPDATE expenses SET category = '' WHERE id = ?").run(row.id)
+    }
 
     // 提醒事项查询索引
     this.db.exec(`
@@ -4502,6 +4594,381 @@ class DatabaseService {
     this.db.prepare(
       'UPDATE reminder_attachments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?'
     ).run(id)
+    return { success: true }
+  }
+
+  // ===== 报销台账 =====
+
+  _expenseReceiptDir(expenseId) {
+    return path.join(this.uploadsDir, 'expenses', String(expenseId))
+  }
+
+  _dateOrNull(value) {
+    const raw = String(value || '').trim()
+    return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null
+  }
+
+  _expenseRows(where = '', params = []) {
+    const rows = this.db.prepare(`
+      SELECT e.*, COALESCE(f.name, '') AS fund
+      FROM expenses e
+      LEFT JOIN expense_funds f ON f.id = e.fund_id
+      WHERE e.deleted_at IS NULL ${where ? `AND ${where}` : ''}
+      ORDER BY e.spent_on DESC, e.id DESC
+    `).all(...params)
+    const receiptStmt = this.db.prepare(`
+      SELECT * FROM expense_receipts
+      WHERE expense_id = ? AND deleted_at IS NULL
+      ORDER BY created_at ASC, id ASC
+    `)
+    const tagStmt = this.db.prepare(`
+      SELECT t.id, t.name FROM expense_tag_links l
+      JOIN expense_tags t ON t.id = l.tag_id
+      WHERE l.expense_id = ?
+      ORDER BY t.name COLLATE NOCASE
+    `)
+    return rows.map(row => ({
+      ...row,
+      receipts: receiptStmt.all(row.id),
+      tags: tagStmt.all(row.id)
+    }))
+  }
+
+  listExpenses() {
+    return this._expenseRows()
+  }
+
+  getExpense(id) {
+    return this._expenseRows('e.id = ?', [id])[0] || null
+  }
+
+  restoreExpense(id) {
+    this.db.prepare('UPDATE expenses SET deleted_at = NULL WHERE id = ?').run(id)
+    return this.getExpense(id)
+  }
+
+  _normalizeExpense(data = {}, current = null) {
+    const today = format(new Date(), 'yyyy-MM-dd')
+    const pick = (key, fallback) => (data[key] !== undefined ? data[key] : (current ? current[key] : fallback))
+
+    const item = String(pick('item', '')).trim()
+    if (!item) throw new Error('请填写报销事项')
+
+    const amount = Number(pick('amount', 0))
+    if (!Number.isFinite(amount) || amount < 0) throw new Error('金额无效')
+
+    const status = EXPENSE_STATUSES.includes(data.status) ? data.status : (current?.status || '待凭证')
+    const spentOn = this._dateOrNull(pick('spent_on', today)) || (current?.spent_on || today)
+
+    const inFlow = status === '审批中' || status === '已到账'
+    const submittedOn = inFlow
+      ? (this._dateOrNull(pick('submitted_on', '')) || current?.submitted_on || today)
+      : (this._dateOrNull(pick('submitted_on', '')) || current?.submitted_on || null)
+    const reimbursedOn = status === '已到账'
+      ? (this._dateOrNull(pick('reimbursed_on', '')) || current?.reimbursed_on || today)
+      : null
+
+    let fundId = null
+    const rawFundId = data.fund_id !== undefined ? data.fund_id : (current ? current.fund_id : null)
+    if (rawFundId !== null && rawFundId !== '' && rawFundId !== undefined) {
+      const fund = this.db.prepare('SELECT id, name FROM expense_funds WHERE id = ?').get(Number(rawFundId))
+      if (!fund) throw new Error('经费项目不存在')
+      fundId = fund.id
+    } else if (data.fund) {
+      // MCP / 旧调用按名称传经费
+      const name = String(data.fund).trim()
+      if (name) {
+        const fund = this.db.prepare('SELECT id FROM expense_funds WHERE name = ?').get(name)
+        if (!fund) throw new Error(`经费「${name}」还没有创建，请先在 App 的「管理经费」里加一个`)
+        fundId = fund.id
+      }
+    }
+
+    return {
+      spent_on: spentOn,
+      amount: Math.round(amount * 100) / 100,
+      item,
+      fund_id: fundId,
+      fund: fundId ? this.db.prepare('SELECT name FROM expense_funds WHERE id = ?').get(fundId).name : '',
+      category: String(pick('category', '')).trim(),
+      status,
+      submitted_on: submittedOn,
+      reimbursed_on: reimbursedOn,
+      note: String(pick('note', '')).trim()
+    }
+  }
+
+  _resolveExpenseTagIds(names) {
+    const list = String(names || '').split(/[,，]/).map(name => name.trim()).filter(Boolean)
+    const ids = []
+    for (const name of list) {
+      const existing = this.db.prepare('SELECT id FROM expense_tags WHERE name = ?').get(name)
+      if (existing) ids.push(existing.id)
+      else ids.push(this.db.prepare('INSERT INTO expense_tags (name) VALUES (?)').run(name).lastInsertRowid)
+    }
+    return ids
+  }
+
+  _syncExpenseTags(expenseId, tagIds) {
+    if (!Array.isArray(tagIds)) return
+    const ids = [...new Set(tagIds.map(Number).filter(id => Number.isInteger(id) && id > 0))]
+    const tx = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM expense_tag_links WHERE expense_id = ?').run(expenseId)
+      const stmt = this.db.prepare('INSERT OR IGNORE INTO expense_tag_links (expense_id, tag_id) VALUES (?, ?)')
+      for (const tagId of ids) {
+        if (this.db.prepare('SELECT id FROM expense_tags WHERE id = ?').get(tagId)) stmt.run(expenseId, tagId)
+      }
+    })
+    tx()
+  }
+
+  createExpense(data = {}) {
+    const row = this._normalizeExpense(data)
+    const result = this.db.prepare(`
+      INSERT INTO expenses (spent_on, amount, item, fund_id, fund, category, status, submitted_on, reimbursed_on, note)
+      VALUES (@spent_on, @amount, @item, @fund_id, @fund, @category, @status, @submitted_on, @reimbursed_on, @note)
+    `).run(row)
+    this._syncExpenseTags(result.lastInsertRowid, data.tag_ids)
+    return this.getExpense(result.lastInsertRowid)
+  }
+
+  updateExpense(id, data = {}) {
+    const current = this.getExpense(id)
+    if (!current) throw new Error('报销记录不存在')
+    const row = this._normalizeExpense(data, current)
+    this.db.prepare(`
+      UPDATE expenses SET
+        spent_on = @spent_on, amount = @amount, item = @item, fund_id = @fund_id, fund = @fund,
+        category = @category, status = @status, submitted_on = @submitted_on,
+        reimbursed_on = @reimbursed_on, note = @note, updated_at = CURRENT_TIMESTAMP
+      WHERE id = @id
+    `).run({ ...row, id })
+    this._syncExpenseTags(id, data.tag_ids)
+    return this.getExpense(id)
+  }
+
+  deleteExpense(id) {
+    this.db.prepare('UPDATE expenses SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?').run(id)
+    return { success: true }
+  }
+
+  getExpenseReceipts(expenseId) {
+    return this.db.prepare(`
+      SELECT * FROM expense_receipts
+      WHERE expense_id = ? AND deleted_at IS NULL
+      ORDER BY created_at ASC, id ASC
+    `).all(expenseId)
+  }
+
+  getExpenseReceiptById(id) {
+    return this.db.prepare('SELECT * FROM expense_receipts WHERE id = ? AND deleted_at IS NULL').get(id)
+  }
+
+  getExpenseReceiptPath(receipt) {
+    const dir = this._expenseReceiptDir(receipt.expense_id)
+    return path.join(dir, sanitizeFilename(receipt.filename))
+  }
+
+  addExpenseReceipt(expenseId, file = {}) {
+    const expense = this.db.prepare('SELECT id FROM expenses WHERE id = ?').get(expenseId)
+    if (!expense) throw new Error('报销记录不存在')
+    const originalName = sanitizeFilename(file.name || 'file') || 'file'
+    const buffer = Buffer.isBuffer(file.buffer) ? file.buffer : Buffer.from(file.buffer || [])
+    if (!buffer.length) throw new Error('凭证内容为空')
+
+    const dir = this._expenseReceiptDir(expenseId)
+    fs.mkdirSync(dir, { recursive: true })
+    const filename = `${uuidv4()}_${originalName}`
+    const fullPath = path.join(dir, filename)
+    if (!isPathInside(fullPath, this.uploadsDir)) throw new Error('凭证路径非法')
+    fs.writeFileSync(fullPath, buffer)
+
+    const result = this.db.prepare(`
+      INSERT INTO expense_receipts (expense_id, filename, original_filename, file_size, mime_type)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(expenseId, filename, originalName, buffer.length, file.mime_type || 'application/octet-stream')
+    return this.getExpenseReceiptById(result.lastInsertRowid)
+  }
+
+  deleteExpenseReceipt(id) {
+    const receipt = this.getExpenseReceiptById(id)
+    if (!receipt) return { success: false }
+    try { fs.rmSync(this.getExpenseReceiptPath(receipt), { force: true }) } catch {}
+    this.db.prepare('DELETE FROM expense_receipts WHERE id = ?').run(id)
+    return { success: true }
+  }
+
+  renameExpenseReceipt(id, name) {
+    const receipt = this.getExpenseReceiptById(id)
+    if (!receipt) throw new Error('凭证不存在')
+    const next = sanitizeFilename(String(name || '').trim())
+    if (!next) throw new Error('文件名不能为空')
+    this.db.prepare('UPDATE expense_receipts SET original_filename = ? WHERE id = ?').run(next, id)
+    return this.getExpenseReceiptById(id)
+  }
+
+  zipExpenseReceipts(targetPath, expenseId = null) {
+    return new Promise((resolve, reject) => {
+      const rows = expenseId
+        ? this.db.prepare('SELECT * FROM expenses WHERE id = ?').all(expenseId)
+        : this.db.prepare('SELECT * FROM expenses ORDER BY spent_on DESC').all()
+      const receiptStmt = this.db.prepare(
+        'SELECT * FROM expense_receipts WHERE expense_id = ? AND deleted_at IS NULL ORDER BY created_at ASC'
+      )
+      const output = fs.createWriteStream(targetPath)
+      const archive = archiver('zip', { zlib: { level: 6 } })
+      archive.on('error', reject)
+      output.on('close', () => resolve({ count: archive.pointer(), files: fileCount }))
+      archive.pipe(output)
+
+      let fileCount = 0
+      const used = new Set()
+      for (const row of rows) {
+        const receipts = receiptStmt.all(row.id)
+        if (!receipts.length) continue
+        const folder = sanitizeFilename(`${row.spent_on}_${row.item}`) || `expense_${row.id}`
+        for (const receipt of receipts) {
+          const filePath = this.getExpenseReceiptPath(receipt)
+          if (!fs.existsSync(filePath)) continue
+          let entry = `${folder}/${sanitizeFilename(receipt.original_filename) || receipt.filename}`
+          let suffix = 1
+          while (used.has(entry)) {
+            const ext = path.extname(entry)
+            entry = `${folder}/${path.basename(entry, ext)}_${suffix}${ext}`
+            suffix += 1
+          }
+          used.add(entry)
+          archive.file(filePath, { name: entry })
+          fileCount += 1
+        }
+      }
+      if (!fileCount) {
+        archive.abort()
+        reject(new Error('还没有可导出的凭证'))
+        return
+      }
+      archive.finalize()
+    })
+  }
+
+  // ===== 报销台账：经费项目 =====
+
+  listExpenseFunds() {
+    return this.db.prepare(`
+      SELECT f.*,
+        COUNT(e.id) AS expense_count,
+        COALESCE(SUM(CASE WHEN e.status <> '已退回' THEN e.amount ELSE 0 END), 0) AS used_amount,
+        COALESCE(SUM(CASE WHEN e.status IN ('待凭证','待提交','审批中') THEN e.amount ELSE 0 END), 0) AS pending_amount,
+        COALESCE(SUM(CASE WHEN e.status = '已到账' THEN e.amount ELSE 0 END), 0) AS paid_amount
+      FROM expense_funds f
+      LEFT JOIN expenses e ON e.fund_id = f.id
+      GROUP BY f.id
+      ORDER BY f.created_at ASC, f.id ASC
+    `).all()
+  }
+
+  _fundName(value) {
+    const name = String(value || '').trim()
+    if (!name) throw new Error('请填写经费名称')
+    if (name.length > 40) throw new Error('经费名称太长')
+    return name
+  }
+
+  _fundBudget(value) {
+    if (value === '' || value === null || value === undefined) return 0
+    const num = Number(value)
+    if (!Number.isFinite(num) || num < 0) throw new Error('总额必须是 0 或正数')
+    return Math.round(num * 100) / 100
+  }
+
+  _fundRange(start, end) {
+    const from = this._dateOrNull(start)
+    const to = this._dateOrNull(end)
+    if (from && to && to < from) throw new Error('结束时间不能早于开始时间')
+    return { start_date: from, end_date: to }
+  }
+
+  createExpenseFund(data = {}) {
+    const name = this._fundName(data.name)
+    if (this.db.prepare('SELECT id FROM expense_funds WHERE name = ?').get(name)) throw new Error('这个经费已经有了')
+    const budget = this._fundBudget(data.budget)
+    const range = this._fundRange(data.start_date, data.end_date)
+    const result = this.db.prepare(
+      'INSERT INTO expense_funds (name, note, budget, start_date, end_date) VALUES (?, ?, ?, ?, ?)'
+    ).run(name, String(data.note || '').trim(), budget, range.start_date, range.end_date)
+    return this.db.prepare('SELECT * FROM expense_funds WHERE id = ?').get(result.lastInsertRowid)
+  }
+
+  updateExpenseFund(id, data = {}) {
+    const current = this.db.prepare('SELECT * FROM expense_funds WHERE id = ?').get(id)
+    if (!current) throw new Error('经费项目不存在')
+    const name = data.name !== undefined ? this._fundName(data.name) : current.name
+    const clash = this.db.prepare('SELECT id FROM expense_funds WHERE name = ? AND id <> ?').get(name, id)
+    if (clash) throw new Error('这个经费已经有了')
+    const budget = data.budget !== undefined ? this._fundBudget(data.budget) : (current.budget || 0)
+    const range = this._fundRange(
+      data.start_date !== undefined ? data.start_date : current.start_date,
+      data.end_date !== undefined ? data.end_date : current.end_date
+    )
+    const tx = this.db.transaction(() => {
+      this.db.prepare('UPDATE expense_funds SET name = ?, note = ?, budget = ?, start_date = ?, end_date = ? WHERE id = ?')
+        .run(name, data.note !== undefined ? String(data.note || '').trim() : current.note, budget, range.start_date, range.end_date, id)
+      this.db.prepare('UPDATE expenses SET fund = ? WHERE fund_id = ?').run(name, id)
+    })
+    tx()
+    return this.db.prepare('SELECT * FROM expense_funds WHERE id = ?').get(id)
+  }
+
+  deleteExpenseFund(id) {
+    const current = this.db.prepare('SELECT * FROM expense_funds WHERE id = ?').get(id)
+    if (!current) throw new Error('经费项目不存在')
+    const tx = this.db.transaction(() => {
+      this.db.prepare("UPDATE expenses SET fund_id = NULL, fund = '' WHERE fund_id = ?").run(id)
+      this.db.prepare('DELETE FROM expense_funds WHERE id = ?').run(id)
+    })
+    tx()
+    return { success: true }
+  }
+
+  // ===== 报销台账：标签 =====
+
+  listExpenseTags() {
+    return this.db.prepare(`
+      SELECT t.*, COUNT(l.expense_id) AS expense_count
+      FROM expense_tags t
+      LEFT JOIN expense_tag_links l ON l.tag_id = t.id
+      GROUP BY t.id
+      ORDER BY t.created_at ASC, t.id ASC
+    `).all()
+  }
+
+  _tagName(value) {
+    const name = String(value || '').trim()
+    if (!name) throw new Error('请填写标签名')
+    if (name.length > 20) throw new Error('标签名太长')
+    return name
+  }
+
+  createExpenseTag(data = {}) {
+    const name = this._tagName(data.name)
+    if (this.db.prepare('SELECT id FROM expense_tags WHERE name = ?').get(name)) throw new Error('这个标签已经有了')
+    const result = this.db.prepare('INSERT INTO expense_tags (name) VALUES (?)').run(name)
+    return this.db.prepare('SELECT * FROM expense_tags WHERE id = ?').get(result.lastInsertRowid)
+  }
+
+  updateExpenseTag(id, data = {}) {
+    const current = this.db.prepare('SELECT * FROM expense_tags WHERE id = ?').get(id)
+    if (!current) throw new Error('标签不存在')
+    const name = this._tagName(data.name !== undefined ? data.name : current.name)
+    if (this.db.prepare('SELECT id FROM expense_tags WHERE name = ? AND id <> ?').get(name, id)) {
+      throw new Error('这个标签已经有了')
+    }
+    this.db.prepare('UPDATE expense_tags SET name = ? WHERE id = ?').run(name, id)
+    return this.db.prepare('SELECT * FROM expense_tags WHERE id = ?').get(id)
+  }
+
+  deleteExpenseTag(id) {
+    this.db.prepare('DELETE FROM expense_tags WHERE id = ?').run(id)
     return { success: true }
   }
 
