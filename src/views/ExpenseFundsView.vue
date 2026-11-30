@@ -20,7 +20,11 @@
         </p>
 
         <div v-if="funds.length" class="fund-list">
-          <div v-for="fund in funds" :key="fund.id" class="fund-row">
+          <div v-for="fund in funds" :key="fund.id" class="fund-block">
+          <div class="fund-row" :class="{ expanded: expandedId === fund.id }">
+            <button type="button" class="fund-toggle" :aria-expanded="expandedId === fund.id" :aria-label="`${fund.name} 的报销事项`" @click="toggle(fund.id)">
+              <i class="fas" :class="expandedId === fund.id ? 'fa-chevron-down' : 'fa-chevron-right'" aria-hidden="true"></i>
+            </button>
             <div class="fund-main">
               <div class="fund-line">
                 <b>{{ fund.name }}</b>
@@ -37,6 +41,19 @@
             <button type="button" class="fund-btn" @click="restore(fund)">取消结题</button>
             <button type="button" class="fund-btn is-danger" @click="remove(fund)">删除</button>
           </div>
+
+          <ul v-if="expandedId === fund.id" class="fund-expenses">
+            <li v-for="item in itemsOf(fund.id)" :key="item.id">
+              <button type="button" class="fund-expense" @click="openExpense(item)">
+                <span class="fe-date">{{ item.spent_on?.slice(5) }}</span>
+                <span class="fe-name">{{ item.item }}</span>
+                <span class="fe-status" :class="statusClass(item.status)">{{ item.status }}</span>
+                <span class="fe-amount">¥{{ (Number(item.amount) || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2 }) }}</span>
+              </button>
+            </li>
+            <li v-if="!itemsOf(fund.id).length" class="fe-empty">这个经费下还没有报销记录</li>
+          </ul>
+          </div>
         </div>
         <p v-else class="fund-empty">还没有结题的经费</p>
 
@@ -45,6 +62,13 @@
     </div>
 
     <ExpenseFundDialog v-if="dialogOpen" @close="dialogOpen = false" />
+
+    <ExpenseEditor
+      v-if="editorOpen"
+      :expense="editing"
+      @close="editorOpen = false"
+      @saved="editorOpen = false"
+    />
   </div>
 </template>
 
@@ -52,10 +76,28 @@
 import { computed, onMounted, ref } from 'vue'
 import { useExpenseStore } from '@stores/expense-store'
 import ExpenseFundDialog from '@components/expense/ExpenseFundDialog.vue'
+import ExpenseEditor from '@components/expense/ExpenseEditor.vue'
 
 const store = useExpenseStore()
 const dialogOpen = ref(false)
+const editorOpen = ref(false)
+const editing = ref(null)
+const expandedId = ref(null)
 const error = ref('')
+
+const itemsOf = fundId => store.items.filter(item => item.fund_id === fundId)
+const toggle = id => { expandedId.value = expandedId.value === id ? null : id }
+const openExpense = item => {
+  editing.value = item
+  editorOpen.value = true
+}
+const statusClass = status => ({
+  'is-wait': status === '待凭证',
+  'is-todo': status === '待提交',
+  'is-going': status === '审批中',
+  'is-done': status === '已到账',
+  'is-back': status === '已退回'
+})
 
 const today = computed(() => {
   const now = new Date()
@@ -145,6 +187,37 @@ onMounted(() => {
 .fund-hint { margin: 0 0 12px; color: #b6afa5; font-size: 10.5px; line-height: 1.6; }
 
 .fund-list { display: flex; flex-direction: column; gap: 8px; }
+.fund-block { border: 1px solid #ece7dd; border-radius: 10px; background: #fcfbf8; overflow: hidden; }
+.fund-block .fund-row { border: 0; border-radius: 0; background: transparent; }
+.fund-block .fund-row.expanded { border-bottom: 1px solid #f0ece4; }
+.fund-toggle {
+  width: 22px; height: 22px; flex: none;
+  display: grid; place-items: center;
+  border: 0; border-radius: 5px;
+  background: none; color: #b6afa5; font-size: 8px; cursor: pointer;
+}
+.fund-toggle:hover { background: #f1ede6; color: #6f6a62; }
+.fund-expenses { list-style: none; margin: 0; padding: 4px 8px 8px 40px; }
+.fund-expense {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 64px 96px;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 6px 6px;
+  border: 0; border-radius: 6px;
+  background: none; color: inherit;
+  font: inherit; font-size: 11px; text-align: left; cursor: pointer;
+}
+.fund-expense:hover { background: #f4f1ea; }
+.fe-date { color: #b6afa5; font-variant-numeric: tabular-nums; }
+.fe-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fe-status { color: #9a9389; font-size: 10px; white-space: nowrap; }
+.fe-status.is-done { color: #5c7d5f; }
+.fe-status.is-back { color: #a25743; }
+.fe-status.is-going { color: #4f66a8; }
+.fe-amount { text-align: right; font-variant-numeric: tabular-nums; font-weight: 500; }
+.fe-empty { padding: 6px; color: #b6afa5; font-size: 10.5px; }
 .fund-row {
   display: flex;
   align-items: center;

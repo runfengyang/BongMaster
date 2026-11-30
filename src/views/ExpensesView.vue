@@ -330,18 +330,22 @@ const withAge = computed(() => store.items.map(item => {
   return { ...item, age }
 }))
 
-const tabs = computed(() => [
-  { key: 'all', label: '全部', count: store.items.filter(item => item.status !== '已到账').length },
-  { key: '待凭证', label: '待凭证', count: store.items.filter(item => item.status === '待凭证').length },
-  { key: '待提交', label: '待提交', count: store.items.filter(item => item.status === '待提交').length },
-  { key: '审批中', label: '审批中', count: store.items.filter(item => item.status === '审批中').length },
-  { key: '已到账', label: '已到账', count: store.items.filter(item => item.status === '已到账').length },
-  { key: '已退回', label: '已退回', count: store.items.filter(item => item.status === '已退回').length }
-])
-
-const rows = computed(() => withAge.value.filter(row => {
+const fundScoped = computed(() => withAge.value.filter(row => {
   if (activeFund.value === 'none' && row.fund_id) return false
   if (typeof activeFund.value === 'number' && row.fund_id !== activeFund.value) return false
+  return true
+}))
+
+const tabs = computed(() => [
+  { key: 'all', label: '全部', count: fundScoped.value.filter(item => item.status !== '已到账').length },
+  { key: '待凭证', label: '待凭证', count: fundScoped.value.filter(item => item.status === '待凭证').length },
+  { key: '待提交', label: '待提交', count: fundScoped.value.filter(item => item.status === '待提交').length },
+  { key: '审批中', label: '审批中', count: fundScoped.value.filter(item => item.status === '审批中').length },
+  { key: '已到账', label: '已到账', count: fundScoped.value.filter(item => item.status === '已到账').length },
+  { key: '已退回', label: '已退回', count: fundScoped.value.filter(item => item.status === '已退回').length }
+])
+
+const rows = computed(() => fundScoped.value.filter(row => {
   if (activeStatus.value === 'all') {
     if (row.status === '已到账') return false
   } else if (row.status !== activeStatus.value) {
