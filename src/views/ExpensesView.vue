@@ -231,8 +231,14 @@ const undoStore = useUndoStore()
 const editorOpen = ref(false)
 const editing = ref(null)
 const fundDialogOpen = ref(false)
-const activeFund = ref('all')
-const activeStatus = ref('all')
+const activeFund = computed({
+  get: () => store.activeFund,
+  set: value => { store.activeFund = value }
+})
+const activeStatus = computed({
+  get: () => store.activeStatus,
+  set: value => { store.activeStatus = value }
+})
 const dropTargetId = ref(null)
 const uploadingId = ref(null)
 const exportNote = ref('')
@@ -315,7 +321,7 @@ const withAge = computed(() => store.items.map(item => {
 }))
 
 const tabs = computed(() => [
-  { key: 'all', label: '全部', count: store.items.length },
+  { key: 'all', label: '全部', count: store.items.filter(item => item.status !== '已到账').length },
   { key: '待凭证', label: '待凭证', count: store.items.filter(item => item.status === '待凭证').length },
   { key: '待提交', label: '待提交', count: store.items.filter(item => item.status === '待提交').length },
   { key: '审批中', label: '审批中', count: store.items.filter(item => item.status === '审批中').length },
@@ -334,17 +340,23 @@ const isOldPaid = row => row.status === '已到账' && row.reimbursed_on && row.
 const rows = computed(() => withAge.value.filter(row => {
   if (activeFund.value === 'none' && row.fund_id) return false
   if (typeof activeFund.value === 'number' && row.fund_id !== activeFund.value) return false
-  if (activeStatus.value !== 'all' && row.status !== activeStatus.value) return false
-  if (isOldPaid(row)) return false
+  if (activeStatus.value === 'all') {
+    if (row.status === '已到账') return false
+  } else if (row.status !== activeStatus.value) {
+    return false
+  }
+  if (activeStatus.value === '已到账' && isOldPaid(row)) return false
   return true
 }))
 
-const hiddenPaidCount = computed(() => withAge.value.filter(row => {
-  if (activeFund.value === 'none' && row.fund_id) return false
-  if (typeof activeFund.value === 'number' && row.fund_id !== activeFund.value) return false
-  if (activeStatus.value !== 'all' && row.status !== activeStatus.value) return false
-  return isOldPaid(row)
-}).length)
+const hiddenPaidCount = computed(() => {
+  if (activeStatus.value !== '已到账') return 0
+  return withAge.value.filter(row => {
+    if (activeFund.value === 'none' && row.fund_id) return false
+    if (typeof activeFund.value === 'number' && row.fund_id !== activeFund.value) return false
+    return isOldPaid(row)
+  }).length
+})
 
 const filteredTotal = computed(() => rows.value.reduce((sum, row) => sum + (Number(row.amount) || 0), 0))
 

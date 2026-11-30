@@ -18,6 +18,8 @@ export const useExpenseStore = defineStore('expense', () => {
   const items = ref([])
   const fundCatalog = ref([])
   const tagCatalog = ref([])
+  const activeStatus = ref('all')
+  const activeFund = ref('all')
   const loading = ref(false)
   const error = ref('')
 
@@ -204,6 +206,7 @@ export const useExpenseStore = defineStore('expense', () => {
 
   return {
     items, fundCatalog, tagCatalog, loading, error, funds, summary, tagStats,
+    activeStatus, activeFund,
     load, create, update, remove, restore,
     addReceipt, removeReceipt, renameReceipt,
     createFund, updateFund, removeFund,
