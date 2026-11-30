@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>App 图标 · B 内部填充</title>
+<style>
+  :root { --blue: #2eaadc; --deep: #1f8fb8; --paper: #f7f6f3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #ece9e3;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    color: #37352f;
+    padding: 34px 40px 56px;
+  }
+  h1 { font-size: 25px; margin: 0 0 4px; font-weight: 600; }
+  .sub { font-size: 12.5px; color: #7a776f; margin-bottom: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px 22px; }
+  .card { background: #f7f6f3; border-radius: 14px; padding: 12px 14px 14px; box-shadow: 0 2px 10px rgba(25,24,22,.05); }
+  .thumb { width: 100%; aspect-ratio: 1.15; display: flex; align-items: center; justify-content: center; }
+  .thumb .icon { zoom: 0.34; }
+  .name { font-size: 14px; font-weight: 600; margin: 6px 0 3px; }
+  .desc { font-size: 10.5px; color: #7a776f; line-height: 1.5; min-height: 46px; }
+  .dock { display: flex; align-items: center; gap: 20px; margin-top: 24px; padding: 12px 16px; background: #f7f6f3; border-radius: 12px; }
+  .dock span { font-size: 12px; color: #7a776f; }
+  .dock .icon { zoom: 0.0625; }
+
+  .icon { position: relative; width: 1024px; height: 1024px; flex: none; }
+  .squircle {
+    position: absolute; inset: 100px;
+    border-radius: 188px;
+    background: var(--paper);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.65), 0 26px 52px rgba(25,24,22,.15), 0 8px 18px rgba(25,24,22,.08);
+  }
+  .filled-b {
+    position: absolute; left: 44px; top: 152px;
+    font-family: "Iowan Old Style", "Songti SC", Georgia, serif;
+    font-size: 560px; line-height: .82; font-weight: 600;
+    letter-spacing: -.06em;
+    color: transparent;
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    transform: rotate(-4deg);
+    z-index: 2;
+  }
+
+  /* 1 斜线 */
+  .b-diagonal .filled-b {
+    background-color: var(--blue);
+    background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.42) 0 6px, transparent 6px 20px);
+  }
+  /* 2 横格 */
+  .b-ruled .filled-b {
+    background-color: var(--blue);
+    background-image: repeating-linear-gradient(to bottom, rgba(255,255,255,.40) 0 4px, transparent 4px 15px);
+  }
+  /* 3 点阵 */
+  .b-dots .filled-b {
+    background-color: var(--blue);
+    background-image: radial-gradient(rgba(255,255,255,.55) 3px, transparent 3.4px);
+    background-size: 17px 17px;
+  }
+  /* 4 勾选 */
+  .b-checks .filled-b {
+    background-color: var(--blue);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M9 21l6 6 15-16' fill='none' stroke='%23ffffff' stroke-width='4.5' stroke-linecap='round' stroke-linejoin='round' opacity='.5'/%3E%3C/svg%3E");
+    background-size: 40px 40px;
+  }
+  /* 5 渐变内阴影 */
+  .b-shadow .filled-b {
+    background-image:
+      linear-gradient(180deg, rgba(255,255,255,.28), transparent 28%),
+      linear-gradient(155deg, #48bde9 0%, #2eaadc 46%, #1c80ae 100%);
+    filter: drop-shadow(0 9px 10px rgba(22, 110, 150, .28));
+  }
+  /* 6 网格 */
+  .b-grid .filled-b {
+    background-color: var(--blue);
+    background-image:
+      linear-gradient(rgba(255,255,255,.38) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,.38) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
+
+  .checklist { position: absolute; right: 84px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 40px; z-index: 3; }
+  .checkrow { display: flex; align-items: center; gap: 16px; }
+  .tick { width: 50px; height: 50px; border-radius: 50%; border: 3px solid rgba(46,170,220,.32); display: grid; place-items: center; background: rgba(247,246,243,.94); }
+  .tick.done { background: var(--blue); border-color: var(--blue); }
+  .tick svg { width: 26px; height: 26px; }
+  .line { width: 116px; height: 15px; border-radius: 8px; background: rgba(55,53,47,.14); }
+  .line.blue { background: rgba(46,170,220,.30); }
+</style>
+</head>
+<body>
+  <h1>App 图标 · B 内部填充</h1>
+  <div class="sub">B 本身换成实心衬线字形，内部填线条、符号、形状或阴影；右侧保留三条任务清单。</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="thumb"><div class="icon b-diagonal"><div class="squircle"><div class="filled-b">B</div><div class="checklist"><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div><div class="checkrow"><div class="tick"></div><div class="line"></div></div></div></div></div></div>
+      <div class="name">1 · 斜线 B</div>
+      <div class="desc">蓝色底 + 45° 白线，像印刷排线；B 的笔画一下就实了。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb"><div class="icon b-ruled"><div class="squircle"><div class="filled-b">B</div><div class="checklist"><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div><div class="checkrow"><div class="tick"></div><div class="line"></div></div></div></div></div></div>
+      <div class="name">2 · 横格 B</div>
+      <div class="desc">B 里面是横线纸的纹理，最接近本子的感觉。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb"><div class="icon b-dots"><div class="squircle"><div class="filled-b">B</div><div class="checklist"><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div><div class="checkrow"><div class="tick"></div><div class="line"></div></div></div></div></div></div>
+      <div class="name">3 · 点阵 B</div>
+      <div class="desc">B 里铺满浅色圆点，像半调网点；远看是一块有层次的蓝。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb"><div class="icon b-checks"><div class="squircle"><div class="filled-b">B</div><div class="checklist"><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div><div class="checkrow"><div class="tick"></div><div class="line"></div></div></div></div></div></div>
+      <div class="name">4 · 勾选 B</div>
+      <div class="desc">B 里铺满小小的勾选符号；最贴「任务/完成」的语义。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb"><div class="icon b-shadow"><div class="squircle"><div class="filled-b">B</div><div class="checklist"><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div><div class="checkrow"><div class="tick"></div><div class="line"></div></div></div></div></div></div>
+      <div class="name">5 · 内阴影 B</div>
+      <div class="desc">蓝色渐变 + 顶部高光 + 底部投影，实心但有厚度。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb"><div class="icon b-grid"><div class="squircle"><div class="filled-b">B</div><div class="checklist"><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div><div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div><div class="checkrow"><div class="tick"></div><div class="line"></div></div></div></div></div></div>
+      <div class="name">6 · 网格 B</div>
+      <div class="desc">B 里是细网格，像坐标纸；比横线更硬朗一点。</div>
+    </div>
+  </div>
+
+  <div class="dock">
+    <span>Dock 小尺寸：</span>
+    <div class="icon b-diagonal"><div class="squircle"><div class="filled-b">B</div></div></div>
+    <div class="icon b-ruled"><div class="squircle"><div class="filled-b">B</div></div></div>
+    <div class="icon b-dots"><div class="squircle"><div class="filled-b">B</div></div></div>
+    <div class="icon b-checks"><div class="squircle"><div class="filled-b">B</div></div></div>
+    <div class="icon b-shadow"><div class="squircle"><div class="filled-b">B</div></div></div>
+    <div class="icon b-grid"><div class="squircle"><div class="filled-b">B</div></div></div>
+  </div>
+</body>
+</html>

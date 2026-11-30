@@ -1,0 +1,656 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>打卡卡片翻转 · 方案演示</title>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --card: #ffffff;
+    --text: #37352f;
+    --muted: #8a877f;
+    --line: #e8e5dd;
+    --blue: #2eaadc;
+    --blue-deep: #1f8fb8;
+    --orange: #e08a3c;
+    --green: #6f9b6b;
+    --shadow: 0 10px 30px rgba(35, 32, 26, 0.07);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; }
+  .page { max-width: 1180px; margin: 0 auto; padding: 28px 32px 90px; }
+
+  /* 顶栏 */
+  .topbar {
+    display: flex; align-items: center; gap: 28px;
+    padding: 10px 4px 22px;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 9px;
+    font-family: "Iowan Old Style", "Songti SC", Georgia, serif;
+    font-size: 21px; font-weight: 600; letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+  .brand em { font-style: italic; font-weight: 500; }
+  .brand-mark {
+    width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--blue); border: 2px solid currentColor;
+    font-family: "Iowan Old Style", Georgia, serif;
+    font-size: 15px; font-weight: 600; font-style: italic;
+  }
+  .nav { display: flex; gap: 4px; color: var(--muted); font-size: 13px; flex: 1; }
+  .nav span { padding: 6px 10px; border-radius: 8px; }
+  .nav span.on { color: var(--text); background: #eeece6; }
+  .salary {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; color: var(--muted); white-space: nowrap;
+  }
+  .salary strong { color: var(--text); font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .mode-badge {
+    padding: 3px 8px; border-radius: 999px; font-size: 11px;
+    color: var(--blue-deep); background: rgba(46, 170, 220, 0.10);
+    border: 1px solid rgba(46, 170, 220, 0.20);
+  }
+
+  h1 {
+    margin: 4px 0 18px;
+    font-family: "Iowan Old Style", "Songti SC", Georgia, serif;
+    font-size: 27px; font-weight: 600; letter-spacing: -0.01em;
+  }
+  h1::before {
+    content: ""; display: inline-block; width: 4px; height: 20px;
+    margin-right: 10px; border-radius: 2px; background: var(--blue);
+    transform: translateY(2px);
+  }
+
+  /* 翻转舞台 */
+  .scene {
+    position: relative;
+    height: 408px;
+    perspective: 1500px;
+    transition: height 480ms cubic-bezier(.2, .8, .2, 1);
+  }
+  .card-3d {
+    position: relative; width: 100%; height: 100%;
+    transform-style: preserve-3d;
+    transition: transform 480ms cubic-bezier(.2, .8, .2, 1);
+    will-change: transform;
+  }
+  .face {
+    position: absolute; inset: 0;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    transform-style: preserve-3d;
+  }
+  .face.back { transform: rotateY(180deg); }
+
+  .scene[data-variant="A"].flipped .card-3d { transform: rotateY(180deg); }
+  .scene[data-variant="B"].flipped .card-3d { transform: rotateX(180deg); }
+  .scene[data-variant="B"].flipped { height: 208px; }
+  .scene[data-variant="B"] .face.back { transform: rotateX(180deg); }
+
+  /* C：轻翻，不做 3D */
+  .scene[data-variant="C"] .card-3d { transform-style: flat; transition: none; }
+  .scene[data-variant="C"] .face {
+    transition: opacity 260ms ease, transform 260ms ease;
+    backface-visibility: visible;
+  }
+  .scene[data-variant="C"] .face.back { transform: none; opacity: 0; pointer-events: none; }
+  .scene[data-variant="C"].flipped .face.front { opacity: 0; transform: rotateY(6deg) scale(.985); pointer-events: none; }
+  .scene[data-variant="C"].flipped .face.back { opacity: 1; transform: none; pointer-events: auto; }
+
+  /* 正面 */
+  .front { padding: 22px 26px 0; display: flex; flex-direction: column; }
+  .card-head { display: flex; align-items: center; gap: 10px; }
+  .card-head h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -0.01em; }
+  .status {
+    padding: 3px 8px; border-radius: 6px; font-size: 11px;
+    color: var(--green); background: rgba(111, 155, 107, 0.10);
+  }
+  .head-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; }
+  .icon-btn {
+    width: 28px; height: 28px; display: grid; place-items: center;
+    border: 1px solid transparent; border-radius: 8px;
+    background: transparent; color: var(--muted); cursor: pointer;
+    transition: background 140ms ease, color 140ms ease, transform 180ms ease;
+  }
+  .icon-btn:hover { background: #f0eee8; color: var(--text); }
+  .icon-btn svg { width: 15px; height: 15px; display: block; }
+  #flip-btn:hover svg { transform: rotate(180deg); transition: transform 380ms cubic-bezier(.2,.8,.2,1); }
+  .link { color: var(--blue-deep); font-size: 12px; text-decoration: none; padding: 4px 2px; }
+  .link:hover { text-decoration: underline; }
+
+  .front-grid { display: grid; grid-template-columns: minmax(360px, 1.02fr) minmax(380px, 1fr); gap: 34px; flex: 1; min-height: 0; }
+  .front-left { padding-top: 8px; display: flex; flex-direction: column; }
+  .clock {
+    font-size: 58px; line-height: 1.02; font-weight: 300;
+    letter-spacing: -0.035em; font-variant-numeric: tabular-nums;
+    margin: 2px 0 12px;
+  }
+  .actions { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    border-radius: 9px; padding: 8px 15px; font-size: 12.5px; cursor: pointer;
+    transition: background 140ms ease, border-color 140ms ease;
+  }
+  .btn:hover { background: #f7f5ef; }
+  .btn.primary { background: #3a4f86; border-color: #3a4f86; color: #fff; }
+  .btn.primary:hover { background: #314472; }
+  .btn.round { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; color: var(--muted); }
+  .date { margin-top: 12px; color: var(--muted); font-size: 12.5px; }
+  .facts { display: flex; gap: 34px; margin-top: 18px; }
+  .facts div { display: flex; flex-direction: column; gap: 4px; }
+  .facts span { color: var(--muted); font-size: 11.5px; }
+  .facts strong { font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .standard { margin-top: 14px; color: var(--muted); font-size: 11.5px; }
+
+  .habits { margin-top: auto; padding: 14px 0 16px; border-top: 1px solid #f0eee8; }
+  .habits-head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+  .habits-head strong { font-weight: 600; }
+  .habits-head span { color: var(--muted); }
+  .habits-head a { margin-left: auto; color: var(--blue-deep); text-decoration: none; font-size: 11.5px; }
+  .habit-grid { display: flex; gap: 8px; margin-top: 9px; flex-wrap: wrap; }
+  .habit {
+    display: flex; align-items: center; gap: 6px; padding: 5px 9px;
+    border: 1px solid #efede6; border-radius: 8px; font-size: 11.5px; color: var(--muted);
+    background: #fcfbf8;
+  }
+  .habit i { width: 7px; height: 7px; border-radius: 50%; background: #c9c4b8; }
+  .habit.done i { background: var(--blue); }
+
+  .front-right { border-left: 1px solid #f0eee8; padding: 10px 0 0 26px; display: flex; flex-direction: column; min-width: 0; }
+  .chart-head { display: flex; align-items: flex-start; gap: 10px; }
+  .chart-head strong { font-size: 12.5px; font-weight: 600; }
+  .chart-head .legend { margin-left: auto; display: flex; gap: 10px; color: var(--muted); font-size: 10.5px; }
+  .chart-head .legend i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: 1px; }
+  .chart-sub { margin-top: 3px; color: var(--muted); font-size: 10.5px; }
+  .chart { margin-top: 12px; width: 100%; flex: 1; min-height: 0; }
+  .chart svg { width: 100%; height: 100%; display: block; }
+
+  .card-bottom {
+    border-top: 1px solid #f0eee8; margin: 0 -26px; padding: 10px 26px 12px;
+    display: flex; align-items: center; gap: 22px;
+    color: var(--muted); font-size: 11.5px; white-space: nowrap;
+  }
+  .card-bottom strong { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .card-bottom .right { margin-left: auto; color: var(--muted); }
+
+  /* 背面 */
+  .back-inner {
+    position: relative;
+    height: 100%; padding: 30px 38px; display: flex; flex-direction: column;
+    justify-content: center; gap: 18px;
+    background:
+      radial-gradient(120% 130% at 88% 10%, rgba(46, 170, 220, 0.07), transparent 55%),
+      #fff;
+  }
+  .back-kicker { color: var(--muted); font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+  .back-date {
+    font-family: "Iowan Old Style", "Songti SC", Georgia, serif;
+    font-size: 45px; line-height: 1; font-weight: 500; letter-spacing: -0.02em;
+  }
+  .back-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .back-weather { display: flex; align-items: center; gap: 8px; color: #5d5a53; font-size: 12.5px; }
+  .back-weather svg { width: 16px; height: 16px; color: var(--orange); }
+  .back-quote {
+    margin: 6px 0 0; max-width: 560px;
+    font-family: "Iowan Old Style", "Songti SC", Georgia, serif;
+    font-size: 23px; line-height: 1.5; color: #4b4841;
+  }
+  .back-meta {
+    display: flex; align-items: center; gap: 8px;
+    padding: 8px 11px; width: fit-content;
+    border: 1px solid rgba(46, 170, 220, 0.16);
+    background: rgba(46, 170, 220, 0.055);
+    border-radius: 8px; color: #4f6f7d; font-size: 11.5px;
+  }
+  .back-meta i { width: 6px; height: 6px; border-radius: 50%; background: var(--blue); }
+  .back-actions { display: flex; align-items: center; gap: 12px; margin-top: 2px; }
+  .back-icon { position: absolute; top: 16px; right: 18px; z-index: 2; }
+  .back-flip {
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    padding: 7px 13px; border-radius: 8px; font-size: 12px; cursor: pointer;
+  }
+  .back-flip:hover { background: #f7f5ef; }
+  .back-hint { color: var(--muted); font-size: 11px; }
+
+  /* B 紧凑背面 */
+  .scene[data-variant="B"].flipped .back-inner { padding: 20px 30px; justify-content: center; gap: 9px; }
+  .scene[data-variant="B"].flipped .back-date { font-size: 30px; }
+  .scene[data-variant="B"].flipped .back-quote,
+  .scene[data-variant="B"].flipped .back-kicker { display: none; }
+  .scene[data-variant="B"].flipped .back-meta { padding: 6px 9px; }
+  .scene[data-variant="B"].flipped .back-actions { margin-top: 0; }
+
+  /* 原型控制条 */
+  .proto-bar {
+    margin-top: 20px; padding: 12px 16px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(35, 32, 26, 0.03);
+    font-size: 12px; color: var(--muted);
+  }
+  .proto-bar b { color: var(--text); font-weight: 600; }
+  .seg { display: flex; gap: 3px; padding: 3px; border-radius: 9px; background: #f1efe9; }
+  .seg button {
+    border: 0; background: transparent; color: var(--muted);
+    padding: 6px 11px; border-radius: 7px; cursor: pointer; font-size: 11.5px;
+  }
+  .seg button.on { background: #fff; color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .proto-bar .spacer { flex: 1; }
+  .proto-bar .ghost { border: 0; background: transparent; color: var(--blue-deep); cursor: pointer; font-size: 11.5px; }
+  .switch { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .switch input { accent-color: var(--blue); }
+
+  /* 设置浮层 */
+  .overlay {
+    position: fixed; inset: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(37, 34, 29, 0.28);
+    backdrop-filter: blur(3px);
+    padding: 24px;
+  }
+  .overlay[hidden] { display: none; }
+  .sheet {
+    width: min(480px, 100%);
+    background: #fff; border: 1px solid var(--line); border-radius: 16px;
+    box-shadow: 0 24px 70px rgba(25, 22, 17, 0.22);
+    padding: 22px 24px 20px;
+    animation: sheet-in 200ms cubic-bezier(.2, .8, .2, 1);
+  }
+  @keyframes sheet-in { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+  .sheet h3 { margin: 0; font-size: 18px; font-weight: 600; }
+  .sheet p { margin: 8px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.65; }
+  .field { margin-top: 18px; }
+  .field-label { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: #5d5a53; }
+  .field-label span { color: var(--muted); font-size: 11px; }
+  .days { display: flex; gap: 7px; margin-top: 8px; }
+  .day {
+    width: 36px; height: 32px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fff; color: var(--muted);
+    cursor: pointer; font-size: 11.5px;
+  }
+  .day.on { background: rgba(46, 170, 220, 0.10); border-color: rgba(46, 170, 220, 0.35); color: var(--blue-deep); }
+  .times { display: flex; gap: 12px; margin-top: 8px; }
+  .times label { flex: 1; display: flex; flex-direction: column; gap: 5px; font-size: 11px; color: var(--muted); }
+  .times input {
+    height: 32px; padding: 0 9px; border: 1px solid var(--line);
+    border-radius: 8px; background: #fff; color: var(--text); font-size: 12px;
+  }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 11.5px; color: var(--muted); }
+  .check input { accent-color: var(--blue); }
+  .sheet-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+  .sheet-actions .btn { padding: 8px 15px; }
+  .sheet-actions .primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .sheet-actions .primary:hover { background: var(--blue-deep); }
+
+  .reduce-motion * { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  .no-anim * { transition: none !important; animation: none !important; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition-duration: 1ms !important; animation-duration: 1ms !important; }
+  }
+  @media (max-width: 900px) {
+    .page { padding: 20px 18px 80px; }
+    .nav { display: none; }
+    .front-grid { grid-template-columns: 1fr; }
+    .front-right { border-left: 0; border-top: 1px solid #f0eee8; padding: 14px 0 0; display: none; }
+    .scene { height: 470px; }
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand"><span class="brand-mark">B</span><span>Bong<em>Master</em></span></div>
+      <nav class="nav">
+        <span class="on">首页</span><span>项目</span><span>日历</span><span>任务</span><span>提醒</span><span>习惯</span><span>便签</span><span>娱乐</span>
+      </nav>
+      <div class="salary">
+        本月收入 <strong>¥ 8,600.00</strong>
+        <span class="mode-badge" id="salary-mode">按打卡</span>
+      </div>
+    </header>
+
+    <h1>项目仪表板</h1>
+
+    <section class="scene" id="scene" data-variant="A">
+      <div class="card-3d" id="card">
+        <!-- 正面 -->
+        <article class="face front">
+          <div class="card-head">
+            <h2>今日打卡</h2>
+            <span class="status">已上班</span>
+            <div class="head-actions">
+              <button class="icon-btn" id="flip-btn" type="button" title="隐藏打卡" aria-label="隐藏打卡">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3 12a9 9 0 0 1 15.3-6.4L21 8"/><path d="M21 3v5h-5"/>
+                  <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16"/><path d="M3 21v-5h5"/>
+                </svg>
+              </button>
+              <button class="icon-btn" id="gear-btn" type="button" title="工时与计薪设置" aria-label="工时与计薪设置">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="3"/>
+                  <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.6a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3a2 2 0 1 1 4 0v.09A1.7 1.7 0 0 0 15.4 4.6a1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.14.36.36.7.6 1 .3.3.7.44 1.1.4H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51.6Z"/>
+                </svg>
+              </button>
+            </div>
+            <a class="link" href="#" onclick="return false">查看本月</a>
+          </div>
+
+          <div class="front-grid">
+            <div class="front-left">
+              <div class="clock" id="clock">11:08:37</div>
+              <div class="actions">
+                <button class="btn primary" type="button">下班打卡</button>
+                <button class="btn round" type="button" title="暂停计时" aria-label="暂停计时">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+                </button>
+              </div>
+              <div class="date" id="date-line">11月17日 星期二</div>
+              <div class="facts">
+                <div><span>上班</span><strong>08:00</strong></div>
+                <div><span>下班</span><strong>--</strong></div>
+                <div><span>工时</span><strong>3:07:54</strong></div>
+              </div>
+              <div class="standard">标准 09:00–18:00 · 周一至周五</div>
+              <div class="habits">
+                <div class="habits-head"><strong>今日习惯</strong><span>2/4</span><a href="#" onclick="return false">全部</a></div>
+                <div class="habit-grid">
+                  <span class="habit done"><i></i>早起</span>
+                  <span class="habit done"><i></i>轻断食</span>
+                  <span class="habit"><i></i>早睡</span>
+                  <span class="habit"><i></i>爬山/走操场</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="front-right">
+              <div class="chart-head">
+                <div>
+                  <strong>近 30 天打卡时间</strong>
+                  <div class="chart-sub">平均 08:43 / 18:42 · 5 日均线</div>
+                </div>
+                <div class="legend"><span><i style="background:#3a4f86"></i>上班</span><span><i style="background:#b56b4d"></i>下班</span></div>
+              </div>
+              <div class="chart">
+                <svg viewBox="0 0 560 220" preserveAspectRatio="none" aria-hidden="true">
+                  <g stroke="#efede6" stroke-width="1">
+                    <line x1="0" y1="40" x2="560" y2="40"/><line x1="0" y1="90" x2="560" y2="90"/>
+                    <line x1="0" y1="140" x2="560" y2="140"/><line x1="0" y1="190" x2="560" y2="190"/>
+                  </g>
+                  <g fill="#a9a49a" font-size="10" font-family="-apple-system, PingFang SC, sans-serif">
+                    <text x="0" y="32">06:00</text><text x="0" y="82">09:00</text><text x="0" y="132">12:00</text><text x="0" y="202">18:00</text>
+                  </g>
+                  <polyline fill="none" stroke="#3a4f86" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
+                    points="30,70 58,68 86,72 114,60 142,66 170,62 198,58 226,64 254,60 282,57 310,62 338,55 366,58 394,52 422,56 450,50 478,53 506,48 534,50"/>
+                  <polyline fill="none" stroke="#b56b4d" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"
+                    points="30,150 58,146 86,165 114,140 142,152 170,158 198,132 226,144 254,136 282,150 310,142 338,130 366,148 394,140 422,155 450,138 478,142 506,136 534,140"/>
+                  <g fill="#3a4f86">
+                    <circle cx="30" cy="70" r="2.6"/><circle cx="170" cy="62" r="2.6"/><circle cx="310" cy="62" r="2.6"/><circle cx="450" cy="50" r="2.6"/><circle cx="534" cy="50" r="2.6"/>
+                  </g>
+                  <g fill="#b56b4d">
+                    <circle cx="30" cy="150" r="2.6"/><circle cx="170" cy="158" r="2.6"/><circle cx="310" cy="142" r="2.6"/><circle cx="450" cy="138" r="2.6"/><circle cx="534" cy="140" r="2.6"/>
+                  </g>
+                </svg>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-bottom">
+            <span><strong>16</strong> 出勤</span>
+            <span><strong>153.6h</strong> 总工时</span>
+            <span><strong>9.6h</strong> 日均</span>
+            <span><strong>2.8h</strong> 加班</span>
+            <span><strong>3 / 1</strong> 迟到 / 早退</span>
+            <span><strong>20分</strong> 娱乐</span>
+            <span class="right">长沙 29° 多云 · 宜 祭祀 · 祈福 · 求嗣</span>
+          </div>
+        </article>
+
+        <!-- 背面 -->
+        <article class="face back">
+          <button class="icon-btn back-icon" id="flip-back-icon" type="button" title="显示打卡" aria-label="显示打卡">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 0 1 15.3-6.4L21 8"/><path d="M21 3v5h-5"/>
+              <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16"/><path d="M3 21v-5h5"/>
+            </svg>
+          </button>
+          <div class="back-inner">
+            <div>
+              <div class="back-kicker">Today</div>
+              <div class="back-date">11月17日</div>
+              <div class="back-sub">星期二 · 农历十月初九</div>
+            </div>
+            <div class="back-weather">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+              </svg>
+              长沙 29° 多云 · 湿度 62%
+            </div>
+            <p class="back-quote">今天不打卡，专注做一件事。</p>
+            <div class="back-meta"><i></i>收入按固定工作日估算 · 周一至周五 09:00–18:00</div>
+            <div class="back-actions">
+              <button class="back-flip" id="flip-back" type="button">翻回打卡</button>
+              <span class="back-hint">点击右上角按钮也可以翻回</span>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <div class="proto-bar">
+      <b>翻转方案</b>
+      <div class="seg" id="variant-seg">
+        <button data-variant="A" class="on">A · 3D 翻牌</button>
+        <button data-variant="B">B · 翻页收卡</button>
+        <button data-variant="C">C · 轻翻淡入</button>
+      </div>
+      <span class="spacer"></span>
+      <label class="switch"><input type="checkbox" id="reduce-toggle"> 减少动态</label>
+      <button class="ghost" id="open-settings">计薪设置</button>
+      <button class="ghost" id="reset">重置演示</button>
+    </div>
+  </div>
+
+  <!-- 首次翻转 / 计薪设置 -->
+  <div class="overlay" id="overlay" hidden>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
+      <h3 id="sheet-title">隐藏打卡</h3>
+      <p id="sheet-desc">隐藏后卡片只保留日期和天气。收入改为按固定工作日和标准工时估算，不再累计加班。</p>
+
+      <div class="field">
+        <div class="field-label">工作日 <span id="days-summary">周一至周五</span></div>
+        <div class="days" id="days">
+          <button class="day on" type="button" data-day="1">一</button>
+          <button class="day on" type="button" data-day="2">二</button>
+          <button class="day on" type="button" data-day="3">三</button>
+          <button class="day on" type="button" data-day="4">四</button>
+          <button class="day on" type="button" data-day="5">五</button>
+          <button class="day" type="button" data-day="6">六</button>
+          <button class="day" type="button" data-day="0">日</button>
+        </div>
+      </div>
+
+      <div class="field times">
+        <label>上班时间 <input type="time" id="work-start" value="09:00"></label>
+        <label>下班时间 <input type="time" id="work-end" value="18:00"></label>
+      </div>
+
+      <label class="check"><input type="checkbox" id="restore-on-back" checked> 翻回打卡时恢复按打卡计薪</label>
+
+      <div class="sheet-actions">
+        <button class="btn" type="button" id="sheet-cancel">取消</button>
+        <button class="btn primary" type="button" id="sheet-confirm">隐藏并切换</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+  const scene = document.getElementById('scene')
+  const flipBtn = document.getElementById('flip-btn')
+  const gearBtn = document.getElementById('gear-btn')
+  const flipBack = document.getElementById('flip-back')
+  const overlay = document.getElementById('overlay')
+  const salaryMode = document.getElementById('salary-mode')
+  const clock = document.getElementById('clock')
+  const dateLine = document.getElementById('date-line')
+  const reduceToggle = document.getElementById('reduce-toggle')
+  const restoreOnBack = document.getElementById('restore-on-back')
+  const daysWrap = document.getElementById('days')
+  const daysSummary = document.getElementById('days-summary')
+
+  const state = { flipped: false, variant: 'A', configured: false, keepFixed: false }
+  let sheetIntent = 'flip'
+
+  const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
+  const updateClock = () => {
+    const now = new Date()
+    clock.textContent = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+    dateLine.textContent = `${now.getMonth() + 1}月${now.getDate()}日 ${WEEKDAYS[now.getDay()]}`
+  }
+  updateClock()
+  setInterval(updateClock, 1000)
+
+  const updateMode = () => {
+    const fixed = state.flipped || state.keepFixed
+    salaryMode.textContent = fixed ? '固定工作日' : '按打卡'
+    flipBtn.title = state.flipped ? '显示打卡' : '隐藏打卡'
+    flipBtn.setAttribute('aria-label', flipBtn.title)
+  }
+
+  const setFlipped = value => {
+    state.flipped = Boolean(value)
+    scene.classList.toggle('flipped', state.flipped)
+    if (!state.flipped && restoreOnBack.checked) state.keepFixed = false
+    updateMode()
+  }
+
+  const openSheet = (intent = 'flip') => {
+    sheetIntent = intent
+    const isSettings = intent === 'settings'
+    document.getElementById('sheet-title').textContent = isSettings ? '工时与计薪' : '隐藏打卡'
+    document.getElementById('sheet-desc').textContent = isSettings
+      ? '设置工作日和上下班时间。隐藏打卡时，收入按这套规则和标准工时估算。'
+      : '隐藏后卡片只保留日期和天气。收入改为按固定工作日和标准工时估算，不再累计加班。'
+    document.getElementById('sheet-confirm').textContent = isSettings ? '保存' : '隐藏并切换'
+    overlay.hidden = false
+    document.getElementById('sheet-cancel').focus()
+  }
+  const closeSheet = () => { overlay.hidden = true }
+
+  const requestFlip = () => {
+    if (!state.flipped && !state.configured) {
+      openSheet()
+      return
+    }
+    setFlipped(!state.flipped)
+  }
+
+  flipBtn.addEventListener('click', requestFlip)
+  flipBack.addEventListener('click', () => setFlipped(false))
+  document.getElementById('flip-back-icon').addEventListener('click', () => setFlipped(false))
+  gearBtn.addEventListener('click', () => openSheet('settings'))
+
+  document.getElementById('sheet-cancel').addEventListener('click', closeSheet)
+  document.getElementById('sheet-confirm').addEventListener('click', () => {
+    state.configured = true
+    if (sheetIntent === 'flip') {
+      state.keepFixed = true
+      closeSheet()
+      setFlipped(true)
+    } else {
+      state.keepFixed = state.flipped
+      closeSheet()
+      updateMode()
+    }
+  })
+  overlay.addEventListener('click', event => {
+    if (event.target === overlay) closeSheet()
+  })
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !overlay.hidden) closeSheet()
+  })
+
+  // 工作日选择
+  const readDays = () => [...daysWrap.querySelectorAll('.day.on')].map(btn => Number(btn.dataset.day))
+  const updateDaysSummary = () => {
+    const selected = readDays()
+    if (selected.length === 7) { daysSummary.textContent = '每天'; return }
+    if (selected.length === 5 && !selected.includes(0) && !selected.includes(6)) {
+      daysSummary.textContent = '周一至周五'; return
+    }
+    if (!selected.length) { daysSummary.textContent = '未选择'; return }
+    daysSummary.textContent = selected.map(day => `周${'日一二三四五六'[day]}`).join('、')
+  }
+  daysWrap.addEventListener('click', event => {
+    const button = event.target.closest('.day')
+    if (!button) return
+    button.classList.toggle('on')
+    if (!readDays().length) button.classList.add('on')
+    updateDaysSummary()
+  })
+  updateDaysSummary()
+
+  // 方案切换
+  document.getElementById('variant-seg').addEventListener('click', event => {
+    const button = event.target.closest('button[data-variant]')
+    if (!button) return
+    state.variant = button.dataset.variant
+    scene.dataset.variant = state.variant
+    document.querySelectorAll('#variant-seg button').forEach(item => item.classList.toggle('on', item === button))
+    // 切换方案时回到正面，避免不同 3D 轴叠加
+    setFlipped(false)
+  })
+
+  // 减少动态
+  reduceToggle.addEventListener('change', () => {
+    document.body.classList.toggle('reduce-motion', reduceToggle.checked)
+  })
+
+  // 重置
+  document.getElementById('reset').addEventListener('click', () => {
+    state.configured = false
+    state.keepFixed = false
+    setFlipped(false)
+    overlay.hidden = true
+  })
+
+  // 计薪设置入口不翻转，只打开面板
+  document.getElementById('open-settings').addEventListener('click', () => openSheet('settings'))
+
+  updateMode()
+
+  // 便于截图/分享的直达状态：?state=backA / backB / backC / sheet
+  const previewState = new URLSearchParams(location.search).get('state')
+  if (previewState) {
+    document.body.classList.add('no-anim')
+    const variant = previewState.replace('back', '')
+    if (['backA', 'backB', 'backC'].includes(previewState)) {
+      state.configured = true
+      if (variant !== 'A') {
+        state.variant = variant
+        scene.dataset.variant = variant
+        document.querySelectorAll('#variant-seg button').forEach(item => item.classList.toggle('on', item.dataset.variant === variant))
+      }
+      state.keepFixed = true
+      setFlipped(true)
+    }
+    if (previewState === 'sheet') openSheet('flip')
+  }
+</script>
+</body>
+</html>

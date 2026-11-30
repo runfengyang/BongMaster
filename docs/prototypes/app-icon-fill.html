@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>App 图标 · 让 B 不那么空</title>
+<style>
+  :root { --blue: #2eaadc; --deep: #1f8fb8; --paper: #f7f6f3; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: #ece9e3;
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+    color: #37352f;
+    padding: 34px 40px 60px;
+  }
+  h1 { font-size: 25px; margin: 0 0 4px; font-weight: 600; }
+  .sub { font-size: 12.5px; color: #7a776f; margin-bottom: 24px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; }
+  .card { background: #f7f6f3; border-radius: 14px; padding: 14px 16px 16px; box-shadow: 0 2px 10px rgba(25,24,22,.05); }
+  .thumb { width: 100%; aspect-ratio: 1; display: flex; align-items: center; justify-content: center; }
+  .thumb .icon { zoom: 0.285; }
+  .name { font-size: 15px; font-weight: 600; margin: 8px 0 3px; }
+  .desc { font-size: 11.5px; color: #7a776f; line-height: 1.55; min-height: 54px; }
+  .dock { display: flex; align-items: center; gap: 18px; margin-top: 26px; padding: 12px 16px; background: #f7f6f3; border-radius: 12px; }
+  .dock span { font-size: 12px; color: #7a776f; }
+  .dock .icon { zoom: 0.0625; }
+  
+
+  /* 图标基本结构 */
+  .icon { position: relative; width: 1024px; height: 1024px; flex: none; }
+  .squircle {
+    position: absolute; inset: 100px;
+    border-radius: 188px;
+    background: var(--paper);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 2px rgba(255,255,255,.65), 0 26px 52px rgba(25,24,22,.15), 0 8px 18px rgba(25,24,22,.08);
+  }
+  .pattern { position: absolute; inset: 0; pointer-events: none; }
+  .icon.ruled .pattern {
+    background-image: repeating-linear-gradient(to bottom, transparent 0 33px, rgba(55,53,47,.075) 33px 34px);
+  }
+  .icon.dots .pattern {
+    background-image: radial-gradient(rgba(46,170,220,.24) 2.2px, transparent 2.6px);
+    background-size: 28px 28px;
+  }
+  .mark {
+    position: absolute; left: 92px; top: 222px;
+    width: 386px; height: 411px;
+    transform: rotate(-6deg);
+    z-index: 2; color: var(--blue);
+  }
+  .mark svg { width: 100%; height: 100%; display: block; overflow: visible; }
+  .mark .ghost, .mark .path { fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linejoin: round; stroke-linecap: round; }
+  .mark .ghost { opacity: .16; transform: translate(.8px,.8px); }
+  .mark .dot { fill: currentColor; opacity: .55; }
+  .icon.thick .mark .path { stroke-width: 3.9; }
+  .icon.thick .mark .ghost { stroke-width: 3.9; opacity: .14; transform: translate(1.1px,1.1px); }
+  .icon.thick .mark .dot { r: 2; }
+
+  .checklist { position: absolute; right: 84px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 40px; z-index: 3; }
+  .checkrow { display: flex; align-items: center; gap: 16px; }
+  .tick { width: 50px; height: 50px; border-radius: 50%; border: 3px solid rgba(46,170,220,.32); display: grid; place-items: center; background: rgba(247,246,243,.9); }
+  .tick.done { background: var(--blue); border-color: var(--blue); }
+  .tick svg { width: 26px; height: 26px; }
+  .line { width: 116px; height: 15px; border-radius: 8px; background: rgba(55,53,47,.14); }
+  .line.blue { background: rgba(46,170,220,.30); }
+
+  /* 实心衬线 B */
+  .serif-b {
+    position: absolute; left: 70px; top: 128px;
+    font-family: "Iowan Old Style", "Songti SC", Georgia, serif;
+    font-size: 620px; line-height: .82; font-weight: 600;
+    letter-spacing: -.06em;
+    color: var(--blue);
+    background: linear-gradient(155deg, #43bce8 0%, #2eaadc 48%, #1d86b6 100%);
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+    transform: rotate(-4deg);
+    z-index: 2;
+  }
+  .serif-b::selection { background: transparent; }
+</style>
+</head>
+<body>
+  <h1>App 图标 · 让 B 不那么空</h1>
+  <div class="sub">四种填法：纸纹、点阵、实心衬线 B、加粗描边。都保留右侧的任务清单。</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="thumb">
+        <div class="icon ruled">
+          <div class="squircle">
+            <div class="pattern"></div>
+            <div class="mark"><svg viewBox="8.4 5.4 18.3 19.4"><path class="ghost" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><path class="path" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><circle class="dot" cx="25.6" cy="7.2" r="1.5"/></svg></div>
+            <div class="checklist">
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div>
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div>
+              <div class="checkrow"><div class="tick"></div><div class="line"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="name">A · 纸纹 B</div>
+      <div class="desc">B 后面铺一层极淡的横线纸，B 的内部不再空，整体还是米白纸感。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb">
+        <div class="icon dots">
+          <div class="squircle">
+            <div class="pattern"></div>
+            <div class="mark"><svg viewBox="8.4 5.4 18.3 19.4"><path class="ghost" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><path class="path" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><circle class="dot" cx="25.6" cy="7.2" r="1.5"/></svg></div>
+            <div class="checklist">
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div>
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div>
+              <div class="checkrow"><div class="tick"></div><div class="line"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="name">B · 点阵 B</div>
+      <div class="desc">同样的位置，把横线换成极淡的圆点点阵；更像草稿纸，B 里有了细节。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb">
+        <div class="icon">
+          <div class="squircle">
+            <div class="serif-b">B</div>
+            <div class="checklist">
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div>
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div>
+              <div class="checkrow"><div class="tick"></div><div class="line"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="name">C · 实心衬线 B</div>
+      <div class="desc">换成和字标同源的 Iowan 衬线 B，实心蓝色渐变；最饱满，也最像品牌字标。</div>
+    </div>
+
+    <div class="card">
+      <div class="thumb">
+        <div class="icon thick">
+          <div class="squircle">
+            <div class="mark"><svg viewBox="8.4 5.4 18.3 19.4"><path class="ghost" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><path class="path" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><circle class="dot" cx="25.6" cy="7.2" r="2"/></svg></div>
+            <div class="checklist">
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line blue"></div></div>
+              <div class="checkrow"><div class="tick done"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div class="line"></div></div>
+              <div class="checkrow"><div class="tick"></div><div class="line"></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="name">D · 加粗描边 B</div>
+      <div class="desc">不加图案，直接把 B 的描边加粗一倍，笔画之间的空隙更小，整体更实。</div>
+    </div>
+  </div>
+
+  <div class="dock">
+    <span>Dock 小尺寸：</span>
+    <div class="icon ruled"><div class="squircle"><div class="pattern"></div><div class="mark"><svg viewBox="8.4 5.4 18.3 19.4"><path class="ghost" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><path class="path" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><circle class="dot" cx="25.6" cy="7.2" r="1.5"/></svg></div></div></div>
+    <div class="icon dots"><div class="squircle"><div class="pattern"></div><div class="mark"><svg viewBox="8.4 5.4 18.3 19.4"><path class="ghost" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><path class="path" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><circle class="dot" cx="25.6" cy="7.2" r="1.5"/></svg></div></div></div>
+    <div class="icon"><div class="squircle"><div class="serif-b" style="font-size:420px;left:78px;top:95px;">B</div></div></div>
+    <div class="icon thick"><div class="squircle"><div class="mark"><svg viewBox="8.4 5.4 18.3 19.4"><path class="ghost" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><path class="path" d="M9.5 6.5H18c4 0 6.5 2.1 6.5 5.2 0 2.3-1.4 3.8-3.5 4.5 3 .6 5 2.6 5 5.5 0 3.4-2.7 5.6-7 5.6H9.5Z"/><circle class="dot" cx="25.6" cy="7.2" r="2"/></svg></div></div></div>
+  </div>
+</body>
+</html>

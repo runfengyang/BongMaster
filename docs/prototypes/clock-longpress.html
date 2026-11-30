@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>长按打卡 · 方案演示</title>
+<style>
+  :root {
+    --bg: #f7f6f3;
+    --card: #fff;
+    --text: #37352f;
+    --muted: #8a877f;
+    --line: #e8e5dd;
+    --blue: #2eaadc;
+    --deep: #1f8fb8;
+    --green: #6f9b6b;
+    --orange: #d98a3c;
+    --shadow: 0 8px 24px rgba(35, 32, 26, .06);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; }
+  .page { max-width: 1080px; margin: 0 auto; padding: 34px 32px 60px; }
+  .page-head { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 22px; }
+  .page-head h1 {
+    margin: 0;
+    font-family: "Iowan Old Style", "Songti SC", Georgia, serif;
+    font-size: 27px; font-weight: 600; letter-spacing: -.01em;
+  }
+  .page-head h1::before {
+    content: ""; display: inline-block; width: 4px; height: 20px;
+    margin-right: 10px; border-radius: 2px; background: var(--blue);
+    transform: translateY(2px);
+  }
+  .page-head p { margin: 0 0 3px; color: var(--muted); font-size: 12px; }
+  .page-head .spacer { flex: 1; }
+  .ghost-btn {
+    border: 1px solid var(--line); background: #fff; color: var(--text);
+    padding: 7px 13px; border-radius: 8px; font-size: 12px; cursor: pointer;
+  }
+  .ghost-btn:hover { background: #f6f3ec; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    padding: 18px 22px 16px;
+    min-height: 320px;
+    display: flex; flex-direction: column;
+  }
+  .card-head { display: flex; align-items: center; gap: 9px; }
+  .card-head h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .chip {
+    padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 500;
+    background: #f2eee8; color: #7a746b;
+  }
+  .chip.working { background: rgba(46, 170, 220, .10); color: var(--deep); }
+  .chip.done { background: rgba(111, 155, 107, .12); color: var(--green); }
+  .variant-name { margin-left: auto; color: var(--muted); font-size: 10.5px; }
+  .clock {
+    margin-top: 8px;
+    font-size: 31px; font-weight: 300; letter-spacing: -.035em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stage { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 6px 0 4px; }
+  .times { display: flex; gap: 26px; color: var(--muted); font-size: 11px; }
+  .times b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .toast { min-height: 16px; font-size: 11px; color: var(--deep); opacity: 0; transition: opacity 180ms ease; }
+  .toast.show { opacity: 1; }
+
+  /* 通用按钮 */
+  .lp {
+    position: relative;
+    border: 0;
+    background: transparent;
+    color: var(--blue);
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    -webkit-tap-highlight-color: transparent;
+    outline: none;
+  }
+  .lp::after { content: ""; position: absolute; inset: -8px; border-radius: inherit; }
+  .lp:focus-visible { box-shadow: 0 0 0 3px rgba(46, 170, 220, .28); }
+  .lp:disabled { cursor: default; opacity: .55; }
+  .lp-icon { position: relative; z-index: 2; display: block; line-height: 1; }
+  .lp-label { color: var(--muted); font-size: 11.5px; }
+  .lp-caption { color: var(--muted); font-size: 10.5px; }
+
+  /* 1 环形 */
+  .lp-ring { width: 88px; height: 88px; border-radius: 50%; display: grid; place-items: center; }
+  .lp-ring .ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .lp-ring .track { fill: #fff; stroke: #ece8df; stroke-width: 3; }
+  .lp-ring .progress {
+    fill: none; stroke: var(--blue); stroke-width: 3; stroke-linecap: round;
+    stroke-dasharray: 251.3; stroke-dashoffset: 251.3;
+    transition: stroke-dashoffset 60ms linear;
+  }
+  .lp-ring .lp-icon { font-size: 30px; font-weight: 300; margin-top: -2px; }
+  .lp-ring.holding .track { stroke: #e3eef4; }
+  .lp-ring.done .progress { stroke: var(--green); }
+
+  /* 2 胶囊 */
+  .lp-pill {
+    width: 214px; height: 56px; border-radius: 999px;
+    border: 1px solid rgba(46, 170, 220, .30);
+    background: #fff; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    color: var(--deep); font-size: 14px;
+  }
+  .lp-pill .pill-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--p, 0) * 100%);
+    background: linear-gradient(90deg, #42b9e6, #2eaadc);
+    transition: width 60ms linear;
+  }
+  .lp-pill .lp-icon { font-size: 22px; font-weight: 300; color: var(--deep); }
+  .lp-pill .lp-text { position: relative; z-index: 2; }
+  .lp-pill .pill-content { position: relative; z-index: 2; display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .lp-pill .pill-over { position: absolute; inset: 0; z-index: 3; color: #fff; clip-path: inset(0 100% 0 0); pointer-events: none; }
+  .lp-pill .pill-over .lp-icon { color: #fff; }
+  .lp-pill.done { border-color: rgba(111, 155, 107, .35); color: var(--green); }
+
+  /* 3 水位 */
+  .lp-water {
+    width: 88px; height: 88px; border-radius: 50%;
+    border: 1px solid #e8e4dc; background: #fff; overflow: hidden;
+    display: grid; place-items: center;
+  }
+  .lp-water .water {
+    position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--p, 0) * 100%);
+    background: linear-gradient(180deg, #54c1e8, #2eaadc);
+    transition: height 60ms linear;
+  }
+  .lp-water .water::before {
+    content: ""; position: absolute; left: -10%; right: -10%; top: -7px; height: 14px;
+    background: #fff; opacity: .35; border-radius: 50%;
+  }
+  .lp-water .lp-icon { font-size: 30px; font-weight: 300; color: #fff; -webkit-text-stroke: 1.6px var(--deep); margin-top: -2px; }
+  .lp-water.done .water { background: linear-gradient(180deg, #83b083, #6f9b6b); }
+
+  /* 4 扇形 */
+  .lp-conic {
+    width: 88px; height: 88px; border-radius: 50%;
+    border: 1px solid #e8e4dc; background: #fff; overflow: hidden;
+    display: grid; place-items: center;
+  }
+  .lp-conic .sweep {
+    position: absolute; inset: 0; border-radius: 50%;
+    background: conic-gradient(var(--blue) calc(var(--p, 0) * 360deg), transparent 0);
+    opacity: .9;
+    transition: background 40ms linear;
+  }
+  .lp-conic .lp-icon { color: #fff; -webkit-text-stroke: 1.6px var(--deep); font-size: 30px; font-weight: 300; margin-top: -2px; }
+  .lp-conic.done .sweep { background: conic-gradient(var(--green) 360deg, var(--green) 0); }
+
+  /* 状态小圆点 */
+  .hint { color: var(--muted); font-size: 10.5px; }
+  .hint kbd {
+    font: inherit; padding: 1px 5px; border: 1px solid var(--line);
+    border-radius: 4px; background: #faf8f3; font-size: 10px;
+  }
+
+  @media (max-width: 780px) {
+    .page { padding: 22px 16px 50px; }
+    .grid { grid-template-columns: 1fr; }
+    .page-head { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <h1>长按打卡 · 方案演示</h1>
+        <p>按住 2 秒完成打卡；提前松开会取消。四个方案都可以直接试。</p>
+      </div>
+      <span class="spacer"></span>
+      <button class="ghost-btn" id="reset-all" type="button">重置演示</button>
+    </div>
+
+    <div class="grid">
+      <!-- 1 环形 -->
+      <section class="card" data-variant="ring">
+        <div class="card-head">
+          <h2>今日打卡</h2>
+          <span class="chip">未上班</span>
+          <span class="variant-name">1 · 环形进度</span>
+        </div>
+        <div class="clock">--:--:--</div>
+        <div class="stage">
+          <button class="lp lp-ring" type="button" aria-label="按住上班打卡">
+            <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
+              <circle class="track" cx="50" cy="50" r="40"></circle>
+              <circle class="progress" cx="50" cy="50" r="40"></circle>
+            </svg>
+            <span class="lp-icon">+</span>
+          </button>
+          <div class="lp-label">按住上班</div>
+          <div class="hint">按住 2 秒 · 提前松开取消</div>
+        </div>
+        <div class="times"><span>上班 <b>--</b></span><span>下班 <b>--</b></span></div>
+        <div class="toast"></div>
+      </section>
+
+      <!-- 2 胶囊 -->
+      <section class="card" data-variant="pill">
+        <div class="card-head">
+          <h2>今日打卡</h2>
+          <span class="chip">未上班</span>
+          <span class="variant-name">2 · 胶囊内部填充</span>
+        </div>
+        <div class="clock">--:--:--</div>
+        <div class="stage">
+          <button class="lp lp-pill" type="button" aria-label="按住上班打卡">
+            <span class="pill-fill"></span>
+            <span class="pill-content"><span class="lp-icon">+</span><span class="lp-text">按住上班</span></span>
+            <span class="pill-content pill-over" aria-hidden="true"><span class="lp-icon">+</span><span class="lp-text">按住上班</span></span>
+          </button>
+          <div class="hint">按住 2 秒 · 提前松开取消</div>
+        </div>
+        <div class="times"><span>上班 <b>--</b></span><span>下班 <b>--</b></span></div>
+        <div class="toast"></div>
+      </section>
+
+      <!-- 3 水位 -->
+      <section class="card" data-variant="water">
+        <div class="card-head">
+          <h2>今日打卡</h2>
+          <span class="chip">未上班</span>
+          <span class="variant-name">3 · 水位填充</span>
+        </div>
+        <div class="clock">--:--:--</div>
+        <div class="stage">
+          <button class="lp lp-water" type="button" aria-label="按住上班打卡">
+            <span class="water"></span>
+            <span class="lp-icon">+</span>
+          </button>
+          <div class="lp-label">按住上班</div>
+          <div class="hint">按住 2 秒 · 提前松开取消</div>
+        </div>
+        <div class="times"><span>上班 <b>--</b></span><span>下班 <b>--</b></span></div>
+        <div class="toast"></div>
+      </section>
+
+      <!-- 4 扇形 -->
+      <section class="card" data-variant="conic">
+        <div class="card-head">
+          <h2>今日打卡</h2>
+          <span class="chip">未上班</span>
+          <span class="variant-name">4 · 扇形扫过</span>
+        </div>
+        <div class="clock">--:--:--</div>
+        <div class="stage">
+          <button class="lp lp-conic" type="button" aria-label="按住上班打卡">
+            <span class="sweep"></span>
+            <span class="lp-icon">+</span>
+          </button>
+          <div class="lp-label">按住上班</div>
+          <div class="hint">按住 2 秒 · 提前松开取消</div>
+        </div>
+        <div class="times"><span>上班 <b>--</b></span><span>下班 <b>--</b></span></div>
+        <div class="toast"></div>
+      </section>
+    </div>
+  </div>
+
+<script>
+  const DURATION = 2000
+  const cards = [...document.querySelectorAll('.card')]
+
+  const timeLabel = date => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  const setP = (button, value) => {
+    button.style.setProperty('--p', String(value))
+    const threshold = button.classList.contains('lp-water') || button.classList.contains('lp-conic') ? 0.72 : 0.5
+    button.classList.toggle('light', value >= threshold)
+    const overlay = button.querySelector('.pill-over')
+    if (overlay) overlay.style.clipPath = `inset(0 ${Math.max(0, 1 - value) * 100}% 0 0)`
+    const ring = button.querySelector('.progress')
+    if (ring) ring.style.strokeDashoffset = String(251.3 * (1 - value))
+  }
+
+  const render = card => {
+    const state = card._state
+    const chip = card.querySelector('.chip')
+    const icons = card.querySelectorAll('.lp-icon')
+    const label = card.querySelector('.lp-label')
+    const pillTexts = card.querySelectorAll('.lp-text')
+    const button = card.querySelector('.lp')
+    const times = card.querySelectorAll('.times b')
+    times[0].textContent = state.in || '--'
+    times[1].textContent = state.out || '--'
+    chip.className = 'chip'
+    button.classList.remove('done')
+    if (state.phase === 'idle') {
+      chip.textContent = '未上班'
+      button.disabled = false
+      if (label) label.textContent = '按住上班'
+      pillTexts.forEach(el => { el.textContent = '按住上班' })
+      icons.forEach(el => { el.textContent = '+' })
+    } else if (state.phase === 'working') {
+      chip.textContent = '已上班'
+      chip.classList.add('working')
+      button.disabled = false
+      if (label) label.textContent = '按住下班'
+      pillTexts.forEach(el => { el.textContent = '按住下班' })
+      icons.forEach(el => { el.textContent = '+' })
+    } else {
+      chip.textContent = '已完成'
+      chip.classList.add('done')
+      button.disabled = true
+      button.classList.add('done')
+      if (label) label.textContent = '已完成'
+      pillTexts.forEach(el => { el.textContent = '已完成' })
+      icons.forEach(el => { el.textContent = '✓' })
+    }
+  }
+
+  const toast = (card, text) => {
+    const el = card.querySelector('.toast')
+    el.textContent = text
+    el.classList.add('show')
+    window.clearTimeout(card._toastTimer)
+    card._toastTimer = window.setTimeout(() => el.classList.remove('show'), 1800)
+  }
+
+  const advance = card => {
+    const state = card._state
+    const now = new Date()
+    if (state.phase === 'idle') {
+      state.phase = 'working'
+      state.in = timeLabel(now)
+      toast(card, `上班打卡成功 · ${state.in}`)
+    } else if (state.phase === 'working') {
+      state.phase = 'done'
+      state.out = timeLabel(now)
+      toast(card, `下班打卡成功 · ${state.out}`)
+    }
+    render(card)
+  }
+
+  const bindLongPress = card => {
+    const button = card.querySelector('.lp')
+    let raf = 0
+    let start = 0
+    let active = false
+    let completed = false
+
+    const cancel = () => {
+      if (!active || completed) return
+      active = false
+      window.cancelAnimationFrame(raf)
+      setP(button, 0)
+    }
+    const finish = () => {
+      if (completed) return
+      completed = true
+      active = false
+      window.cancelAnimationFrame(raf)
+      setP(button, 1)
+      advance(card)
+      window.setTimeout(() => {
+        setP(button, 0)
+        completed = false
+      }, 450)
+    }
+    const step = now => {
+      if (!active) return
+      const value = Math.min(1, (now - start) / DURATION)
+      setP(button, value)
+      if (value >= 1) finish()
+      else raf = window.requestAnimationFrame(step)
+    }
+    const begin = () => {
+      if (active || completed || card._state.phase === 'done') return
+      active = true
+      start = performance.now()
+      setP(button, 0)
+      raf = window.requestAnimationFrame(step)
+    }
+
+    button.addEventListener('pointerdown', event => {
+      event.preventDefault()
+      try { button.setPointerCapture?.(event.pointerId) } catch {}
+      begin()
+    })
+    button.addEventListener('pointerup', cancel)
+    button.addEventListener('pointerleave', cancel)
+    button.addEventListener('pointercancel', cancel)
+    button.addEventListener('contextmenu', event => event.preventDefault())
+    button.addEventListener('keydown', event => {
+      if (event.key !== ' ' && event.key !== 'Enter') return
+      event.preventDefault()
+      if (!event.repeat) begin()
+    })
+    button.addEventListener('keyup', event => {
+      if (event.key !== ' ' && event.key !== 'Enter') return
+      event.preventDefault()
+      cancel()
+    })
+    window.addEventListener('blur', cancel)
+  }
+
+  const initCard = card => {
+    card._state = { phase: 'idle', in: null, out: null }
+    bindLongPress(card)
+    render(card)
+  }
+
+  const updateClocks = () => {
+    const now = new Date()
+    const text = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`
+    document.querySelectorAll('.clock').forEach(el => { el.textContent = text })
+  }
+
+  cards.forEach(initCard)
+  updateClocks()
+  window.setInterval(updateClocks, 1000)
+
+  document.getElementById('reset-all').addEventListener('click', () => {
+    cards.forEach(card => {
+      card._state = { phase: 'idle', in: null, out: null }
+      const button = card.querySelector('.lp')
+      setP(button, 0)
+      button.classList.remove('done')
+      render(card)
+      const toastEl = card.querySelector('.toast')
+      toastEl.classList.remove('show')
+    })
+  })
+</script>
+</body>
+</html>

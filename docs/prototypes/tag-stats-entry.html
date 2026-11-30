@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>标签统计入口 · 方案</title>
+<style>
+  :root {
+    --page: #f7f6f3; --line: #e8e2d8; --text: #37352f; --text-2: #6f6a62; --muted: #9a9389;
+    --faint: #b6afa5; --navy: #4f66a8; --navy-soft: #ccd4e6; --green: #5c7d5f;
+    --display: 'Iowan Old Style', 'Songti SC', 'STSong', Georgia, serif;
+    --ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font-family: var(--ui); font-size: 13px; }
+  button { font: inherit; color: inherit; }
+
+  .page { max-width: 980px; margin: 0 auto; padding: 28px 24px 60px; }
+  h1 { margin: 0; font-family: var(--display); font-size: 23px; font-weight: 600; }
+  h1::before { content: ""; display: inline-block; width: 3px; height: 16px; margin-right: 10px; border-radius: 2px; background: var(--navy); transform: translateY(1px); }
+  .lead { margin: 7px 0 0 13px; color: var(--muted); font-size: 11.5px; line-height: 1.6; }
+
+  .grid { display: grid; grid-template-columns: repeat(4, 196px); gap: 30px; margin-top: 26px; }
+  .slot h2 { margin: 0 0 9px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+  .slot p { margin: 10px 0 0; color: var(--muted); font-size: 10.5px; line-height: 1.65; }
+
+  .card { width: 196px; padding: 8px; background: #fcfbf8; border: 1px solid #eeeadf; border-radius: 10px; }
+  .head { display: flex; align-items: center; gap: 6px; padding: 2px 6px 8px; color: var(--text-2); font-size: 12px; }
+  .head .spacer { flex: 1; }
+  .head .tool {
+    width: 20px; height: 20px; display: grid; place-items: center;
+    border: 1px solid transparent; border-radius: 5px; background: none; color: var(--muted); cursor: pointer;
+  }
+  .head .tool:hover { background: #f1ede6; border-color: var(--line); color: var(--text); }
+
+  .row { padding: 7px; }
+  .l1 { display: flex; align-items: baseline; gap: 6px; }
+  .nm { font-size: 11.5px; color: var(--text); }
+  .pct { margin-left: auto; font-size: 10px; color: var(--text-2); }
+  .l2 { display: flex; align-items: baseline; gap: 4px; margin-top: 3px; }
+  .remain { font-family: var(--display); font-size: 15px; font-variant-numeric: tabular-nums; }
+  .of { color: var(--faint); font-size: 9.5px; }
+  .bar { display: flex; height: 3px; margin-top: 6px; border-radius: 2px; background: #efeae0; overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--navy); }
+  .bar i.light { background: var(--navy-soft); }
+
+  .divider { height: 1px; margin: 4px; background: #f0ece4; }
+
+  /* A 整行按钮 */
+  .entry-full {
+    display: flex; align-items: center; gap: 7px; width: 100%;
+    height: 28px; padding: 0 9px; margin-top: 4px;
+    border: 1px solid #e8e2d8; border-radius: 7px; background: #fff;
+    color: var(--text-2); font-size: 11px; cursor: pointer;
+  }
+  .entry-full:hover { border-color: #cfd6e6; background: #f6f7fb; color: var(--navy); }
+  .entry-full .caret { margin-left: auto; color: #cfc7ba; font-size: 12px; }
+
+  /* C 双按钮 */
+  .entry-pair { display: flex; gap: 6px; margin-top: 4px; }
+  .entry-pair button {
+    flex: 1; height: 26px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    border: 1px solid #e8e2d8; border-radius: 7px; background: #fff;
+    color: var(--text-2); font-size: 10.5px; cursor: pointer;
+  }
+  .entry-pair button:hover { border-color: #cfd6e6; background: #f6f7fb; color: var(--navy); }
+
+  /* D 三柱 */
+  .entry-bars {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    height: 30px; padding: 0 10px; margin-top: 4px;
+    border: 1px solid #e8e2d8; border-radius: 7px; background: #fff; cursor: pointer;
+  }
+  .entry-bars:hover { border-color: #cfd6e6; background: #f6f7fb; }
+  .entry-bars span { font-size: 11px; color: var(--text-2); }
+  .entry-bars:hover span { color: var(--navy); }
+  .entry-bars em { margin-left: auto; font-style: normal; color: var(--faint); font-size: 9.5px; }
+</style>
+</head>
+<body>
+  <div class="page">
+    <h1>标签统计入口 · 四种</h1>
+    <p class="lead">现在是一行小灰字，太弱。下面四版都是 196px 宽的经费卡片底部/顶部，图标统一用“柱状图”这个统计符号。</p>
+
+    <div class="grid">
+      <!-- A -->
+      <section class="slot">
+        <h2>A · 底部整行按钮</h2>
+        <div class="card">
+          <div class="head">
+            <button class="tool"><svg width="11" height="11" viewBox="0 0 12 12"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">国自然青年</span><span class="pct">8.5%</span></div>
+            <div class="l2"><span class="remain">剩 ¥18,296</span><span class="of">/ 2万</span></div>
+            <div class="bar"><i class="light" style="width:8.5%"></i></div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">校内启动费</span><span class="pct">2 笔</span></div>
+            <div class="l2"><span class="remain">¥3,260</span><span class="of">累计 · 未设总额</span></div>
+          </div>
+          <div class="divider"></div>
+          <button class="entry-full">
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><g fill="currentColor"><rect x="1" y="6.5" width="2.4" height="4.5" rx=".6"/><rect x="4.8" y="3.5" width="2.4" height="7.5" rx=".6"/><rect x="8.6" y="1.5" width="2.4" height="9.5" rx=".6"/></g></svg>
+            标签统计
+            <span class="caret">›</span>
+          </button>
+        </div>
+        <p>最稳：整行可点、有边界，和上面的经费行区分开；高度 28 不占地方。</p>
+      </section>
+
+      <!-- B -->
+      <section class="slot">
+        <h2>B · 卡片头部图标</h2>
+        <div class="card">
+          <div class="head">
+            <button class="tool"><svg width="11" height="11" viewBox="0 0 12 12"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+            <span class="spacer"></span>
+            <button class="tool" title="标签统计"><svg width="12" height="12" viewBox="0 0 12 12"><g fill="currentColor"><rect x="1" y="6.5" width="2.4" height="4.5" rx=".6"/><rect x="4.8" y="3.5" width="2.4" height="7.5" rx=".6"/><rect x="8.6" y="1.5" width="2.4" height="9.5" rx=".6"/></g></svg></button>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">国自然青年</span><span class="pct">8.5%</span></div>
+            <div class="l2"><span class="remain">剩 ¥18,296</span><span class="of">/ 2万</span></div>
+            <div class="bar"><i class="light" style="width:8.5%"></i></div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">校内启动费</span><span class="pct">2 笔</span></div>
+            <div class="l2"><span class="remain">¥3,260</span><span class="of">累计 · 未设总额</span></div>
+          </div>
+        </div>
+        <p>最省空间，但纯图标要 hover 才知道是什么；和齿轮并排容易混。</p>
+      </section>
+
+      <!-- C -->
+      <section class="slot">
+        <h2>C · 底部双按钮</h2>
+        <div class="card">
+          <div class="head">
+            <button class="tool"><svg width="11" height="11" viewBox="0 0 12 12"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">国自然青年</span><span class="pct">8.5%</span></div>
+            <div class="l2"><span class="remain">剩 ¥18,296</span><span class="of">/ 2万</span></div>
+            <div class="bar"><i class="light" style="width:8.5%"></i></div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">校内启动费</span><span class="pct">2 笔</span></div>
+            <div class="l2"><span class="remain">¥3,260</span><span class="of">累计 · 未设总额</span></div>
+          </div>
+          <div class="divider"></div>
+          <div class="entry-pair">
+            <button>管理经费</button>
+            <button><svg width="11" height="11" viewBox="0 0 12 12"><g fill="currentColor"><rect x="1" y="6.5" width="2.4" height="4.5" rx=".6"/><rect x="4.8" y="3.5" width="2.4" height="7.5" rx=".6"/><rect x="8.6" y="1.5" width="2.4" height="9.5" rx=".6"/></g></svg>统计</button>
+          </div>
+        </div>
+        <p>把“管理”和“统计”并成一组，入口更完整；两个按钮都只有 26px，稍窄。</p>
+      </section>
+
+      <!-- D -->
+      <section class="slot">
+        <h2>D · 柱状图按钮</h2>
+        <div class="card">
+          <div class="head">
+            <button class="tool"><svg width="11" height="11" viewBox="0 0 12 12"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">国自然青年</span><span class="pct">8.5%</span></div>
+            <div class="l2"><span class="remain">剩 ¥18,296</span><span class="of">/ 2万</span></div>
+            <div class="bar"><i class="light" style="width:8.5%"></i></div>
+          </div>
+          <div class="row">
+            <div class="l1"><span class="nm">校内启动费</span><span class="pct">2 笔</span></div>
+            <div class="l2"><span class="remain">¥3,260</span><span class="of">累计 · 未设总额</span></div>
+          </div>
+          <div class="divider"></div>
+          <button class="entry-bars">
+            <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><g fill="#4f66a8"><rect x="1" y="7.5" width="2.8" height="5" rx=".7" opacity=".55"/><rect x="5.6" y="4.5" width="2.8" height="8" rx=".7" opacity=".8"/><rect x="10.2" y="1.5" width="2.8" height="11" rx=".7"/></g></svg>
+            <span>标签统计</span>
+            <em>本年 10 笔</em>
+          </button>
+        </div>
+        <p>图标更大更“图”，右侧还能带一句本年笔数；比 A 更活泼，但按钮本身更抢眼。</p>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

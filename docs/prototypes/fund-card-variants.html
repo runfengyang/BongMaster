@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>经费来源卡片 · 方案</title>
+<style>
+  :root {
+    --page: #f7f6f3;
+    --card: #fff;
+    --line: #e8e2d8;
+    --line-soft: #f2eee7;
+    --text: #37352f;
+    --text-2: #6f6a62;
+    --muted: #9a9389;
+    --faint: #b6afa5;
+    --navy: #4f66a8;
+    --navy-soft: #ccd4e6;
+    --green: #5c7d5f;
+    --red: #a25743;
+    --display: 'Iowan Old Style', 'Songti SC', 'STSong', Georgia, serif;
+    --ui: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font-family: var(--ui); font-size: 13px; }
+  button { font: inherit; color: inherit; }
+
+  .page { max-width: 1180px; margin: 0 auto; padding: 30px 24px 60px; }
+  .page-head h1 {
+    margin: 0; font-family: var(--display); font-size: 24px; font-weight: 600;
+  }
+  .page-head h1::before {
+    content: ""; display: inline-block; width: 3px; height: 17px; margin-right: 10px;
+    border-radius: 2px; background: var(--navy); transform: translateY(1px);
+  }
+  .page-head p { margin: 6px 0 0 13px; color: var(--muted); font-size: 11.5px; }
+
+  .grid { display: grid; grid-template-columns: repeat(4, 196px); gap: 26px; margin-top: 24px; align-items: start; }
+  .slot > h2 {
+    margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-2);
+    display: flex; align-items: baseline; gap: 6px;
+  }
+  .slot > h2 span { color: var(--faint); font-size: 10px; font-weight: 400; }
+  .slot > p { margin: 10px 0 0; color: var(--muted); font-size: 10.5px; line-height: 1.6; }
+
+  /* 卡片外壳（通用） */
+  .fund-card {
+    width: 196px;
+    padding: 8px;
+    background: #fcfbf8;
+    border: 1px solid #eeeadf;
+    border-radius: 10px;
+    font-family: var(--ui);
+  }
+  .card-head {
+    display: flex; align-items: center; gap: 6px;
+    padding: 2px 4px 8px;
+    color: var(--text-2); font-size: 12px;
+  }
+  .card-head .gear {
+    width: 20px; height: 20px; display: grid; place-items: center;
+    border: 1px solid transparent; border-radius: 5px;
+    background: transparent; color: var(--muted); font-size: 9px; cursor: pointer;
+  }
+  .card-head .gear:hover { background: #f1ede6; border-color: var(--line); color: var(--text); }
+  .card-head .spacer { flex: 1; }
+  .card-foot {
+    display: flex; align-items: center; gap: 6px;
+    margin-top: 6px; padding: 7px 4px 1px;
+    border-top: 1px solid #f0ece4;
+    color: var(--muted); font-size: 10px;
+  }
+  .card-foot button { padding: 0; border: 0; background: none; color: inherit; font-size: 10px; cursor: pointer; }
+  .card-foot button:hover { color: var(--navy); }
+  .card-foot .dot { color: #d3cbbe; }
+
+  .row {
+    display: block; width: 100%; text-align: left;
+    padding: 7px 7px 6px; margin-bottom: 1px;
+    border: 0; border-radius: 7px; background: transparent; cursor: pointer;
+  }
+  .row:hover { background: #f4f1ea; }
+  .row.on { background: #eef1f8; }
+  .row .l1 { display: flex; align-items: baseline; gap: 6px; }
+  .row .nm { font-size: 11.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row.on .nm { font-weight: 600; }
+  .row .n { margin-left: auto; color: var(--faint); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+  .row .l2 { margin-top: 3px; display: flex; align-items: baseline; gap: 6px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .row .l2 .right { margin-left: auto; }
+  .row .l2 .over { color: var(--red); font-weight: 600; }
+
+  .bar { display: flex; height: 3px; margin-top: 6px; border-radius: 2px; background: #efeae0; overflow: hidden; }
+  .bar i { display: block; height: 100%; }
+  .bar i.paid { background: var(--navy); }
+  .bar i.pending { background: var(--navy-soft); }
+
+  /* ── 1 两段式 ── */
+  .v1 .overview { padding: 8px 7px 10px; }
+  .v1 .ov-k { color: var(--muted); font-size: 10px; }
+  .v1 .ov-v { margin-top: 2px; font-family: var(--display); font-size: 21px; color: var(--navy); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .v1 .ov-sub { margin-top: 2px; color: var(--muted); font-size: 10px; }
+  .v1 .ov-sub b { color: var(--green); font-weight: 500; }
+  .v1 .ov-bar { display: flex; height: 4px; margin-top: 9px; border-radius: 2px; background: #efeae0; overflow: hidden; }
+  .v1 .ov-bar i { display: block; height: 100%; background: var(--navy); }
+  .v1 .ov-note { margin-top: 5px; color: var(--faint); font-size: 9.5px; }
+  .v1 .divider { height: 1px; margin: 2px 4px 4px; background: #f0ece4; }
+
+  /* ── 2 额度主导 ── */
+  .v2 .row { padding: 8px 7px 7px; }
+  .v2 .pct { margin-left: auto; font-size: 10.5px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .v2 .row.over .pct { color: var(--red); font-weight: 600; }
+  .v2 .remain { margin-top: 4px; font-family: var(--display); font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .v2 .remain small { font-family: var(--ui); color: var(--muted); font-size: 9.5px; margin-left: 3px; }
+  .v2 .bar { height: 4px; margin-top: 7px; }
+  .v2 .sub { margin-top: 4px; color: var(--faint); font-size: 9.5px; font-variant-numeric: tabular-nums; }
+  .v2 .nobudget { margin-top: 4px; display: flex; align-items: baseline; gap: 6px; }
+  .v2 .nobudget b { font-family: var(--display); font-size: 14px; font-weight: 400; font-variant-numeric: tabular-nums; }
+  .v2 .nobudget span { color: var(--faint); font-size: 9.5px; }
+
+  /* ── 3 双列小表 ── */
+  .v3 .thead { display: flex; padding: 2px 7px 6px; color: var(--faint); font-size: 9px; letter-spacing: .06em; }
+  .v3 .thead span:last-child { margin-left: auto; }
+  .v3 .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: baseline; padding: 7px 7px 5px; }
+  .v3 .row .nm { grid-column: 1; }
+  .v3 .row .amt { grid-column: 2; text-align: right; font-size: 10.5px; color: var(--text-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .v3 .row .amt em { color: var(--faint); font-style: normal; font-size: 9.5px; }
+  .v3 .row .meter { grid-column: 1 / -1; }
+  .v3 .row .meter .bar { margin-top: 5px; }
+  .v3 .row.total .nm { font-weight: 600; }
+  .v3 .row.total .amt { color: var(--text); }
+
+  /* ── 4 分组折叠 ── */
+  .v4 .group-head {
+    display: flex; align-items: baseline; gap: 6px;
+    padding: 6px 6px 4px; color: var(--muted); font-size: 9.5px; letter-spacing: .05em;
+  }
+  .v4 .group-head b { color: var(--faint); font-weight: 400; margin-left: auto; letter-spacing: 0; }
+  .v4 .row .l2 { color: var(--faint); }
+  .v4 .row .l2 b { color: var(--text-2); font-weight: 500; }
+  .v4 .caret { color: var(--faint); font-size: 8px; }
+  .v4 .empty-group { padding: 2px 7px 6px; color: var(--faint); font-size: 9.5px; }
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="page-head">
+      <h1>经费来源卡片 · 排版方案</h1>
+      <p>统一一条规则：<b>进度条只表示预算使用率</b>（已到账=深蓝，在途=浅蓝，剩余=空槽）；没设总额的经费不画条，只显示累计。四版都用真实宽度 196px。</p>
+    </div>
+
+    <div class="grid">
+      <!-- ① 两段式 -->
+      <section class="slot">
+        <h2>1 · 两段式 <span>推荐</span></h2>
+        <div class="fund-card v1">
+          <div class="card-head">
+            <button class="gear"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+            <span class="spacer"></span>
+          </div>
+          <div class="overview">
+            <div class="ov-k">在途（未回款）</div>
+            <div class="ov-v">¥7,210</div>
+            <div class="ov-sub">本月已到账 <b>¥2,720</b></div>
+            <div class="ov-bar"><i style="width:4.8%"></i></div>
+            <div class="ov-note">预算 ¥205,000 · 已用 4.8%</div>
+          </div>
+          <div class="divider"></div>
+          <button class="row on">
+            <span class="l1"><span class="nm">全部经费</span><span class="n">9</span></span>
+          </button>
+          <button class="row">
+            <span class="l1"><span class="nm">国自然青年</span><span class="n">8.5%</span></span>
+            <span class="l2"><span>1,704 / 2万</span><span class="right">剩 1.8万</span></span>
+            <span class="bar"><i class="paid" style="width:0%"></i><i class="pending" style="width:8.5%"></i></span>
+          </button>
+          <button class="row">
+            <span class="l1"><span class="nm">横向课题</span><span class="n">98%</span></span>
+            <span class="l2"><span>4,920 / 5,000</span><span class="right">剩 80</span></span>
+            <span class="bar"><i class="paid" style="width:6%"></i><i class="pending" style="width:92%"></i></span>
+          </button>
+          <button class="row">
+            <span class="l1"><span class="nm">校内启动费</span><span class="n">2 笔</span></span>
+            <span class="l2"><span>累计 3,260</span><span class="right">未设总额</span></span>
+          </button>
+          <div class="card-foot">
+            <button>标签统计</button>
+          </div>
+        </div>
+        <p>总览和筛选分开：上半永远显示全局在途/到账与总预算，下面才是经费列表。条只画在有预算的经费上。</p>
+      </section>
+
+      <!-- ② 额度主导 -->
+      <section class="slot">
+        <h2>2 · 额度主导</h2>
+        <div class="fund-card v2">
+          <div class="card-head">
+            <button class="gear"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+          </div>
+          <button class="row">
+            <span class="l1"><span class="nm">国自然青年</span><span class="pct">8.5%</span></span>
+            <span class="remain">剩 ¥18,296 <small>/ 2万</small></span>
+            <span class="bar"><i class="pending" style="width:8.5%"></i></span>
+          </button>
+          <button class="row over">
+            <span class="l1"><span class="nm">横向课题</span><span class="pct">98.4%</span></span>
+            <span class="remain">剩 ¥80 <small>/ 5,000</small></span>
+            <span class="bar"><i class="paid" style="width:6.4%"></i><i class="pending" style="width:92%"></i></span>
+          </button>
+          <button class="row">
+            <span class="l1"><span class="nm">校内启动费</span><span class="n">2 笔</span></span>
+            <span class="nobudget"><b>¥3,260</b><span>累计 · 未设总额</span></span>
+          </button>
+          <button class="row">
+            <span class="l1"><span class="nm">未指定</span><span class="n">1 笔</span></span>
+            <span class="nobudget"><b>¥46</b><span>累计 · 未设总额</span></span>
+          </button>
+          <div class="card-foot"><button>标签统计</button></div>
+        </div>
+        <p>一眼看“还剩多少”。剩余额用衬线大字，百分比靠右；缺点是行更高，5 个经费就要滚动。</p>
+      </section>
+
+      <!-- ③ 双列小表 -->
+      <section class="slot">
+        <h2>3 · 双列小表</h2>
+        <div class="fund-card v3">
+          <div class="card-head">
+            <button class="gear"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+          </div>
+          <div class="thead"><span>名称</span><span>已用 / 总额</span></div>
+          <button class="row total on">
+            <span class="nm">全部经费</span>
+            <span class="amt">9,930 <em>/ 20.5万</em></span>
+            <span class="meter"><span class="bar"><i class="pending" style="width:4.8%"></i></span></span>
+          </button>
+          <button class="row">
+            <span class="nm">国自然青年</span>
+            <span class="amt">1,704 <em>/ 2万</em></span>
+            <span class="meter"><span class="bar"><i class="pending" style="width:8.5%"></i></span></span>
+          </button>
+          <button class="row">
+            <span class="nm">横向课题</span>
+            <span class="amt">4,920 <em>/ 5,000</em></span>
+            <span class="meter"><span class="bar"><i class="paid" style="width:6.4%"></i><i class="pending" style="width:92%"></i></span></span>
+          </button>
+          <button class="row">
+            <span class="nm">校内启动费</span>
+            <span class="amt">3,260 <em>累计</em></span>
+          </button>
+          <button class="row">
+            <span class="nm">未指定</span>
+            <span class="amt">46 <em>累计</em></span>
+          </button>
+          <div class="card-foot">
+            <button>管理经费</button><span class="dot">·</span><button>标签统计</button>
+          </div>
+        </div>
+        <p>信息密度最高，金额右对齐成列，扫读快；没有总览，得靠“全部经费”行兜住。适合经费多、笔数多之后。</p>
+      </section>
+
+      <!-- ④ 分组折叠 -->
+      <section class="slot">
+        <h2>4 · 分组折叠</h2>
+        <div class="fund-card v4">
+          <div class="card-head">
+            <button class="gear"><svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><g stroke="currentColor" stroke-width="1.1" stroke-linecap="round"><path d="M1.2 3.6h9.6M1.2 8.4h9.6"/><circle cx="4" cy="3.6" r="1.5" fill="#fcfbf8"/><circle cx="8" cy="8.4" r="1.5" fill="#fcfbf8"/></g></svg></button>
+            <span>经费来源</span>
+          </div>
+          <div class="group-head">有预算 <b>在途 6,624</b></div>
+          <button class="row">
+            <span class="l1"><span class="nm">国自然青年</span><span class="n">剩 1.8万</span></span>
+            <span class="l2"><span>已用 <b>1,704</b> / 2万</span><span class="right">8.5%</span></span>
+            <span class="bar"><i class="pending" style="width:8.5%"></i></span>
+          </button>
+          <button class="row">
+            <span class="l1"><span class="nm">横向课题</span><span class="n">剩 80</span></span>
+            <span class="l2"><span>已用 <b>4,920</b> / 5,000</span><span class="right">98%</span></span>
+            <span class="bar"><i class="paid" style="width:6.4%"></i><i class="pending" style="width:92%"></i></span>
+          </button>
+          <div class="group-head">未设总额 <b>3 笔</b> <span class="caret">⌄</span></div>
+          <button class="row">
+            <span class="l1"><span class="nm">校内启动费</span><span class="n">2 笔</span></span>
+            <span class="l2"><span>累计 <b>3,260</b></span><span class="right">在途 860</span></span>
+          </button>
+          <button class="row">
+            <span class="l1"><span class="nm">未指定</span><span class="n">1 笔</span></span>
+            <span class="l2"><span>累计 <b>46</b></span></span>
+          </button>
+          <div class="card-foot"><button>标签统计</button></div>
+        </div>
+        <p>先把“有预算/没预算”分开，条只出现在有预算那一组；组头可折叠。逻辑最干净，但多两层视线跳跃。</p>
+      </section>
+    </div>
+  </div>
+</body>
+</html>

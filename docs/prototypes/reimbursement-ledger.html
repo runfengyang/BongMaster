@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>报销台账 · 方案</title>
+<style>
+  :root {
+    --page: #f7f6f3;
+    --card: #fff;
+    --line: #e8e2d8;
+    --line-soft: #f1ede6;
+    --text: #37352f;
+    --muted: #9a9389;
+    --faint: #b3aca2;
+    --navy: #4f66a8;
+    --navy-soft: #eef1f8;
+    --green: #5c7d5f;
+    --green-soft: #edf4ee;
+    --amber: #9a6a3f;
+    --amber-soft: #f8efe2;
+    --warm: #8d7442;
+    --warm-soft: #f4efe4;
+    --red: #a25743;
+    --red-soft: #f8ebe8;
+    --display: 'Iowan Old Style', 'Songti SC', 'STSong', Georgia, serif;
+    --ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Helvetica Neue', sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--page);
+    color: var(--text);
+    font-family: var(--ui);
+    -webkit-font-smoothing: antialiased;
+    font-size: 13px;
+  }
+  button { font: inherit; color: inherit; }
+
+  /* ── 方案切换 ── */
+  .switcher {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 24px;
+    background: rgba(247, 246, 243, .92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .switcher b { font-family: var(--display); font-size: 14px; font-weight: 600; margin-right: 10px; }
+  .switcher button {
+    padding: 5px 12px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .switcher button:hover { color: var(--text); background: #efedea; }
+  .switcher button.on { background: var(--navy); border-color: var(--navy); color: #fff; font-weight: 600; }
+  .switcher .hint { margin-left: auto; color: var(--faint); font-size: 11px; }
+
+  .view { display: none; padding: 22px 24px 60px; }
+  .view.on { display: block; }
+  .page { max-width: 1180px; margin: 0 auto; }
+
+  /* ── 通用头部 ── */
+  .head { display: flex; align-items: flex-end; gap: 14px; margin-bottom: 16px; }
+  .head h1 { margin: 0; font-family: var(--display); font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+  .head h1::before {
+    content: ""; display: inline-block; width: 4px; height: 19px;
+    margin-right: 10px; border-radius: 2px; background: var(--navy);
+    transform: translateY(1px);
+  }
+  .head p { margin: 0 0 3px; color: var(--muted); font-size: 11.5px; }
+  .head .right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .quick {
+    display: flex; align-items: center; gap: 0;
+    height: 34px; padding: 0 4px 0 12px;
+    border: 1px solid var(--line); border-radius: 8px; background: #fff;
+    color: var(--faint); font-size: 12px; min-width: 268px;
+  }
+  .quick span { flex: 1; }
+  .quick i { width: 1px; height: 16px; background: var(--line); margin: 0 8px; }
+  .quick em { font-style: normal; color: var(--muted); font-size: 11px; }
+  .btn-primary {
+    height: 34px; padding: 0 16px; border: 1px solid var(--navy); border-radius: 8px;
+    background: var(--navy); color: #fff; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .btn-primary:hover { background: #435a99; }
+  .btn-ghost {
+    height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px;
+    background: #fff; color: var(--text); font-size: 12px; cursor: pointer;
+  }
+  .btn-ghost:hover { background: #f6f3ec; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .money { font-variant-numeric: tabular-nums; }
+  .num { font-family: var(--display); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; white-space: nowrap;
+  }
+  .pill.wait { background: var(--warm-soft); color: var(--warm); }
+  .pill.todo { background: var(--amber-soft); color: var(--amber); }
+  .pill.going { background: var(--navy-soft); color: var(--navy); }
+  .pill.done { background: var(--green-soft); color: var(--green); }
+  .pill.back { background: var(--red-soft); color: var(--red); }
+  .pill .dot { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .75; }
+
+  .tag {
+    display: inline-block; padding: 1px 6px; border-radius: 4px;
+    background: #f6f3ec; color: #7d766c; font-size: 10px; white-space: nowrap;
+  }
+  .tag.navy { background: var(--navy-soft); color: var(--navy); }
+  .tag.green { background: var(--green-soft); color: var(--green); }
+
+  /* ═══ 方案 1 · 台账表格 ═══ */
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  .stat { padding: 13px 16px 12px; }
+  .stat .k { color: var(--muted); font-size: 11px; display: flex; align-items: center; gap: 6px; }
+  .stat .v { margin-top: 5px; font-size: 27px; font-weight: 400; line-height: 1.05; }
+  .stat .v small { font-size: 14px; margin-right: 1px; color: var(--muted); }
+  .stat .s { margin-top: 4px; color: var(--faint); font-size: 10.5px; }
+  .stat.hero { background: linear-gradient(180deg, #fbfaf7, #fff); border-color: #e6dfd2; }
+  .stat.hero .v { color: var(--navy); }
+
+  .filters { display: flex; align-items: center; gap: 6px; margin-bottom: 10px; }
+  .chip {
+    padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px;
+    background: #fff; color: var(--muted); font-size: 11.5px; cursor: pointer;
+  }
+  .chip:hover { color: var(--text); border-color: #d9d2c4; }
+  .chip.on { background: #37352f; border-color: #37352f; color: #fff; font-weight: 600; }
+  .chip .c { margin-left: 4px; opacity: .65; }
+  .filters .spacer { flex: 1; }
+  .select {
+    height: 28px; padding: 0 26px 0 9px; border: 1px solid var(--line); border-radius: 7px;
+    background: #fff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='8' height='5'><path d='M0 0l4 5 4-5z' fill='%239a9389'/></svg>") no-repeat right 10px center;
+    color: var(--muted); font-size: 11.5px; appearance: none;
+  }
+
+  .table { overflow: hidden; }
+  .tr {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr) 104px 92px 104px 52px 92px 28px;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    height: 46px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .tr:last-child { border-bottom: 0; }
+  .tr.head-row {
+    height: 34px; background: #fbf9f5; border-bottom: 1px solid var(--line);
+    color: var(--muted); font-size: 10.5px; font-weight: 500;
+  }
+  .tr:not(.head-row):hover { background: #fcfaf6; }
+  .tr .date { color: var(--muted); font-size: 11.5px; }
+  .tr .what { min-width: 0; display: flex; align-items: center; gap: 8px; }
+  .tr .what strong { font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tr .amt { text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .tr .amt.strike { color: var(--faint); text-decoration: line-through; }
+  .tr .st { display: flex; }
+  .tr .doc { color: var(--faint); font-size: 11px; display: flex; align-items: center; gap: 4px; }
+  .tr .doc.has { color: var(--navy); }
+  .tr .when { color: var(--faint); font-size: 10.5px; }
+  .tr .actions { color: var(--faint); text-align: right; font-size: 13px; cursor: pointer; }
+  .tr .actions:hover { color: var(--text); }
+  .total-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 16px; border-top: 1px solid var(--line);
+    background: #fbf9f5; color: var(--muted); font-size: 11.5px;
+  }
+  .total-row b { color: var(--text); font-size: 14px; font-variant-numeric: tabular-nums; }
+  .total-row .spacer { flex: 1; }
+  .overdue { color: var(--red); font-size: 10px; font-weight: 600; margin-left: 2px; }
+
+  /* ═══ 方案 2 · 泳道 ═══ */
+  .lane-summary { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; color: var(--muted); font-size: 11.5px; }
+  .lane-summary .big { font-family: var(--display); font-size: 22px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .lane-summary .sep { width: 1px; height: 14px; background: var(--line); }
+  .lanes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  .lane { display: flex; flex-direction: column; padding: 10px 10px 12px; background: #fbf9f5; border: 1px solid var(--line-soft); border-radius: 12px; min-height: 300px; }
+  .lane-head { display: flex; align-items: baseline; gap: 6px; padding: 2px 4px 9px; }
+  .lane-head strong { font-size: 12px; font-weight: 600; }
+  .lane-head .n { color: var(--faint); font-size: 10px; }
+  .lane-head .sum { margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .lane-body { display: flex; flex-direction: column; gap: 8px; }
+  .ticket {
+    padding: 11px 12px 10px;
+    background: #fff; border: 1px solid var(--line); border-radius: 9px;
+    box-shadow: 0 1px 2px rgb(0 0 0 / .02);
+    cursor: grab;
+    transition: box-shadow 140ms ease, transform 140ms ease, border-color 140ms ease;
+  }
+  .ticket:hover { box-shadow: 0 4px 14px rgb(55 53 47 / .08); transform: translateY(-1px); border-color: #ddd6c8; }
+  .ticket .t { display: flex; gap: 8px; align-items: baseline; }
+  .ticket .t b { font-size: 12.5px; font-weight: 600; line-height: 1.35; }
+  .ticket .m { margin-top: 7px; font-family: var(--display); font-size: 21px; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .ticket .m small { font-size: 12px; color: var(--muted); }
+  .ticket .foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; color: var(--faint); font-size: 10px; }
+  .ticket .foot .doc { display: inline-flex; align-items: center; gap: 3px; }
+  .ticket .foot .doc.has { color: var(--navy); }
+  .ticket .days { margin-left: auto; }
+  .ticket .days.hot { color: var(--red); font-weight: 600; }
+  .ticket.warn { border-color: #efdfd7; background: linear-gradient(180deg, #fffdfc, #fff); }
+  .lane.done-lane { background: #fafbf9; }
+  .lane.back-lane { background: #fdf9f8; }
+  .lane-empty { padding: 18px 4px; text-align: center; color: var(--faint); font-size: 10.5px; }
+
+  /* ═══ 方案 3 · 月流水 ═══ */
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) 314px; gap: 16px; align-items: start; }
+  .months { display: flex; flex-direction: column; gap: 18px; }
+  .month-head { display: flex; align-items: baseline; gap: 10px; padding: 0 4px 7px; }
+  .month-head b { font-family: var(--display); font-size: 15px; font-weight: 600; }
+  .month-head span { color: var(--muted); font-size: 11px; }
+  .month-head .net { margin-left: auto; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .month-head .net em { font-style: normal; color: var(--green); }
+  .flow { padding: 2px 0; }
+  .row {
+    display: grid;
+    grid-template-columns: 44px 10px minmax(0, 1fr) 96px 84px;
+    align-items: center;
+    gap: 10px;
+    height: 42px;
+    padding: 0 14px;
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .flow .row:last-child { border-bottom: 0; }
+  .row:hover { background: #fcfaf6; }
+  .row .d { color: var(--faint); font-size: 11px; text-align: right; font-variant-numeric: tabular-nums; }
+  .row .rail { position: relative; align-self: stretch; display: flex; align-items: center; justify-content: center; }
+  .row .rail::before { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line-soft); }
+  .row .rail i { position: relative; width: 5px; height: 5px; border-radius: 50%; background: var(--faint); box-shadow: 0 0 0 2.5px #fff; }
+  .row.warm .rail i { background: var(--warm); }
+  .row.amber .rail i { background: var(--amber); }
+  .row.navy .rail i { background: var(--navy); }
+  .row.green .rail i { background: var(--green); }
+  .row.red .rail i { background: var(--red); }
+  .row .what { min-width: 0; }
+  .row .what b { display: block; font-size: 12.5px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .what span { color: var(--faint); font-size: 10px; }
+  .row .amt { text-align: right; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .row .amt.muted { color: var(--faint); font-weight: 500; }
+  .side { display: flex; flex-direction: column; gap: 10px; position: sticky; top: 54px; }
+  .panel { padding: 14px 16px; }
+  .panel h3 { margin: 0 0 10px; font-size: 11px; font-weight: 600; color: var(--muted); letter-spacing: .03em; }
+  .panel .big { font-family: var(--display); font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+  .panel .sub { margin-top: 5px; color: var(--faint); font-size: 10.5px; }
+  .bar { display: flex; height: 7px; margin: 12px 0 9px; border-radius: 999px; overflow: hidden; background: #f2eee6; }
+  .bar i { display: block; height: 100%; }
+  .bar i.a { background: var(--green); }
+  .bar i.d { background: #d8d1c4; }
+  .bar i.b { background: var(--navy); }
+  .bar i.c { background: #c9a06b; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted); font-size: 10px; }
+  .legend span { display: inline-flex; align-items: center; gap: 4px; }
+  .legend i { width: 5px; height: 5px; border-radius: 2px; }
+  .legend i.a { background: var(--green); }
+  .legend i.b { background: var(--navy); }
+  .legend i.c { background: #c9a06b; }
+  .legend i.d { background: #d8d1c4; }
+  .fund { display: grid; gap: 9px; }
+  .fund-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 62px; gap: 8px; align-items: center; font-size: 11px; }
+  .fund-row .n { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fund-row .track { height: 6px; border-radius: 999px; background: #f2eee6; overflow: hidden; }
+  .fund-row .track i { display: block; height: 100%; border-radius: 999px; background: var(--navy); opacity: .75; }
+  .fund-row .v { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-size: 10.5px; }
+  .nudge { display: flex; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); font-size: 11.5px; line-height: 1.45; }
+  .nudge:last-child { border-bottom: 0; padding-bottom: 0; }
+  .nudge .ic { flex: none; width: 15px; height: 15px; margin-top: 1px; border-radius: 50%; display: grid; place-items: center; font-size: 9px; background: var(--red-soft); color: var(--red); }
+  .nudge.warn .ic { background: var(--amber-soft); color: var(--amber); }
+  .nudge p { margin: 0; color: #5d5a53; }
+  .nudge p b { color: var(--text); font-weight: 600; }
+
+  /* ═══ 方案 4 · 待办清单 ═══ */
+  .todo-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 12px; }
+  .todo-head .n { font-family: var(--display); font-size: 30px; line-height: 1; }
+  .todo-head p { margin: 0; color: var(--muted); font-size: 11.5px; }
+  .todo-head .right { margin-left: auto; color: var(--faint); font-size: 11px; }
+  .todo-list { display: flex; flex-direction: column; }
+  .item {
+    display: grid;
+    grid-template-columns: 108px minmax(0, 1fr) 118px 92px 30px;
+    align-items: center;
+    gap: 14px;
+    height: 64px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--line-soft);
+    cursor: pointer;
+  }
+  .item:last-child { border-bottom: 0; }
+  .item:hover { background: #fcfaf6; }
+  .item .amt { font-family: var(--display); font-size: 21px; font-variant-numeric: tabular-nums; }
+  .item .amt small { font-size: 11px; color: var(--muted); }
+  .item .what b { display: block; font-size: 13px; font-weight: 500; }
+  .item .what span { color: var(--faint); font-size: 10.5px; }
+  .item .next {
+    justify-self: start;
+    padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px;
+    background: #fff; color: var(--text); font-size: 11.5px; font-weight: 500; white-space: nowrap;
+  }
+  .item:hover .next { border-color: var(--navy); color: var(--navy); }
+  .item .age { text-align: right; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .item .age.hot { color: var(--red); font-weight: 600; }
+  .item .age.warm { color: var(--amber); }
+  .item .go { color: var(--faint); font-size: 13px; text-align: right; }
+  .item.returned { background: linear-gradient(90deg, #fdf8f7, transparent 42%); }
+  .done-block { margin-top: 16px; padding: 12px 18px; display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 11.5px; }
+  .done-block b { color: var(--text); font-size: 13px; }
+  .done-block .spacer { flex: 1; }
+  .done-block .toggle { color: var(--navy); cursor: pointer; }
+
+  @media (max-width: 980px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .lanes { grid-template-columns: repeat(2, 1fr); }
+    .split { grid-template-columns: 1fr; }
+    .side { position: static; }
+  }
+</style>
+</head>
+<body>
+  <div class="switcher">
+    <b>报销台账</b>
+    <button class="on" data-view="v1">1 · 台账表格</button>
+    <button data-view="v2">2 · 状态泳道</button>
+    <button data-view="v3">3 · 月流水</button>
+    <button data-view="v4">4 · 待办清单</button>
+    <span class="hint">真实数据 · 5 个状态 · 3 个经费</span>
+  </div>
+
+  <!-- ══════════ 方案 1 ══════════ -->
+  <section class="view on" id="v1">
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1>报销台账</h1>
+          <p>垫了多少、卡在哪、什么时候到账，一屏看完</p>
+        </div>
+        <div class="right">
+          <div class="quick"><span>记一笔：金额 · 事项 · 经费</span><i></i><em>⌘N</em></div>
+          <button class="btn-primary">+ 记一笔</button>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="card stat hero">
+          <div class="k">待报销 <span class="pill wait">5 笔</span></div>
+          <div class="v num"><small>¥</small>2,610</div>
+          <div class="s">其中 2 笔还没拿到发票</div>
+        </div>
+        <div class="card stat">
+          <div class="k">审批中 <span class="pill going">1 笔</span></div>
+          <div class="v num"><small>¥</small>4,600</div>
+          <div class="s">已提交 9 天，可催</div>
+        </div>
+        <div class="card stat">
+          <div class="k">本月到账 <span class="pill done">2 笔</span></div>
+          <div class="v num"><small>¥</small>2,720</div>
+          <div class="s">平均到账 17 天</div>
+        </div>
+        <div class="card stat">
+          <div class="k">被退回 <span class="pill back">1 笔</span></div>
+          <div class="v num" style="color:var(--red)"><small>¥</small>12,000</div>
+          <div class="s">发票抬头有误，需重开</div>
+        </div>
+      </div>
+
+      <div class="filters">
+        <button class="chip on">全部<span class="c">9</span></button>
+        <button class="chip">待凭证<span class="c">3</span></button>
+        <button class="chip">待提交<span class="c">2</span></button>
+        <button class="chip">审批中<span class="c">1</span></button>
+        <button class="chip">已到账<span class="c">2</span></button>
+        <span class="spacer"></span>
+        <select class="select"><option>全部经费</option><option>国自然青年</option><option>横向课题</option><option>校内启动费</option></select>
+        <select class="select"><option>按时间</option><option>按金额</option><option>按滞留天数</option></select>
+      </div>
+
+      <div class="card table">
+        <div class="tr head-row">
+          <div>日期</div><div>事项</div><div>经费</div><div>状态</div><div style="text-align:right">金额</div><div>凭证</div><div>到账</div><div></div>
+        </div>
+        <div class="tr">
+          <div class="date">11/28</div>
+          <div class="what"><strong>顺丰寄样品</strong><span class="tag">耗材寄送</span></div>
+          <div><span class="tag navy">国自然青年</span></div>
+          <div><span class="pill wait"><i class="dot"></i>待凭证</span></div>
+          <div class="amt">¥328.00</div>
+          <div class="doc">— 无</div>
+          <div class="when">—</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">11/25</div>
+          <div class="what"><strong>论文润色（Editage）</strong></div>
+          <div><span class="tag navy">国自然青年</span></div>
+          <div><span class="pill todo"><i class="dot"></i>待提交</span><span class="overdue">6 天</span></div>
+          <div class="amt">¥1,280.00</div>
+          <div class="doc has">✓ 已开票</div>
+          <div class="when">—</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">11/22</div>
+          <div class="what"><strong>打车去财务处</strong><span class="tag">交通</span></div>
+          <div><span class="tag navy">国自然青年</span></div>
+          <div><span class="pill wait"><i class="dot"></i>待凭证</span></div>
+          <div class="amt">¥46.00</div>
+          <div class="doc">— 无</div>
+          <div class="when">—</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">11/20</div>
+          <div class="what"><strong>会议注册费（CICF）</strong></div>
+          <div><span class="tag">横向课题</span></div>
+          <div><span class="pill going"><i class="dot"></i>审批中</span></div>
+          <div class="amt">¥4,600.00</div>
+          <div class="doc has">✓ 已开票</div>
+          <div class="when">提交 9 天</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">11/18</div>
+          <div class="what"><strong>实验耗材（阿拉丁）</strong></div>
+          <div><span class="tag">校内启动费</span></div>
+          <div><span class="pill todo"><i class="dot"></i>待提交</span><span class="overdue">4 天</span></div>
+          <div class="amt">¥860.00</div>
+          <div class="doc has">✓ 已开票</div>
+          <div class="when">—</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">11/12</div>
+          <div class="what"><strong>GPU 云算力</strong></div>
+          <div><span class="tag">校内启动费</span></div>
+          <div><span class="pill done"><i class="dot"></i>已到账</span></div>
+          <div class="amt">¥2,400.00</div>
+          <div class="doc has">✓ 已开票</div>
+          <div class="when">11/26</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">11/05</div>
+          <div class="what"><strong>打印装订</strong></div>
+          <div><span class="tag">横向课题</span></div>
+          <div><span class="pill done"><i class="dot"></i>已到账</span></div>
+          <div class="amt">¥320.00</div>
+          <div class="doc has">✓ 已开票</div>
+          <div class="when">11/19</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">10/30</div>
+          <div class="what"><strong>版面费（JEBO）</strong></div>
+          <div><span class="tag navy">国自然青年</span></div>
+          <div><span class="pill back"><i class="dot"></i>已退回</span></div>
+          <div class="amt strike">¥12,000.00</div>
+          <div class="doc has">✓ 已开票</div>
+          <div class="when">重开抬头</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="tr">
+          <div class="date">10/22</div>
+          <div class="what"><strong>快递（文件）</strong></div>
+          <div><span class="tag navy">国自然青年</span></div>
+          <div><span class="pill wait"><i class="dot"></i>待凭证</span></div>
+          <div class="amt">¥96.00</div>
+          <div class="doc">— 无</div>
+          <div class="when">—</div>
+          <div class="actions">···</div>
+        </div>
+        <div class="total-row">
+          <span>当前筛选合计</span><b class="money">¥22,930.00</b>
+          <span class="spacer"></span>
+          <span>待回款 <b class="money" style="color:var(--navy)">¥7,210.00</b></span>
+          <span>已到账 <b class="money" style="color:var(--green)">¥2,720.00</b></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 方案 2 ══════════ -->
+  <section class="view" id="v2">
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1>报销台账</h1>
+          <p>拖动卡片就是推进阶段，卡在哪一列一目了然</p>
+        </div>
+        <div class="right">
+          <button class="btn-ghost">按经费筛选</button>
+          <button class="btn-primary">+ 记一笔</button>
+        </div>
+      </div>
+
+      <div class="lane-summary">
+        <span>待回款 <b class="big">¥7,210</b></span>
+        <i class="sep"></i>
+        <span>本月已到 <b class="big" style="color:var(--green)">¥2,720</b></span>
+        <i class="sep"></i>
+        <span>9 笔 · 平均到账 17 天</span>
+      </div>
+
+      <div class="lanes">
+        <div class="lane">
+          <div class="lane-head"><strong>待凭证</strong><span class="n">3</span><span class="sum">¥470</span></div>
+          <div class="lane-body">
+            <div class="ticket">
+              <div class="t"><b>顺丰寄样品</b></div>
+              <div class="m"><small>¥</small>328</div>
+              <div class="foot"><span>国自然青年</span><span class="days hot">3 天未报</span></div>
+            </div>
+            <div class="ticket">
+              <div class="t"><b>打车去财务处</b></div>
+              <div class="m"><small>¥</small>46</div>
+              <div class="foot"><span>国自然青年</span><span class="days">8 天</span></div>
+            </div>
+            <div class="ticket">
+              <div class="t"><b>快递（文件）</b></div>
+              <div class="m"><small>¥</small>96</div>
+              <div class="foot"><span>国自然青年</span><span class="days hot">39 天</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lane">
+          <div class="lane-head"><strong>待提交</strong><span class="n">2</span><span class="sum">¥2,140</span></div>
+          <div class="lane-body">
+            <div class="ticket warn">
+              <div class="t"><b>论文润色（Editage）</b></div>
+              <div class="m"><small>¥</small>1,280</div>
+              <div class="foot"><span class="doc has">✓ 已开票</span><span>11/25</span><span class="days hot">6 天</span></div>
+            </div>
+            <div class="ticket warn">
+              <div class="t"><b>实验耗材（阿拉丁）</b></div>
+              <div class="m"><small>¥</small>860</div>
+              <div class="foot"><span class="doc has">✓ 已开票</span><span>11/18</span><span class="days hot">4 天</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lane">
+          <div class="lane-head"><strong>审批中</strong><span class="n">1</span><span class="sum">¥4,600</span></div>
+          <div class="lane-body">
+            <div class="ticket">
+              <div class="t"><b>会议注册费（CICF）</b></div>
+              <div class="m"><small>¥</small>4,600</div>
+              <div class="foot"><span>横向课题</span><span>提交 11/21</span><span class="days">9 天</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lane done-lane">
+          <div class="lane-head"><strong>已到账</strong><span class="n">2</span><span class="sum">¥2,720</span></div>
+          <div class="lane-body">
+            <div class="ticket">
+              <div class="t"><b>GPU 云算力</b></div>
+              <div class="m" style="color:var(--green)"><small>¥</small>2,400</div>
+              <div class="foot"><span>校内启动费</span><span>11/26 到账</span></div>
+            </div>
+            <div class="ticket">
+              <div class="t"><b>打印装订</b></div>
+              <div class="m" style="color:var(--green)"><small>¥</small>320</div>
+              <div class="foot"><span>横向课题</span><span>11/19 到账</span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="lane back-lane">
+          <div class="lane-head"><strong>已退回</strong><span class="n">1</span><span class="sum">¥12,000</span></div>
+          <div class="lane-body">
+            <div class="ticket" style="border-color:#f0d9d2">
+              <div class="t"><b>版面费（JEBO）</b></div>
+              <div class="m" style="color:var(--red)"><small>¥</small>12,000</div>
+              <div class="foot"><span>国自然青年</span><span class="days hot">抬头有误</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 方案 3 ══════════ -->
+  <section class="view" id="v3">
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1>报销台账</h1>
+          <p>像银行流水一样按时间回顾，右边永远看得到还差多少</p>
+        </div>
+        <div class="right">
+          <button class="btn-ghost">导出 CSV</button>
+          <button class="btn-primary">+ 记一笔</button>
+        </div>
+      </div>
+
+      <div class="split">
+        <div class="months">
+          <div class="month-head">
+            <b>2026 年 11 月</b>
+            <span>垫付 ¥9,834 · 7 笔</span>
+            <span class="net">已回 <em>¥2,720</em> · 待回 ¥7,210</span>
+          </div>
+          <div class="card flow">
+            <div class="row warm">
+              <div class="d">11/28</div><div class="rail"><i></i></div>
+              <div class="what"><b>顺丰寄样品</b><span>国自然青年 · 待凭证</span></div>
+              <div class="amt">¥328.00</div>
+              <div><span class="pill wait">待凭证</span></div>
+            </div>
+            <div class="row amber">
+              <div class="d">11/25</div><div class="rail"><i></i></div>
+              <div class="what"><b>论文润色（Editage）</b><span>国自然青年 · 已开票</span></div>
+              <div class="amt">¥1,280.00</div>
+              <div><span class="pill todo">待提交</span></div>
+            </div>
+            <div class="row warm">
+              <div class="d">11/22</div><div class="rail"><i></i></div>
+              <div class="what"><b>打车去财务处</b><span>国自然青年 · 待凭证</span></div>
+              <div class="amt">¥46.00</div>
+              <div><span class="pill wait">待凭证</span></div>
+            </div>
+            <div class="row navy">
+              <div class="d">11/20</div><div class="rail"><i></i></div>
+              <div class="what"><b>会议注册费（CICF）</b><span>横向课题 · 11/21 提交</span></div>
+              <div class="amt">¥4,600.00</div>
+              <div><span class="pill going">审批中</span></div>
+            </div>
+            <div class="row amber">
+              <div class="d">11/18</div><div class="rail"><i></i></div>
+              <div class="what"><b>实验耗材（阿拉丁）</b><span>校内启动费 · 已开票</span></div>
+              <div class="amt">¥860.00</div>
+              <div><span class="pill todo">待提交</span></div>
+            </div>
+            <div class="row green">
+              <div class="d">11/12</div><div class="rail"><i></i></div>
+              <div class="what"><b>GPU 云算力</b><span>校内启动费 · 14 天到账</span></div>
+              <div class="amt">¥2,400.00</div>
+              <div><span class="pill done">已到账</span></div>
+            </div>
+            <div class="row green">
+              <div class="d">11/05</div><div class="rail"><i></i></div>
+              <div class="what"><b>打印装订</b><span>横向课题 · 14 天到账</span></div>
+              <div class="amt">¥320.00</div>
+              <div><span class="pill done">已到账</span></div>
+            </div>
+          </div>
+
+          <div class="month-head">
+            <b>2026 年 10 月</b>
+            <span>垫付 ¥12,096 · 2 笔</span>
+            <span class="net">已回 <em>¥0</em> · 待回 ¥0</span>
+          </div>
+          <div class="card flow">
+            <div class="row red">
+              <div class="d">10/30</div><div class="rail"><i></i></div>
+              <div class="what"><b>版面费（JEBO）</b><span>国自然青年 · 发票抬头有误</span></div>
+              <div class="amt muted">¥12,000.00</div>
+              <div><span class="pill back">已退回</span></div>
+            </div>
+            <div class="row warm">
+              <div class="d">10/22</div><div class="rail"><i></i></div>
+              <div class="what"><b>快递（文件）</b><span>国自然青年 · 待凭证 39 天</span></div>
+              <div class="amt">¥96.00</div>
+              <div><span class="pill wait">待凭证</span></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="side">
+          <div class="card panel">
+            <h3>还没回到你手上</h3>
+            <div class="big">¥7,210</div>
+            <div class="sub">6 笔在流程里 · 1 笔被退回</div>
+            <div class="bar">
+              <i class="b" style="width:64%"></i>
+              <i class="c" style="width:30%"></i>
+              <i class="d" style="width:6%"></i>
+            </div>
+            <div class="legend">
+              <span><i class="b"></i>审批中 ¥4,600</span>
+              <span><i class="c"></i>待提交 ¥2,140</span>
+              <span><i class="d"></i>待凭证 ¥470</span>
+            </div>
+          </div>
+
+          <div class="card panel">
+            <h3>按经费</h3>
+            <div class="fund">
+              <div class="fund-row"><span class="n">国自然青年</span><span class="track"><i style="width:82%"></i></span><span class="v">¥13,750</span></div>
+              <div class="fund-row"><span class="n">横向课题</span><span class="track"><i style="width:36%"></i></span><span class="v">¥4,920</span></div>
+              <div class="fund-row"><span class="n">校内启动费</span><span class="track"><i style="width:26%"></i></span><span class="v">¥3,260</span></div>
+            </div>
+          </div>
+
+          <div class="card panel">
+            <h3>该动手了</h3>
+            <div class="nudge">
+              <span class="ic">!</span>
+              <p><b>2 笔已开票未提交</b>，最早一笔压了 6 天，共 ¥2,140</p>
+            </div>
+            <div class="nudge warn">
+              <span class="ic">↑</span>
+              <p><b>会议注册费</b>提交 9 天没动静，可以问一下</p>
+            </div>
+            <div class="nudge">
+              <span class="ic">!</span>
+              <p><b>版面费 ¥12,000</b> 抬头开错，需重开后再报</p>
+            </div>
+          </div>
+
+          <div class="card panel">
+            <h3>到账速度</h3>
+            <div class="big" style="font-size:22px">17 <span style="font-size:11px;color:var(--muted)">天 / 平均</span></div>
+            <div class="sub">最近 6 笔从提交到到账的中位数</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════ 方案 4 ══════════ -->
+  <section class="view" id="v4">
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1>报销台账</h1>
+          <p>只显示需要你动手的，做完就消失</p>
+        </div>
+        <div class="right">
+          <button class="btn-ghost">全部记录</button>
+          <button class="btn-primary">+ 记一笔</button>
+        </div>
+      </div>
+
+      <div class="todo-head">
+        <span class="n num">4</span>
+        <p>件事需要你动手，涉及 <b class="money">¥18,208</b></p>
+        <span class="right">按滞留时间排序 · 越久越红</span>
+      </div>
+
+      <div class="card">
+        <div class="item returned">
+          <div class="amt"><small>¥</small>12,000</div>
+          <div class="what"><b>版面费（JEBO）</b><span>国自然青年 · 发票抬头开错，财务退回</span></div>
+          <div class="next">去重开发票</div>
+          <div class="age hot">31 天</div>
+          <div class="go">›</div>
+        </div>
+        <div class="item">
+          <div class="amt"><small>¥</small>4,600</div>
+          <div class="what"><b>会议注册费（CICF）</b><span>横向课题 · 11/21 提交，还没到账</span></div>
+          <div class="next">催一下</div>
+          <div class="age warm">9 天</div>
+          <div class="go">›</div>
+        </div>
+        <div class="item">
+          <div class="amt"><small>¥</small>1,280</div>
+          <div class="what"><b>论文润色（Editage）</b><span>国自然青年 · 发票已在手</span></div>
+          <div class="next">去提交</div>
+          <div class="age warm">6 天</div>
+          <div class="go">›</div>
+        </div>
+        <div class="item">
+          <div class="amt"><small>¥</small>328</div>
+          <div class="what"><b>顺丰寄样品</b><span>国自然青年 · 还没有发票</span></div>
+          <div class="next">去要发票</div>
+          <div class="age">3 天</div>
+          <div class="go">›</div>
+        </div>
+      </div>
+
+      <div class="card done-block">
+        <span>已到账（本月）</span>
+        <b class="money">¥2,720</b>
+        <span>· GPU 云算力 ¥2,400 · 打印装订 ¥320</span>
+        <span class="spacer"></span>
+        <span class="toggle">展开 7 笔 ›</span>
+      </div>
+    </div>
+  </section>
+
+<script>
+  const tabs = [...document.querySelectorAll('.switcher button')]
+  tabs.forEach(tab => tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.toggle('on', t === tab))
+    document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id === tab.dataset.view))
+    window.scrollTo({ top: 0 })
+  }))
+</script>
+</body>
+</html>
