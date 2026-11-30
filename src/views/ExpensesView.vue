@@ -62,6 +62,7 @@
               :class="{ on: activeFund === (fund.id ?? 'none') }"
               :title="fund.end_date ? `${fund.start_date || '—'} → ${fund.end_date}` : ''"
               @click="activeFund = fund.id ?? 'none'"
+              @contextmenu.prevent="openFundMenu($event, fund)"
             >
               <span class="fi-l1">
                 <span class="fi-nm">{{ fund.name }}</span>
@@ -200,6 +201,13 @@
       </div>
     </div>
 
+    <div v-if="fundMenu.show" class="fund-menu" :style="{ left: `${fundMenu.x}px`, top: `${fundMenu.y}px` }" @click.stop @contextmenu.prevent>
+      <button type="button" @click="fundMenuAction('edit')"><i class="fas fa-pen" aria-hidden="true"></i>编辑</button>
+      <button type="button" @click="fundMenuAction('archive')"><i class="fas fa-box-archive" aria-hidden="true"></i>结题</button>
+      <div class="fund-menu-divider"></div>
+      <button type="button" class="danger" @click="fundMenuAction('delete')"><i class="fas fa-trash" aria-hidden="true"></i>删除</button>
+    </div>
+
     <ExpenseEditor
       v-if="editorOpen"
       :expense="editing"
@@ -223,7 +231,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useExpenseStore } from '@stores/expense-store'
 import { useUndoStore } from '@stores/undo-store'
 import ExpenseEditor from '@components/expense/ExpenseEditor.vue'
@@ -298,6 +306,55 @@ const budgetTotal = computed(() => store.activeFunds
 const usedTotal = computed(() => store.activeFunds.reduce((sum, fund) => sum + (Number(fund.used) || 0), 0))
 
 const closedCount = computed(() => store.closedFunds.length)
+
+const fundMenu = reactive({ show: false, x: 0, y: 0, fund: null })
+
+const openFundMenu = (event, fund) => {
+  if (fund.id === null) return
+  fundMenu.show = true
+  fundMenu.x = Math.min(event.clientX, window.innerWidth - 190)
+  fundMenu.y = Math.min(event.clientY, window.innerHeight - 130)
+  fundMenu.fund = fund
+}
+
+const fundMenuAction = async action => {
+  const fund = fundMenu.fund
+  fundMenu.show = false
+  if (!fund) return
+  if (action === 'edit') {
+    fundDialogOpen.value = true
+    return
+  }
+  if (action === 'archive') {
+    try {
+      await store.updateFund(fund.id, { is_archived: true })
+    } catch (err) {
+      store.error = err.message || '结题失败'
+    }
+    return
+  }
+  if (action === 'delete') {
+    if (!window.confirm(`删除经费「${fund.name}」？它名下的 ${fund.count} 笔记录会变成「未指定」。`)) return
+    try {
+      await store.removeFund(fund.id)
+      if (activeFund.value === fund.id) activeFund.value = 'all'
+    } catch (err) {
+      store.error = err.message || '删除失败'
+    }
+  }
+}
+
+const onDocPointerDown = event => {
+  if (fundMenu.show && !event.target.closest('.fund-menu')) fundMenu.show = false
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', onDocPointerDown)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('mousedown', onDocPointerDown)
+})
 
 const menuFunds = computed(() => [
   ...store.activeFunds.map(fund => ({ id: fund.id, name: fund.name })),
@@ -683,6 +740,39 @@ onMounted(() => {
 }
 .rail-closed:hover { background: #f4f1ea; color: #6f6a62; }
 .rail-closed i { margin-left: auto; font-size: 8px; }
+
+.fund-menu {
+  position: fixed;
+  z-index: 1400;
+  width: 178px;
+  padding: 5px;
+  border: 1px solid #e8e2d8;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 12px 32px rgb(25 22 17 / .16);
+  font-family: var(--bm-font-family);
+}
+.fund-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 26px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #37352f;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.fund-menu button i { width: 14px; text-align: center; font-size: 10px; opacity: .7; }
+.fund-menu button:hover { background: #4f66a8; color: #fff; }
+.fund-menu button.danger { color: #a25743; }
+.fund-menu button.danger:hover { background: #a25743; color: #fff; }
+.fund-menu-divider { height: 1px; margin: 4px 2px; background: #f2eee7; }
 
 .rail-actions { display: flex; gap: 6px; margin-top: 6px; padding: 8px 2px 1px; border-top: 1px solid #f0ece4; }
 .rail-actions button {

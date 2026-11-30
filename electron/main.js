@@ -1,4 +1,7 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell, session, powerMonitor } = require('electron')
+
+// 不落地到系统钥匙串：避免每次重新签名后 macOS 反复询问“访问 BongMaster Safe Storage”
+app.commandLine.appendSwitch('use-mock-keychain')
 const path = require('path')
 const fs = require('fs')
 const { DatabaseService } = require('./services/database-service')
