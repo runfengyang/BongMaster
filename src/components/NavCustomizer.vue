@@ -1,5 +1,5 @@
 <template>
-  <div class="nav-customizer">
+  <div ref="rootRef" class="nav-customizer">
     <button
       type="button"
       class="nav-customizer-toggle"
@@ -11,8 +11,6 @@
     >
       <i class="fas fa-sliders" aria-hidden="true"></i>
     </button>
-
-    <div v-if="open" class="nav-customizer-scrim" @click="open = false"></div>
 
     <div v-if="open" class="nav-customizer-panel" role="dialog" aria-label="自定义导航">
       <header class="nc-head">
@@ -59,7 +57,7 @@
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useNavStore } from '@stores/nav-store'
 
 const navStore = useNavStore()
@@ -93,6 +91,17 @@ const onDragEnd = () => {
   dragPath.value = null
   overPath.value = null
 }
+
+const rootRef = ref(null)
+
+const onPointerDown = event => {
+  if (!open.value) return
+  if (rootRef.value?.contains(event.target)) return
+  open.value = false
+}
+
+onMounted(() => document.addEventListener('mousedown', onPointerDown))
+onUnmounted(() => document.removeEventListener('mousedown', onPointerDown))
 
 watch(open, value => {
   if (!value) {
@@ -131,12 +140,6 @@ watch(open, value => {
 
 @media (prefers-reduced-motion: reduce) {
   .nav-customizer-toggle:hover { transform: none; }
-}
-
-.nav-customizer-scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
 }
 
 .nav-customizer-panel {

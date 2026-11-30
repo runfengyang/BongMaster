@@ -136,7 +136,6 @@
                 <div>状态</div>
                 <div>凭证</div>
                 <div class="align-right">金额</div>
-                <div></div>
               </div>
 
               <p v-if="store.loading && !store.items.length" class="expenses-empty">正在读取…</p>
@@ -181,7 +180,6 @@
                   <span v-else class="expense-doc-missing">缺</span>
                 </div>
                 <div class="expense-amount" :class="{ void: row.status === '已退回' }">{{ money(row.amount) }}</div>
-                <div class="expense-more">···</div>
               </button>
 
               <div v-if="rows.length" class="expense-total-row">
@@ -838,7 +836,7 @@ onMounted(() => {
 }
 .expense-tr {
   display: grid;
-  grid-template-columns: 56px minmax(0, 1fr) 88px 120px 62px 104px 20px;
+  grid-template-columns: 56px minmax(0, 1fr) 88px 120px 62px 104px;
   align-items: center;
   gap: 14px;
   padding: 0 18px;
@@ -909,8 +907,6 @@ onMounted(() => {
 .expense-doc-busy { color: #4f66a8; font-size: 11px; }
 .expense-amount { text-align: right; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .expense-amount.void { color: #b6afa5; text-decoration: line-through; }
-.expense-more { color: #d3cbbe; text-align: right; font-size: 13px; }
-.expense-row:hover .expense-more { color: #9a9389; }
 
 .expense-total-row {
   display: flex;
