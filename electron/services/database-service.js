@@ -434,6 +434,7 @@ class DatabaseService {
       )
     `)
     this.ensureColumn('expense_funds', 'budget', 'REAL DEFAULT 0')
+    this.ensureColumn('expense_funds', 'is_archived', 'BOOLEAN DEFAULT 0')
     this.ensureColumn('expense_funds', 'start_date', 'TEXT')
     this.ensureColumn('expense_funds', 'end_date', 'TEXT')
     this.db.exec(`
@@ -4906,14 +4907,15 @@ class DatabaseService {
     const name = data.name !== undefined ? this._fundName(data.name) : current.name
     const clash = this.db.prepare('SELECT id FROM expense_funds WHERE name = ? AND id <> ?').get(name, id)
     if (clash) throw new Error('这个经费已经有了')
+    const archived = data.is_archived !== undefined ? (data.is_archived ? 1 : 0) : (current.is_archived ? 1 : 0)
     const budget = data.budget !== undefined ? this._fundBudget(data.budget) : (current.budget || 0)
     const range = this._fundRange(
       data.start_date !== undefined ? data.start_date : current.start_date,
       data.end_date !== undefined ? data.end_date : current.end_date
     )
     const tx = this.db.transaction(() => {
-      this.db.prepare('UPDATE expense_funds SET name = ?, note = ?, budget = ?, start_date = ?, end_date = ? WHERE id = ?')
-        .run(name, data.note !== undefined ? String(data.note || '').trim() : current.note, budget, range.start_date, range.end_date, id)
+      this.db.prepare('UPDATE expense_funds SET name = ?, note = ?, budget = ?, start_date = ?, end_date = ?, is_archived = ? WHERE id = ?')
+        .run(name, data.note !== undefined ? String(data.note || '').trim() : current.note, budget, range.start_date, range.end_date, archived, id)
       this.db.prepare('UPDATE expenses SET fund = ? WHERE fund_id = ?').run(name, id)
     })
     tx()

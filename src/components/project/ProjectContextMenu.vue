@@ -19,7 +19,7 @@
         </button>
         <button type="button" class="pw-menu-item" @click="emitAction('archive')">
           <i class="fas" :class="item?.is_archived ? 'fa-box-open' : 'fa-box-archive'" aria-hidden="true"></i>
-          <span>{{ item?.is_archived ? '取消归档' : '归档' }}</span>
+          <span>{{ item?.is_archived ? '取消结题' : '结题' }}</span>
         </button>
         <div class="pw-menu-divider"></div>
         <button type="button" class="pw-menu-item danger" @click="emitAction('delete')">

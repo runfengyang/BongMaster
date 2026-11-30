@@ -84,6 +84,11 @@
               </span>
             </button>
 
+            <button v-if="closedCount" type="button" class="rail-closed" @click="$router.push('/expenses/funds')">
+              已结题 {{ closedCount }}
+              <i class="fas fa-chevron-right" aria-hidden="true"></i>
+            </button>
+
             <div class="rail-actions">
               <button type="button" @click="fundDialogOpen = true">管理经费</button>
               <button type="button" @click="$router.push('/expenses/tags')">
@@ -210,7 +215,7 @@
       :y="context.y"
       :item="context.item"
       :tags="store.tagCatalog"
-      :funds="store.funds.filter(fund => fund.id !== null)"
+      :funds="menuFunds"
       @close="context.show = false"
       @action="handleContextAction"
     />
@@ -285,13 +290,19 @@ const allRatio = computed(() => ({
   paid: ratioOf(store.summary.paidThisMonth, store.summary.total)
 }))
 
-const fundRows = computed(() => store.funds)
+const fundRows = computed(() => store.activeFunds)
 
-const budgetTotal = computed(() => store.funds
-  .filter(fund => fund.id !== null)
+const budgetTotal = computed(() => store.activeFunds
   .reduce((sum, fund) => sum + (Number(fund.budget) || 0), 0))
 
-const usedTotal = computed(() => store.funds.reduce((sum, fund) => sum + (Number(fund.used) || 0), 0))
+const usedTotal = computed(() => store.activeFunds.reduce((sum, fund) => sum + (Number(fund.used) || 0), 0))
+
+const closedCount = computed(() => store.closedFunds.length)
+
+const menuFunds = computed(() => [
+  ...store.activeFunds.map(fund => ({ id: fund.id, name: fund.name })),
+  ...store.closedFunds.map(fund => ({ id: fund.id, name: `${fund.name}（已结题）` }))
+])
 
 const overallPercent = computed(() => {
   if (!budgetTotal.value) return '0%'
@@ -650,6 +661,24 @@ onMounted(() => {
 .fi-bar i.pending { background: #ccd4e6; }
 .fi-bar.over { background: #f2e2dd; }
 .fi-bar.over i { background: #a25743; }
+
+.rail-closed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #b6afa5;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+.rail-closed:hover { background: #f4f1ea; color: #6f6a62; }
+.rail-closed i { margin-left: auto; font-size: 8px; }
 
 .rail-actions { display: flex; gap: 6px; margin-top: 6px; padding: 8px 2px 1px; border-top: 1px solid #f0ece4; }
 .rail-actions button {

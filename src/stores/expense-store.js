@@ -123,6 +123,7 @@ export const useExpenseStore = defineStore('expense', () => {
       budget: toNumber(fund.budget),
       start_date: fund.start_date || '',
       end_date: fund.end_date || '',
+      is_archived: Boolean(fund.is_archived),
       count: 0,
       pending: 0,
       paid: 0,
@@ -143,6 +144,16 @@ export const useExpenseStore = defineStore('expense', () => {
     if (unfiled.count) list.push(unfiled)
     return list
   })
+
+  const todayKey = () => {
+    const now = new Date()
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+  }
+
+  const isClosedFund = fund => Boolean(fund?.is_archived) || Boolean(fund?.end_date && fund.end_date < todayKey())
+
+  const activeFunds = computed(() => funds.value.filter(fund => fund.id !== null && !isClosedFund(fund)))
+  const closedFunds = computed(() => funds.value.filter(fund => fund.id !== null && isClosedFund(fund)))
 
   const summary = computed(() => {
     const monthStart = monthStartKey()
@@ -205,7 +216,7 @@ export const useExpenseStore = defineStore('expense', () => {
   })
 
   return {
-    items, fundCatalog, tagCatalog, loading, error, funds, summary, tagStats,
+    items, fundCatalog, tagCatalog, loading, error, funds, activeFunds, closedFunds, isClosedFund, summary, tagStats,
     activeStatus, activeFund,
     load, create, update, remove, restore,
     addReceipt, removeReceipt, renameReceipt,

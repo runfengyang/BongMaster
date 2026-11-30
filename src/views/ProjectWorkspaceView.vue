@@ -539,7 +539,7 @@ const visibleGroups = computed(() => {
 
   const archived = filteredProjects.value.filter(item => item.is_archived)
   if (archived.length) {
-    groups.push({ status: '已归档', total: archived.length, projects: archived })
+    groups.push({ status: '已结题', total: archived.length, projects: archived })
   }
   return groups
 })

@@ -44,6 +44,7 @@
           <div class="fund-info">
             <div class="fund-line">
               <b>{{ fund.name }}</b>
+              <span v-if="fund.is_archived" class="fund-tag">已结题</span>
               <span v-if="fund.end_date" class="fund-range">{{ fund.start_date || '—' }} → {{ fund.end_date }}</span>
             </div>
             <div class="fund-usage">
@@ -57,6 +58,13 @@
             </div>
             <div class="fund-meta">{{ fund.count }} 笔<template v-if="fund.note"> · {{ fund.note }}</template></div>
           </div>
+          <button
+            type="button"
+            class="fund-mini"
+            :title="fund.is_archived ? '取消结题' : '结题'"
+            :aria-label="fund.is_archived ? '取消结题' : '结题'"
+            @click="toggleArchive(fund)"
+          ><i class="fas" :class="fund.is_archived ? 'fa-box-open' : 'fa-box-archive'" aria-hidden="true"></i></button>
           <button type="button" class="fund-mini" title="编辑" aria-label="编辑" @click="startEdit(fund)"><i class="fas fa-pen" aria-hidden="true"></i></button>
           <button type="button" class="fund-mini is-danger" :title="`删除 ${fund.name}`" :aria-label="`删除${fund.name}`" @click="removeFund(fund)"><i class="fas fa-trash" aria-hidden="true"></i></button>
         </li>
@@ -113,6 +121,15 @@ const startEdit = fund => {
     note: fund.note || ''
   })
   error.value = ''
+}
+
+const toggleArchive = async fund => {
+  error.value = ''
+  try {
+    await store.updateFund(fund.id, { is_archived: !fund.is_archived })
+  } catch (err) {
+    error.value = err.message || '操作失败'
+  }
 }
 
 const submit = async () => {
@@ -232,6 +249,7 @@ const removeFund = async fund => {
 .fund-line { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .fund-line b { font-size: 12.5px; font-weight: 500; }
 .fund-range { color: #b6afa5; font-size: 10px; white-space: nowrap; }
+.fund-tag { padding: 1px 6px; border-radius: 999px; background: #f2eee6; color: #8a7a64; font-size: 9px; white-space: nowrap; }
 .fund-usage { display: flex; align-items: baseline; gap: 10px; color: #6f6a62; font-size: 11px; font-variant-numeric: tabular-nums; }
 .fund-usage .over { color: #a25743; font-weight: 600; }
 .fund-usage .muted { color: #b6afa5; }
