@@ -772,12 +772,16 @@ const openProjectMenu = (event, item) => {
   projectMenu.item = item
 }
 
-const handleProjectMenu = async (action, item) => {
+const handleProjectMenu = async (action, item, payload) => {
   if (!item) return
   if (action === 'open') {
     await selectProject(item.id)
   } else if (action === 'edit') {
     openEditModal(item)
+  } else if (action === 'status') {
+    await projectStore.updateProject(item.id, { status: payload.status })
+    await projectStore.fetchProjects()
+    if (project.value?.id === item.id) await loadProject(item.id)
   } else if (action === 'archive') {
     await projectStore.archiveProject(item.id, !item.is_archived)
   } else if (action === 'delete') {
