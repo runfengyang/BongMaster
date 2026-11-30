@@ -22,8 +22,10 @@ git push origin main
 
 if [ -n "$NOTES" ]; then
   gh release create "v$VERSION" --target main --title "BongMaster v$VERSION" --notes "$NOTES" \
-    dist-electron/*.dmg dist-electron/*-mac.zip dist-electron/*.blockmap
+    "dist-electron/BongMaster-$VERSION-arm64.dmg" "dist-electron/BongMaster-$VERSION-arm64.dmg.blockmap" \
+    "dist-electron/BongMaster-$VERSION-arm64-mac.zip" "dist-electron/BongMaster-$VERSION-arm64-mac.zip.blockmap"
 else
   gh release create "v$VERSION" --target main --title "BongMaster v$VERSION" --generate-notes \
-    dist-electron/*.dmg dist-electron/*-mac.zip dist-electron/*.blockmap
+    "dist-electron/BongMaster-$VERSION-arm64.dmg" "dist-electron/BongMaster-$VERSION-arm64.dmg.blockmap" \
+    "dist-electron/BongMaster-$VERSION-arm64-mac.zip" "dist-electron/BongMaster-$VERSION-arm64-mac.zip.blockmap"
 fi
