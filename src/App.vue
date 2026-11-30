@@ -7,8 +7,10 @@
           <button
             type="button"
             class="bm-brand-icon"
+            :class="brandAnim ? `is-anim-${brandAnim}` : ''"
             aria-label="BongMaster 主页"
             title="BongMaster"
+            @mouseenter="playBrandAnim"
             @click="handleBrandIconClick"
             @dblclick.stop.prevent="playBrandEasterEgg"
           >
@@ -47,6 +49,8 @@
         <UpdateButton />
 
         <SalaryWidget v-if="salaryStore.visible" />
+
+        <NavCustomizer />
 
         <button
           class="bm-theme-toggle"
@@ -141,8 +145,9 @@
 </template>
 
 <script setup>
-import { ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
+import { computed, ref, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useNavStore } from '@stores/nav-store'
 import { useThemeStore } from '@stores/theme-store'
 import { useProjectStore } from '@stores/project-store'
 import { useSalaryStore } from '@stores/salary-store'
@@ -150,6 +155,7 @@ import EntertainmentView from '@views/EntertainmentView.vue'
 import UndoToast from '@components/UndoToast.vue'
 import SalaryWidget from '@components/SalaryWidget.vue'
 import UpdateButton from '@components/UpdateButton.vue'
+import NavCustomizer from '@components/NavCustomizer.vue'
 import { startMacAutoSync, stopMacAutoSync } from '@composables/useMacAutoSync'
 import { isMac } from '@utils/platform'
 
@@ -166,19 +172,28 @@ const hasOpenedEntertainment = ref(route.path === '/entertainment')
 const storageNotice = ref(false)
 let storageNoticeTimer = null
 const brandEggVisible = ref(false)
+const brandAnim = ref(0)
+let brandAnimTimer = null
+const BRAND_ANIM_COUNT = 6
+
+const playBrandAnim = () => {
+  if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return
+  if (brandAnimTimer) window.clearTimeout(brandAnimTimer)
+  // 先归零再设值，连续两次抽到同一动效也能重播
+  brandAnim.value = 0
+  window.requestAnimationFrame(() => {
+    brandAnim.value = 1 + Math.floor(Math.random() * BRAND_ANIM_COUNT)
+  })
+  brandAnimTimer = window.setTimeout(() => {
+    brandAnim.value = 0
+    brandAnimTimer = null
+  }, 600)
+}
 let brandEggTimer = null
 let brandClickTimer = null
 
-const navItems = [
-  { path: '/', name: '首页', icon: 'fas fa-home' },
-  { path: '/projects', name: '项目', icon: 'fas fa-folder' },
-  { path: '/calendar', name: '日历', icon: 'fas fa-calendar-alt' },
-  { path: '/tasks', name: '任务', icon: 'fas fa-tasks' },
-  { path: '/reminders', name: '提醒', icon: 'fas fa-bell' },
-  { path: '/habits', name: '习惯', icon: 'fas fa-fire' },
-  { path: '/notepad', name: '便签', icon: 'fas fa-sticky-note' },
-  { path: '/entertainment', name: '娱乐', icon: 'fas fa-gamepad' }
-]
+const navStore = useNavStore()
+const navItems = computed(() => navStore.items)
 
 const isActive = (path) => {
   if (path === '/') return route.path === '/'
@@ -222,9 +237,12 @@ const setNavLinkRef = (el, path) => {
 
 const updateNavGlider = () => {
   const nav = navRef.value
-  const activeItem = navItems.find(item => isActive(item.path))
+  const activeItem = navItems.value.find(item => isActive(item.path))
   const activeLink = activeItem ? navLinkRefs.value[activeItem.path] : null
-  if (!nav || !activeLink) return
+  if (!nav || !activeLink) {
+    navGliderStyle.value = { opacity: 0, width: '0px', transform: 'translateY(-50%)' }
+    return
+  }
 
   const navRect = nav.getBoundingClientRect()
   const linkRect = activeLink.getBoundingClientRect()
@@ -311,6 +329,8 @@ watch(() => route.path, (path) => {
   }
   scheduleNavGliderUpdate()
 })
+
+watch(navItems, () => scheduleNavGliderUpdate())
 </script>
 
 <style>
@@ -450,6 +470,55 @@ watch(() => route.path, (path) => {
 
 .bm-brand-link:hover .bm-brand-mark {
   transform: rotate(-6deg) scale(1.08);
+}
+
+/* 鼠标进入时随机播放 6 种动效之一 */
+.bm-brand-icon.is-anim-1 .bm-brand-mark { animation: brandSpin 520ms cubic-bezier(.4, .8, .3, 1); }
+.bm-brand-icon.is-anim-2 .bm-brand-mark { animation: brandWobble 560ms cubic-bezier(.36, .7, .3, 1); }
+.bm-brand-icon.is-anim-3 .bm-brand-mark { animation: brandPop 480ms cubic-bezier(.34, 1.56, .64, 1); }
+.bm-brand-icon.is-anim-4 .bm-brand-mark { animation: brandTilt 520ms cubic-bezier(.34, 1.4, .64, 1); }
+.bm-brand-icon.is-anim-5 .bm-brand-mark { animation: brandBounce 520ms cubic-bezier(.3, .8, .3, 1); }
+.bm-brand-icon.is-anim-6 .bm-brand-mark { animation: brandJelly 540ms cubic-bezier(.3, .9, .3, 1); }
+
+@keyframes brandSpin {
+  from { transform: rotate(0deg) scale(1); }
+  to { transform: rotate(360deg) scale(1); }
+}
+@keyframes brandWobble {
+  0% { transform: rotate(0deg); }
+  22% { transform: rotate(-17deg); }
+  52% { transform: rotate(13deg); }
+  76% { transform: rotate(-6deg); }
+  100% { transform: rotate(0deg); }
+}
+@keyframes brandPop {
+  0% { transform: scale(1); }
+  38% { transform: scale(1.26) rotate(-4deg); }
+  68% { transform: scale(0.94) rotate(2deg); }
+  100% { transform: scale(1); }
+}
+@keyframes brandTilt {
+  0% { transform: rotate(0deg) scale(1); }
+  45% { transform: rotate(-11deg) scale(1.15); }
+  100% { transform: rotate(0deg) scale(1); }
+}
+@keyframes brandBounce {
+  0% { transform: translateY(0); }
+  30% { transform: translateY(-3px) scale(1.04); }
+  58% { transform: translateY(1.5px) scale(0.98); }
+  80% { transform: translateY(-0.5px); }
+  100% { transform: translateY(0); }
+}
+@keyframes brandJelly {
+  0% { transform: scale(1, 1); }
+  30% { transform: scale(1.16, 0.84); }
+  55% { transform: scale(0.92, 1.09); }
+  78% { transform: scale(1.04, 0.97); }
+  100% { transform: scale(1, 1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-brand-icon[class*="is-anim-"] .bm-brand-mark { animation: none; }
 }
 
 .bm-brand-text-link {
