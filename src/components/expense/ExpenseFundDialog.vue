@@ -39,8 +39,9 @@
         <p v-if="error" class="fund-error">{{ error }}</p>
       </form>
 
-      <ul class="fund-list">
-        <li v-for="fund in funds" :key="fund.id" class="fund-row" :class="{ editing: editingId === fund.id }">
+      <div v-if="activeFunds.length" class="fund-group-head">在研 <span>{{ activeFunds.length }}</span></div>
+      <ul v-if="activeFunds.length" class="fund-list">
+        <li v-for="fund in activeFunds" :key="fund.id" class="fund-row" :class="{ editing: editingId === fund.id }">
           <div class="fund-info">
             <div class="fund-line">
               <b>{{ fund.name }}</b>
@@ -68,8 +69,36 @@
           <button type="button" class="fund-mini" title="编辑" aria-label="编辑" @click="startEdit(fund)"><i class="fas fa-pen" aria-hidden="true"></i></button>
           <button type="button" class="fund-mini is-danger" :title="`删除 ${fund.name}`" :aria-label="`删除${fund.name}`" @click="removeFund(fund)"><i class="fas fa-trash" aria-hidden="true"></i></button>
         </li>
-        <li v-if="!funds.length" class="fund-empty">还没有经费项目，先在上面建一个。</li>
       </ul>
+
+      <template v-if="closedFunds.length">
+        <div class="fund-group-head is-closed">已结题 <span>{{ closedFunds.length }}</span></div>
+        <ul class="fund-list is-closed">
+          <li v-for="fund in closedFunds" :key="fund.id" class="fund-row is-closed" :class="{ editing: editingId === fund.id }">
+            <div class="fund-info">
+              <div class="fund-line">
+                <b>{{ fund.name }}</b>
+                <span class="fund-tag">{{ fund.is_archived && (!fund.end_date || fund.end_date >= today) ? '手动结题' : '已到期' }}</span>
+                <span v-if="fund.end_date" class="fund-range">{{ fund.start_date || '—' }} → {{ fund.end_date }}</span>
+              </div>
+              <div class="fund-usage">
+                <span>已用 {{ money(fund.used) }}<template v-if="fund.budget"> / {{ money(fund.budget) }}</template></span>
+                <span>{{ fund.count }} 笔</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="fund-mini"
+              title="取消结题"
+              aria-label="取消结题"
+              @click="toggleArchive(fund)"
+            ><i class="fas fa-box-open" aria-hidden="true"></i></button>
+            <button type="button" class="fund-mini is-danger" :title="`删除 ${fund.name}`" :aria-label="`删除${fund.name}`" @click="removeFund(fund)"><i class="fas fa-trash" aria-hidden="true"></i></button>
+          </li>
+        </ul>
+      </template>
+
+      <p v-if="!funds.length" class="fund-empty">还没有经费项目，先在上面建一个。</p>
 
       <p class="fund-hint">删除经费不会删掉报销记录，它们会回到「未指定」。</p>
     </div>
@@ -90,6 +119,12 @@ const emptyForm = () => ({ name: '', budget: '', start_date: '', end_date: '', n
 const form = reactive(emptyForm())
 
 const funds = computed(() => store.funds.filter(fund => fund.id !== null))
+const activeFunds = computed(() => funds.value.filter(fund => !store.isClosedFund(fund)))
+const closedFunds = computed(() => funds.value.filter(fund => store.isClosedFund(fund)))
+const today = computed(() => {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+})
 
 const money = value => {
   const num = Number(value) || 0
@@ -235,7 +270,26 @@ const removeFund = async fund => {
 .fund-btn.is-primary:hover { background: #435a99; }
 .fund-btn:disabled { opacity: .5; cursor: default; }
 
-.fund-list { list-style: none; margin: 12px 0 0; padding: 0; overflow: auto; flex: 1; }
+.fund-group-head {
+  display: flex; align-items: baseline; gap: 6px;
+  margin-top: 12px; padding: 0 2px 4px;
+  color: #9a9389; font-size: 9.5px; letter-spacing: .06em;
+}
+.fund-group-head span { color: #b6afa5; }
+.fund-group-head.is-closed { margin-top: 10px; padding-top: 8px; border-top: 1px solid #f2eee7; }
+
+.fund-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; }
+.fund-list.is-closed { flex: 0 0 auto; }
+.fund-list.is-closed .fund-row {
+  opacity: .62;
+  padding: 7px 2px;
+  background: #f7f4ee;
+  border-radius: 8px;
+  margin-bottom: 2px;
+}
+.fund-list.is-closed .fund-row:hover { opacity: 1; }
+.fund-list.is-closed .fund-line b { font-size: 11.5px; color: #6f6a62; }
+.fund-list.is-closed .fund-usage { font-size: 10px; color: #b6afa5; }
 .fund-row {
   display: flex;
   align-items: center;

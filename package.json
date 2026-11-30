@@ -75,7 +75,14 @@
         "zip"
       ],
       "hardenedRuntime": false,
-      "gatekeeperAssess": false
+      "gatekeeperAssess": false,
+      "extendInfo": {
+        "NSAppleEventsUsageDescription": "BongMaster 需要控制「日历」「提醒事项」和「备忘录」，用来做双向同步。",
+        "NSCalendarsUsageDescription": "BongMaster 需要读取和写入你的日历事件。",
+        "NSCalendarsFullAccessUsageDescription": "BongMaster 需要读取和写入你的日历事件。",
+        "NSRemindersUsageDescription": "BongMaster 需要读取和写入你的提醒事项。",
+        "NSRemindersFullAccessUsageDescription": "BongMaster 需要读取和写入你的提醒事项。"
+      }
     },
     "win": {
       "target": [

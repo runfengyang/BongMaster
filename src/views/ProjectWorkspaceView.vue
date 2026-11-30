@@ -65,7 +65,7 @@
                 <button type="button" class="bm-btn bm-btn-ghost" @click="openEditModal">
                   <i class="fas fa-pen" aria-hidden="true"></i> 编辑
                 </button>
-                <button type="button" class="bm-btn bm-btn-ghost pw-danger" @click="deleteProject">
+                <button type="button" class="bm-btn bm-btn-ghost pw-danger" @click="deleteProject()">
                   <i class="fas fa-trash" aria-hidden="true"></i> 删除
                 </button>
               </div>
