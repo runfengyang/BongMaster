@@ -163,9 +163,10 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { DEFAULT_SALARY_SETTINGS, calculateSalarySnapshot } from '@utils/salary-calculator'
-import { buildSalaryDaily } from '@utils/salary-chart-data.js'
+import { DEFAULT_SALARY_SETTINGS, calculateFixedSalarySnapshot, calculateSalarySnapshot } from '@utils/salary-calculator'
+import { buildFixedSalaryDaily, buildSalaryDaily } from '@utils/salary-chart-data.js'
 import { SALARY_CURRENCIES, SALARY_PERIODS, useSalaryStore } from '@stores/salary-store'
+import { useWorkCardStore } from '@stores/work-card-store'
 import { useWorkAttendanceStore } from '@stores/work-attendance-store'
 import SalaryCharts from '@components/salary/SalaryCharts.vue'
 import SalaryAmount from '@components/salary/SalaryAmount.vue'
@@ -174,7 +175,8 @@ const STATUS_LABELS = {
   off: '未打卡',
   working: '工作中',
   break: '已暂停',
-  after: '已完成'
+  after: '已完成',
+  fixed: '固定工作日'
 }
 
 const PERIOD_LABELS = {
@@ -203,6 +205,7 @@ const EMPTY_SNAPSHOT = {
 
 const salaryStore = useSalaryStore()
 const workStore = useWorkAttendanceStore()
+const workCardStore = useWorkCardStore()
 const panelRef = ref(null)
 const openButtonRef = ref(null)
 const panelOpen = ref(false)
@@ -292,8 +295,13 @@ function refreshSnapshot() {
 
   const now = new Date()
   try {
-    snapshot.value = calculateSalarySnapshot(settings, workStore.settings, workStore.records, now)
-    chartDaily.value = buildSalaryDaily(workStore.records, settings, workStore.settings, now)
+    if (workCardStore.salaryMode === 'fixed') {
+      snapshot.value = calculateFixedSalarySnapshot(settings, workStore.settings, now)
+      chartDaily.value = buildFixedSalaryDaily(settings, workStore.settings, now)
+    } else {
+      snapshot.value = calculateSalarySnapshot(settings, workStore.settings, workStore.records, now)
+      chartDaily.value = buildSalaryDaily(workStore.records, settings, workStore.settings, now)
+    }
     calcError.value = ''
   } catch (error) {
     calcError.value = '收入计算失败，请检查设置。'
@@ -417,6 +425,7 @@ function save() {
 watch(() => salaryStore.settings, refreshSnapshot, { deep: true })
 watch(() => workStore.records, refreshSnapshot, { deep: true })
 watch(() => workStore.settings, refreshSnapshot, { deep: true })
+watch(() => workCardStore.salaryMode, refreshSnapshot)
 
 const onSalaryDelta = delta => {
   if (!Number.isFinite(delta) || delta <= 0) return

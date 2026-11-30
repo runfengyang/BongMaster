@@ -49,6 +49,13 @@ const macSnapshot = (reminder, listName) => ({
   list_name: listName
 })
 
+const localDateKey = (date = new Date()) => {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
 const macLocalPayload = reminder => ({
   title: String(reminder.name || '').trim() || '未命名提醒',
   notes: normalizeText(reminder.body),
@@ -157,6 +164,19 @@ function planReminderItemSync({
   const pairs = []
 
   const listNameFor = item => item.list_name || fallbackListName || '提醒事项'
+  const todayKey = localDateKey()
+  // 每日重复的 macOS 提醒每天都会把 due date 推到当天；
+  // 本地已经有更早日期时，保留本地日期，避免任务被永久钉在“今天”。
+  const macLocalPayloadFor = (item, mac) => {
+    const payload = macLocalPayload(mac)
+    const localDate = item?.date || ''
+    const macDate = mac?.dueDate || ''
+    if (localDate && macDate && macDate === todayKey && localDate < macDate) {
+      payload.date = localDate
+      payload.due_time = item.due_time || null
+    }
+    return payload
+  }
   const pushPair = (localId, macId) => pairs.push({ localId: Number(localId), macId: String(macId) })
   const createOnMac = item => macCreates.push({
     localId: Number(item.id),
@@ -201,7 +221,7 @@ function planReminderItemSync({
 
     if (listConflict) {
       if (macMs > localMs) {
-        localUpdates.push({ localId, payload: { ...macLocalPayload(mac), list_id: Number(mappedLocalListId) } })
+        localUpdates.push({ localId, payload: { ...macLocalPayloadFor(item, mac), list_id: Number(mappedLocalListId) } })
         pushPair(localId, mac.id)
       } else if (localMs > macMs) {
         macDeletes.push({ macId: mac.id, listName: mac.listName })
@@ -214,7 +234,7 @@ function planReminderItemSync({
 
     if (localChanged && macChanged) {
       if (localMs >= macMs) macUpdates.push({ macId: mac.id, listName: listNameFor(item), payload: macPayload(item, listNameFor(item)) })
-      else localUpdates.push({ localId, payload: macLocalPayload(mac) })
+      else localUpdates.push({ localId, payload: macLocalPayloadFor(item, mac) })
       pushPair(localId, mac.id)
       continue
     }
@@ -226,7 +246,7 @@ function planReminderItemSync({
     }
 
     if (macChanged) {
-      localUpdates.push({ localId, payload: macLocalPayload(mac) })
+      localUpdates.push({ localId, payload: macLocalPayloadFor(item, mac) })
       pushPair(localId, mac.id)
       continue
     }

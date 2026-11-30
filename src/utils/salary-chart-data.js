@@ -282,6 +282,26 @@ export function buildTrendArea(daily, now = new Date(), width = 420, options = {
   }
 }
 
+export function buildFixedSalaryDaily(salary, workSettings, now = new Date()) {
+  const end = startOfDay(now)
+  const start = startOfMonth(end)
+  return eachDayOfInterval({ start, end })
+    .map(day => {
+      const isToday = format(day, 'yyyy-MM-dd') === format(end, 'yyyy-MM-dd')
+      const moment = isToday ? now : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 23, 59, 59)
+      const result = salaryCalculator.calculateFixedDaySalary(salary, workSettings, moment)
+      if (!result?.isWorkday) return null
+      return {
+        date: format(day, 'yyyy-MM-dd'),
+        value: result.earned,
+        regular: result.earned,
+        overtime: 0,
+        workedSeconds: result.workedSeconds
+      }
+    })
+    .filter(Boolean)
+}
+
 export function buildSalaryDaily(records, salary, workSettings, now = new Date()) {
   const calculate = salaryCalculator.calculateDaySalary
   if (typeof calculate !== 'function') {

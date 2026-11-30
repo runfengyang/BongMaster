@@ -110,6 +110,68 @@ export function calculateDaySalary(record, salary, workSettings, now = new Date(
   }
 }
 
+
+export function calculateFixedDaySalary(salary, workSettings, now = new Date()) {
+  const error = validateSalarySettings(salary)
+  if (error) throw new Error(error)
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error('当前时间无效')
+  const startMinutes = parseClock(workSettings?.work_start || '09:00') ?? 540
+  const endMinutes = parseClock(workSettings?.work_end || '18:00') ?? 1080
+  const year = now.getFullYear()
+  const month = now.getMonth()
+  const day = now.getDate()
+  const workStart = new Date(year, month, day, 0, startMinutes).getTime()
+  let workEnd = new Date(year, month, day, 0, endMinutes).getTime()
+  if (workEnd <= workStart) workEnd += 86400000
+  const standardSeconds = Math.max(1, (workEnd - workStart) / 1000)
+  const monthlyDays = countMonthlyWorkdays(workSettings, new Date(year, month, 1))
+  const dailySalary = salary.amount / Math.max(1, monthlyDays)
+  const perSecond = dailySalary / standardSeconds
+  const isWorkday = workdayNumbers(workSettings).includes(now.getDay() || 7)
+  let workedSeconds = 0
+  if (isWorkday && now.getTime() > workStart) {
+    workedSeconds = Math.max(0, Math.min(now.getTime(), workEnd) - workStart) / 1000
+  }
+  const earned = workedSeconds * perSecond
+  return {
+    earned,
+    regularEarned: earned,
+    overtimeEarned: 0,
+    workedSeconds,
+    regularSeconds: workedSeconds,
+    overtimeSeconds: 0,
+    standardSeconds,
+    perSecond,
+    isWorkday,
+    status: isWorkday ? 'fixed' : 'off',
+    monthlyDays,
+    dailySalary
+  }
+}
+
+export function calculateFixedSalarySnapshot(salary, workSettings, now = new Date()) {
+  const today = calculateFixedDaySalary(salary, workSettings, now)
+  const workdays = workdayNumbers(workSettings)
+  const mondayOffset = (now.getDay() + 6) % 7
+  const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - mondayOffset)
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const fullDays = (start, end) => {
+    let sum = 0
+    const cursor = new Date(start)
+    while (cursor < end) {
+      if (workdays.includes(cursor.getDay() || 7)) sum += today.dailySalary
+      cursor.setDate(cursor.getDate() + 1)
+    }
+    return sum
+  }
+  return {
+    ...today,
+    weeklyEarned: fullDays(weekStart, todayStart) + today.earned,
+    monthlyEarned: fullDays(monthStart, todayStart) + today.earned
+  }
+}
+
 export function calculateSalarySnapshot(salary, workSettings, records = [], now = new Date()) {
   const list = Array.isArray(records) ? records : []
   const today = calculateDaySalary(list.find(record => record?.work_date === dateKey(now)), salary, workSettings, now)

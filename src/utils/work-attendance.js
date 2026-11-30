@@ -180,6 +180,9 @@ export function buildWorkTrend(records = [], settings = defaultWorkSettings, end
       isWorkday: isWorkday(dateKey, settings),
       checkInTime: attendance?.checkInTime || '',
       checkOutTime: attendance?.checkOutTime || '',
+      pauses: (attendance?.pauses || [])
+        .filter(item => item.start)
+        .map(item => ({ start: item.start.slice(11, 16), end: item.end ? item.end.slice(11, 16) : '' })),
       lateMinutes: attendance?.lateMinutes || 0,
       earlyMinutes: attendance?.earlyMinutes || 0,
       overtimeMinutes: attendance?.overtimeMinutes || 0

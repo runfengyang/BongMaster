@@ -3,6 +3,16 @@
     <div class="work-time-plot">
       <div ref="canvasRef" class="work-time-canvas">
         <svg :viewBox="`0 0 ${size.width} ${size.height}`" preserveAspectRatio="none" role="img" aria-label="近 30 天上班和下班时间趋势">
+          <rect
+            v-for="bar in missingWorkdays"
+            :key="`void-${bar.date}`"
+            :x="bar.x - bar.stepWidth * 0.25"
+            :y="plot.top"
+            :width="bar.stepWidth * 0.5"
+            :height="plot.bottom - plot.top"
+            rx="1"
+            class="work-time-void"
+          />
           <line
             v-for="tick in ticks"
             :key="`grid-${tick.minutes}`"
@@ -45,6 +55,16 @@
             :d="d"
             fill="url(#workTimeBandGradient)"
             class="work-time-band"
+          />
+          <line
+            v-for="rest in restLines"
+            :key="rest.key"
+            :x1="rest.x"
+            :x2="rest.x"
+            :y1="rest.y1"
+            :y2="rest.y2"
+            :class="['work-time-rest', { 'is-open': rest.open }]"
+            vector-effect="non-scaling-stroke"
           />
           <line
             v-for="line in averageLines"
@@ -97,6 +117,16 @@
             :cy="point.y"
             :r="point.isToday ? 2.8 : 1.8"
             :class="['work-time-dot', point.key, { 'is-today': point.isToday }]"
+            vector-effect="non-scaling-stroke"
+          />
+
+          <circle
+            v-for="bar in missingWorkdays"
+            :key="`void-dot-${bar.date}`"
+            :cx="bar.x"
+            :cy="plot.bottom"
+            r="1.7"
+            class="work-time-void-dot"
             vector-effect="non-scaling-stroke"
           />
 
@@ -159,7 +189,10 @@
                 <span v-if="hoveredBar.lateMinutes" class="is-late">迟到 {{ hoveredBar.lateMinutes }}分</span>
                 <span v-if="hoveredBar.earlyMinutes" class="is-early">早退 {{ hoveredBar.earlyMinutes }}分</span>
               </div>
-              <div v-if="!hoveredBar.inTime" class="tip-empty">无打卡记录</div>
+              <div v-if="hoveredBar.pauses?.length" class="tip-rest">
+                <span v-for="(pause, index) in hoveredBar.pauses" :key="index">休息 {{ pause.start }}–{{ pause.end || '进行中' }}</span>
+              </div>
+              <div v-if="!hoveredBar.inTime" class="tip-empty">无打卡记录{{ hoveredBar.isWorkday ? '（工作日）' : '' }}</div>
             </div>
           </div>
         </Transition>
@@ -179,7 +212,8 @@ import { formatWorkDuration, visibleTrendItems } from '@utils/work-attendance.js
 
 const props = defineProps({
   trend: { type: Object, required: true },
-  settings: { type: Object, default: () => ({}) }
+  settings: { type: Object, default: () => ({}) },
+  now: { type: Date, default: null }
 })
 
 const canvasRef = ref(null)
@@ -272,6 +306,7 @@ const bars = computed(() => {
       ...item,
       index,
       x,
+      stepWidth: step,
       inTime: item.checkInTime || '',
       outTime: item.checkOutTime || '',
       inY: inMinutes === null ? null : toY(inMinutes),
@@ -284,6 +319,34 @@ const bars = computed(() => {
 
 const labeledBars = computed(() => bars.value.filter(bar => bar.showLabel))
 const hasData = computed(() => bars.value.some(bar => bar.inTime || bar.outTime))
+
+const nowMinutes = computed(() => {
+  const date = props.now instanceof Date ? props.now : new Date()
+  return date.getHours() * 60 + date.getMinutes()
+})
+
+const missingWorkdays = computed(() => {
+  if (!hasData.value) return []
+  return bars.value.filter(bar => bar.isWorkday && !bar.inTime && !bar.isToday)
+})
+
+const restLines = computed(() => bars.value.flatMap(bar => {
+  const result = []
+  ;(bar.pauses || []).forEach((pause, index) => {
+    const startMinutes = parseMinutes(pause.start)
+    if (startMinutes === null) return
+    const endMinutes = pause.end ? parseMinutes(pause.end) : (bar.isToday ? nowMinutes.value : null)
+    if (endMinutes === null || endMinutes <= startMinutes) return
+    result.push({
+      key: `${bar.date}-rest-${index}`,
+      x: bar.x,
+      y1: toY(startMinutes),
+      y2: toY(endMinutes),
+      open: !pause.end
+    })
+  })
+  return result
+}))
 
 const hoveredBar = computed(() => bars.value.find(bar => bar.date === hoveredDate.value) || null)
 const hoveredIn = computed(() => hoveredBar.value && hoveredBar.value.inY !== null ? { y: hoveredBar.value.inY } : null)
@@ -490,6 +553,10 @@ onUnmounted(() => {
 .work-time-dot.is-hovered { stroke-width: 1.6; }
 
 .work-time-band { opacity: .9; }
+.work-time-void { fill: #f0ebe1; opacity: .42; }
+.work-time-void-dot { fill: #fffdf9; stroke: #cdc4b5; stroke-width: 0.9; }
+.work-time-rest { stroke: #a8977e; stroke-width: 2; stroke-linecap: round; opacity: .85; }
+.work-time-rest.is-open { stroke-dasharray: 2 2; opacity: .55; }
 .work-time-average { stroke-width: 1; stroke-dasharray: 2 4; opacity: .55; }
 .work-time-average.in { stroke: #8fa4dc; }
 .work-time-average.out { stroke: #dfb39d; }
@@ -527,6 +594,7 @@ onUnmounted(() => {
 .tip-tags .is-late { background: #f8ebe8; color: #a25743; }
 .tip-tags .is-early { background: #edf0f8; color: #4f629e; }
 .tip-empty { margin-top: 2px; color: #9b948a; font-size: 10px; }
+.tip-rest { display: flex; flex-direction: column; gap: 1px; margin-top: 3px; color: #8a7a64; font-size: 9.5px; font-variant-numeric: tabular-nums; }
 
 @media (prefers-reduced-motion: reduce) {
   .work-time-trend svg { animation: none; }

@@ -163,7 +163,7 @@ export function isUrgent(reminder, today = dateKey()) {
 export function getSmartListCounts(reminders, today = dateKey()) {
   const open = reminders.filter(reminder => !reminder.is_completed)
   return {
-    today: open.filter(reminder => hasDueDate(reminder) && reminder.date <= today).length,
+    today: open.filter(reminder => reminder.date === today).length,
     scheduled: open.filter(hasDueDate).length,
     all: open.length,
     flagged: open.filter(reminder => reminder.is_flagged).length,
@@ -210,7 +210,6 @@ function addRow(listId, sectionId = null, date = '') {
 
 function todayGroups(reminders, today, sortMode, showCompleted) {
   const open = sortReminders(reminders.filter(reminder => !reminder.is_completed), sortMode)
-  const overdue = open.filter(reminder => isOverdue(reminder, today))
   const todayItems = open.filter(reminder => reminder.date === today)
   const allDay = todayItems.filter(reminder => !reminder.due_time)
   const morning = todayItems.filter(reminder => reminder.due_time && reminder.due_time < '12:00')
@@ -220,16 +219,6 @@ function todayGroups(reminders, today, sortMode, showCompleted) {
   const currentGroup = currentHour < 12 ? 'morning' : currentHour < 18 ? 'afternoon' : 'evening'
 
   const groups = []
-  if (overdue.length) {
-    groups.push({
-      key: 'overdue',
-      kind: 'plain',
-      title: '逾期',
-      color: '#ff3b30',
-      metaMode: 'list-date',
-      items: overdue
-    })
-  }
   if (allDay.length) {
     groups.push({
       key: 'allday',
