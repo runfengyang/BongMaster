@@ -106,9 +106,12 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useExpenseStore } from '@stores/expense-store'
 
+const props = defineProps({
+  initialEditId: { type: [Number, String], default: null }
+})
 defineEmits(['close'])
 
 const store = useExpenseStore()
@@ -119,6 +122,11 @@ const emptyForm = () => ({ name: '', budget: '', start_date: '', end_date: '', n
 const form = reactive(emptyForm())
 
 const funds = computed(() => store.funds.filter(fund => fund.id !== null))
+
+onMounted(() => {
+  const target = funds.value.find(fund => String(fund.id) === String(props.initialEditId))
+  if (target) startEdit(target)
+})
 const activeFunds = computed(() => funds.value.filter(fund => !store.isClosedFund(fund)))
 const closedFunds = computed(() => funds.value.filter(fund => store.isClosedFund(fund)))
 const today = computed(() => {

@@ -91,7 +91,7 @@
             </button>
 
             <div class="rail-actions">
-              <button type="button" @click="fundDialogOpen = true">管理经费</button>
+              <button type="button" @click="fundEditId = null; fundDialogOpen = true">管理经费</button>
               <button type="button" @click="$router.push('/expenses/tags')">
                 <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true">
                   <rect x="1" y="6.5" width="2.4" height="4.5" rx=".6" fill="#4f66a8" opacity=".55" />
@@ -215,7 +215,11 @@
       @saved="onSaved"
     />
 
-    <ExpenseFundDialog v-if="fundDialogOpen" @close="fundDialogOpen = false" />
+    <ExpenseFundDialog
+      v-if="fundDialogOpen"
+      :initial-edit-id="fundEditId"
+      @close="fundDialogOpen = false; fundEditId = null"
+    />
 
     <ExpenseContextMenu
       :show="context.show"
@@ -243,6 +247,7 @@ const undoStore = useUndoStore()
 const editorOpen = ref(false)
 const editing = ref(null)
 const fundDialogOpen = ref(false)
+const fundEditId = ref(null)
 const activeFund = computed({
   get: () => store.activeFund,
   set: value => { store.activeFund = value }
@@ -322,6 +327,7 @@ const fundMenuAction = async action => {
   fundMenu.show = false
   if (!fund) return
   if (action === 'edit') {
+    fundEditId.value = fund.id
     fundDialogOpen.value = true
     return
   }

@@ -782,8 +782,6 @@ const handleProjectMenu = async (action, item, payload) => {
     await projectStore.updateProject(item.id, { status: payload.status })
     await projectStore.fetchProjects()
     if (project.value?.id === item.id) await loadProject(item.id)
-  } else if (action === 'archive') {
-    await projectStore.archiveProject(item.id, !item.is_archived)
   } else if (action === 'delete') {
     await deleteProject(item)
   }

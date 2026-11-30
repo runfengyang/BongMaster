@@ -37,12 +37,6 @@
           </div>
         </div>
 
-        <div class="pw-menu-divider"></div>
-
-        <button type="button" class="pw-menu-item" @click="emitAction('archive')">
-          <i class="fas" :class="item?.is_archived ? 'fa-box-open' : 'fa-box-archive'" aria-hidden="true"></i>
-          <span>{{ item?.is_archived ? '取消结题' : '结题' }}</span>
-        </button>
 
         <div class="pw-menu-divider"></div>
 
@@ -68,7 +62,7 @@ const emit = defineEmits(['close', 'action'])
 
 const STATUSES = ['进行中', '未开始', '已完成', '已暂停', '已中止']
 const MENU_WIDTH = 200
-const MENU_HEIGHT = 236
+const MENU_HEIGHT = 208
 const SUB_WIDTH = 120
 
 const subOpen = ref(false)
