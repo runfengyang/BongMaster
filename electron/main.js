@@ -562,6 +562,7 @@ const registerIpcHandlers = () => {
   ipcMain.handle('project:create', (event, data) => dbService.createProject(data))
   ipcMain.handle('project:update', (event, id, data) => dbService.updateProject(id, data))
   ipcMain.handle('project:delete', (event, id) => dbService.deleteProject(id))
+  ipcMain.handle('project:archive', (event, id, archived) => dbService.setProjectArchived(id, archived))
 
   // ===== 删除撤回 =====
   ipcMain.handle('entity:restore', (event, tableName, ids) => dbService.restoreEntities(tableName, ids))

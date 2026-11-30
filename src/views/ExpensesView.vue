@@ -186,9 +186,8 @@
               </div>
             </div>
 
-            <p v-if="hiddenPaidCount || exportNote" class="expenses-tip">
-              <span v-if="hiddenPaidCount" class="expenses-muted">另有 {{ hiddenPaidCount }} 笔 6 个月前到账，已折叠</span>
-              <span v-if="exportNote" class="expenses-note">{{ exportNote }}</span>
+            <p v-if="exportNote" class="expenses-tip">
+              <span class="expenses-note">{{ exportNote }}</span>
             </p>
             <p v-if="store.error" class="expenses-error">{{ store.error }}</p>
           </div>
@@ -329,14 +328,6 @@ const tabs = computed(() => [
   { key: '已退回', label: '已退回', count: store.items.filter(item => item.status === '已退回').length }
 ])
 
-const sixMonthsAgo = computed(() => {
-  const now = new Date()
-  const d = new Date(now.getFullYear(), now.getMonth() - 6, now.getDate())
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-})
-
-const isOldPaid = row => row.status === '已到账' && row.reimbursed_on && row.reimbursed_on < sixMonthsAgo.value
-
 const rows = computed(() => withAge.value.filter(row => {
   if (activeFund.value === 'none' && row.fund_id) return false
   if (typeof activeFund.value === 'number' && row.fund_id !== activeFund.value) return false
@@ -345,18 +336,10 @@ const rows = computed(() => withAge.value.filter(row => {
   } else if (row.status !== activeStatus.value) {
     return false
   }
-  if (activeStatus.value === '已到账' && isOldPaid(row)) return false
   return true
 }))
 
-const hiddenPaidCount = computed(() => {
-  if (activeStatus.value !== '已到账') return 0
-  return withAge.value.filter(row => {
-    if (activeFund.value === 'none' && row.fund_id) return false
-    if (typeof activeFund.value === 'number' && row.fund_id !== activeFund.value) return false
-    return isOldPaid(row)
-  }).length
-})
+
 
 const filteredTotal = computed(() => rows.value.reduce((sum, row) => sum + (Number(row.amount) || 0), 0))
 

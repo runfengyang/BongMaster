@@ -37,6 +37,7 @@
                 :class="{ active: item.id === selectedId }"
                 :title="item.name"
                 @click="selectProject(item.id)"
+                @contextmenu.prevent="openProjectMenu($event, item)"
               >
                 <span class="pw-rail-title-line">
                   <span class="pw-rail-name">{{ item.name }}</span>
@@ -291,6 +292,15 @@
       </div>
     </div>
 
+    <ProjectContextMenu
+      :show="projectMenu.show"
+      :x="projectMenu.x"
+      :y="projectMenu.y"
+      :item="projectMenu.item"
+      @close="projectMenu.show = false"
+      @action="handleProjectMenu"
+    />
+
     <div v-if="showProjectModal" class="bm-modal-overlay show" @click.self="showProjectModal = false">
       <div class="bm-modal pw-modal">
         <div class="bm-modal-header">
@@ -405,6 +415,7 @@ import { useProjectStore } from '@stores/project-store'
 import { useTaskStore } from '@stores/task-store'
 import { useNotepadStore } from '@stores/notepad-store'
 import { useUndoStore } from '@stores/undo-store'
+import ProjectContextMenu from '@components/project/ProjectContextMenu.vue'
 import { extractPreview, renderMarkdown } from '@utils/markdown.js'
 import ProjectMarkdownEditor from '@components/project/ProjectMarkdownEditor.vue'
 
@@ -499,7 +510,7 @@ const selectedId = computed(() => {
 })
 
 const projects = computed(() => projectStore.projects)
-const doingCount = computed(() => projects.value.filter(item => item.status === '进行中').length)
+const doingCount = computed(() => projects.value.filter(item => item.status === '进行中' && !item.is_archived).length)
 
 const filteredProjects = computed(() => {
   const query = searchQuery.value.trim().toLowerCase()
@@ -512,17 +523,25 @@ const filteredProjects = computed(() => {
 
 const visibleGroups = computed(() => {
   const query = searchQuery.value.trim()
-  return STATUS_ORDER
+  const groups = STATUS_ORDER
     .map(status => {
       const all = projects.value.filter(item => item.status === status)
       const matches = filteredProjects.value.filter(item => item.status === status)
+      const live = all.filter(item => !item.is_archived)
+      const liveMatches = matches.filter(item => !item.is_archived)
       return {
         status,
-        total: query ? matches.length : all.length,
-        projects: query ? matches : all
+        total: query ? liveMatches.length : live.length,
+        projects: query ? liveMatches : live
       }
     })
     .filter(group => group.total > 0 && (!query || group.projects.length))
+
+  const archived = filteredProjects.value.filter(item => item.is_archived)
+  if (archived.length) {
+    groups.push({ status: '已归档', total: archived.length, projects: archived })
+  }
+  return groups
 })
 
 const isGroupCollapsed = status => Boolean(collapsed[status]) && !searchQuery.value.trim()
@@ -705,20 +724,20 @@ const openCreateModal = () => {
   showProjectModal.value = true
 }
 
-const openEditModal = () => {
-  if (!project.value) return
-  editingProject.value = project.value
+const openEditModal = (target = project.value) => {
+  if (!target) return
+  editingProject.value = target
   projectForm.value = {
-    name: project.value.name || '',
-    description: project.value.description || '',
-    status: project.value.status || '未开始',
-    priority: project.value.priority || '中',
-    start_date: project.value.start_date || '',
-    due_date: project.value.due_date || '',
-    overview: project.value.overview || '',
-    progress: project.value.progress || ''
+    name: target.name || '',
+    description: target.description || '',
+    status: target.status || '未开始',
+    priority: target.priority || '中',
+    start_date: target.start_date || '',
+    due_date: target.due_date || '',
+    overview: target.overview || '',
+    progress: target.progress || ''
   }
-  isOngoing.value = Boolean(project.value.is_ongoing || !project.value.due_date)
+  isOngoing.value = Boolean(target.is_ongoing || !target.due_date)
   showProjectModal.value = true
 }
 
@@ -744,10 +763,32 @@ const saveProject = async () => {
   await router.replace({ name: 'Projects', params: { id: created.id } })
 }
 
-const deleteProject = async () => {
-  if (!project.value) return
-  if (!confirm('确定要删除这个项目吗？所有相关任务和附件也会被删除。')) return
-  const projectId = project.value.id
+const projectMenu = reactive({ show: false, x: 0, y: 0, item: null })
+
+const openProjectMenu = (event, item) => {
+  projectMenu.show = true
+  projectMenu.x = event.clientX
+  projectMenu.y = event.clientY
+  projectMenu.item = item
+}
+
+const handleProjectMenu = async (action, item) => {
+  if (!item) return
+  if (action === 'open') {
+    await selectProject(item.id)
+  } else if (action === 'edit') {
+    openEditModal(item)
+  } else if (action === 'archive') {
+    await projectStore.archiveProject(item.id, !item.is_archived)
+  } else if (action === 'delete') {
+    await deleteProject(item)
+  }
+}
+
+const deleteProject = async (target = project.value) => {
+  if (!target) return
+  if (!confirm(`确定要删除项目「${target.name || '未命名'}」吗？所有相关任务和附件也会被删除。`)) return
+  const projectId = target.id
   const snapshot = await window.electronAPI.getProjectById(projectId)
   if (!snapshot) return
   const undoSnapshot = {
@@ -760,7 +801,7 @@ const deleteProject = async () => {
   const deleted = await projectStore.deleteProject(projectId)
   if (!deleted) return
   await projectStore.fetchProjects()
-  const next = projects.value.find(item => item.status === '进行中') || projects.value[0]
+  const next = projects.value.find(item => item.status === '进行中' && !item.is_archived) || projects.value.find(item => !item.is_archived)
   if (next) await router.replace({ name: 'Projects', params: { id: next.id } })
   else await router.replace({ name: 'Projects' })
   undoStore.showUndo({

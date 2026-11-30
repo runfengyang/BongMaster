@@ -99,6 +99,19 @@ export const useProjectStore = defineStore('projects', () => {
     }
   }
 
+  const archiveProject = async (id, archived = true) => {
+    try {
+      error.value = null
+      await window.electronAPI.archiveProject(id, archived)
+      await fetchProjects()
+      return true
+    } catch (err) {
+      error.value = err.message
+      console.error('[ProjectStore] archiveProject error:', err)
+      return false
+    }
+  }
+
   // 撤回删除：deleteProject 会级联 tombstone 任务、附件、便签关联，
   // 因此按“项目 → 任务/附件 → 便签关联”的顺序逐层取消 tombstone。
   const restoreProject = async (snapshot) => {
@@ -135,6 +148,7 @@ export const useProjectStore = defineStore('projects', () => {
     createProject,
     updateProject,
     deleteProject,
+    archiveProject,
     restoreProject
   }
 })

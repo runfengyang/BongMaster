@@ -238,6 +238,7 @@ class DatabaseService {
     this.ensureColumn('projects', 'progress', 'TEXT')
 
     // 任务表
+    this.ensureColumn('projects', 'is_archived', 'BOOLEAN DEFAULT 0')
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS tasks (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -5146,6 +5147,12 @@ class DatabaseService {
       ...doc,
       data: Array.from(data)
     }
+  }
+
+  setProjectArchived(id, archived) {
+    this.db.prepare('UPDATE projects SET is_archived = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+      .run(archived ? 1 : 0, id)
+    return this.db.prepare('SELECT * FROM projects WHERE id = ?').get(id)
   }
 
   deleteDocument(documentId) {

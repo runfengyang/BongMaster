@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   createProject: (data) => ipcRenderer.invoke('project:create', data),
   updateProject: (id, data) => ipcRenderer.invoke('project:update', id, data),
   deleteProject: (id) => ipcRenderer.invoke('project:delete', id),
+  archiveProject: (id, archived) => ipcRenderer.invoke('project:archive', id, archived),
 
   // ===== 任务 API =====
   getAllTasks: () => ipcRenderer.invoke('task:getAll'),
