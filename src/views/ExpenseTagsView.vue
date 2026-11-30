@@ -25,6 +25,7 @@
         <span class="tags-sep"></span>
         <span class="tags-legend"><i class="returned"></i>退回 <b class="red">{{ money(totals.returned) }}</b></span>
       </template>
+      <span v-if="hasMultiTag" class="tags-note">同一笔打了多个标签时，金额按全额计入各标签，所以各行相加会大于合计</span>
     </p>
 
     <div class="tags-charts">
@@ -200,6 +201,8 @@ const rows = computed(() => {
   if (untagged.count) list.push(untagged)
   return list.sort((a, b) => b.total - a.total)
 })
+
+const hasMultiTag = computed(() => scopedItems.value.some(item => (item.tags?.length || 0) > 1))
 
 const totals = computed(() => {
   const sum = { count: 0, total: 0, pending: 0, paid: 0, returned: 0 }
@@ -446,6 +449,7 @@ onMounted(() => {
 .tags-summary b.green { color: #5c7d5f; }
 .tags-summary b.red { color: #a25743; }
 .tags-sep { width: 1px; height: 11px; background: #e8e2d8; }
+.tags-note { margin-left: 4px; color: #c9c1b4; font-size: 10px; }
 .tags-legend { display: inline-flex; align-items: baseline; gap: 5px; }
 .tags-legend i { width: 6px; height: 6px; border-radius: 2px; display: inline-block; }
 .tags-legend i.pending { background: #4f66a8; }
