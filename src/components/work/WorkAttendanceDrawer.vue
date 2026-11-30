@@ -334,14 +334,14 @@ onUnmounted(() => { if (closeTimer) window.clearTimeout(closeTimer) })
 .work-drawer.is-open { right: 0; }
 .work-drawer::backdrop { background: rgb(0 0 0 / 0.18); backdrop-filter: blur(1.5px); }
 .work-drawer-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; }
-.work-drawer-header { display: flex; align-items: flex-start; gap: 12px; padding: 16px 16px 12px; border-bottom: 1px solid #e8e8ed; }
+.work-drawer-header { display: flex; align-items: center; gap: 12px; padding: 16px 16px 12px; border-bottom: 1px solid #e8e8ed; }
 .work-drawer-header h2 { margin: 0; font-size: 19px; font-weight: 650; }
 .work-drawer-header p { margin: 3px 0 0; color: #8e8e93; font-size: 11.5px; }
-.work-month-nav { display: flex; align-items: center; gap: 3px; margin-left: auto; margin-top: 2px; }
-.work-month-nav button { width: 24px; height: 24px; border: 0; border-radius: 5px; background: transparent; color: #6e6e73; font-size: 16px; cursor: pointer; }
+.work-month-nav { display: flex; align-items: center; gap: 3px; height: 28px; margin-left: auto; }
+.work-month-nav button { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: #6e6e73; font-size: 16px; line-height: 1; cursor: pointer; }
 .work-month-nav button:hover { background: #f2f2f7; }
-.work-month-nav strong { min-width: 82px; text-align: center; font-size: 12px; font-weight: 600; }
-.work-drawer-close { width: 26px; height: 26px; flex: 0 0 26px; border: 0; border-radius: 50%; background: transparent; color: #8e8e93; font-size: 17px; cursor: pointer; }
+.work-month-nav strong { min-width: 82px; text-align: center; font-size: 12px; font-weight: 600; line-height: 1; }
+.work-drawer-close { width: 28px; height: 28px; flex: 0 0 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #8e8e93; font-size: 17px; line-height: 1; cursor: pointer; }
 .work-drawer-close:hover { background: #f2f2f7; color: #1d1d1f; }
 .work-drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 14px 22px; display: grid; align-content: start; gap: 12px; background: #fbfbfd; }
 .work-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; padding: 10px; border: 1px solid #ececf1; border-radius: 10px; background: #f7f7f9; }
