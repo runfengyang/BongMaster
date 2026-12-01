@@ -1,6 +1,7 @@
 <template>
   <aside class="rm-sidebar" aria-label="提醒事项边栏">
-    <div class="rm-smart-grid">
+    <div ref="smartGridRef" class="rm-smart-grid">
+      <span class="rm-smart-indicator" :style="smartIndicatorStyle" aria-hidden="true"></span>
       <button
         v-for="item in SMART_LISTS"
         :key="item.id"
@@ -112,7 +113,7 @@
 </template>
 
 <script setup>
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import draggable from 'vuedraggable'
 import ReminderIcon from './ReminderIcon.vue'
 import { SMART_LISTS, colorHex } from '@utils/reminders'
@@ -166,6 +167,44 @@ const onListAdd = event => {
 const isSmartSelected = id => props.selectedView.type === 'smart' && props.selectedView.id === id
 const isListSelected = id => props.selectedView.type === 'list' && props.selectedView.id === id
 
+const smartGridRef = ref(null)
+const smartIndicatorStyle = ref({ opacity: 0 })
+let smartObserver = null
+
+const updateSmartIndicator = () => {
+  const grid = smartGridRef.value
+  if (!grid) return
+  const active = grid.querySelector('.rm-smart-tile.selected')
+  if (!active) {
+    smartIndicatorStyle.value = { opacity: 0 }
+    return
+  }
+  const gridRect = grid.getBoundingClientRect()
+  const tileRect = active.getBoundingClientRect()
+  smartIndicatorStyle.value = {
+    opacity: 1,
+    width: `${tileRect.width}px`,
+    height: `${tileRect.height}px`,
+    transform: `translate(${tileRect.left - gridRect.left - grid.clientLeft}px, ${tileRect.top - gridRect.top - grid.clientTop}px)`
+  }
+}
+
+watch(() => `${props.selectedView.type}:${props.selectedView.id}`, () => {
+  nextTick(updateSmartIndicator)
+  window.setTimeout(updateSmartIndicator, 200)
+})
+onMounted(() => {
+  nextTick(updateSmartIndicator)
+  window.setTimeout(updateSmartIndicator, 200)
+  smartObserver = new ResizeObserver(updateSmartIndicator)
+  if (smartGridRef.value) smartObserver.observe(smartGridRef.value)
+  window.addEventListener('resize', updateSmartIndicator)
+})
+onUnmounted(() => {
+  smartObserver?.disconnect()
+  window.removeEventListener('resize', updateSmartIndicator)
+})
+
 const onListDragStart = () => document.body.classList.add('rm-dragging')
 const onListDragEnd = () => {
   document.body.classList.remove('rm-dragging')
@@ -195,9 +234,21 @@ const onDragEnd = () => {
 }
 
 .rm-smart-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px 7px;
+}
+
+.rm-smart-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  border: 2px solid var(--bm-accent-blue);
+  border-radius: 9px;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), width 220ms cubic-bezier(0.22, 1, 0.36, 1), height 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease;
+  pointer-events: none;
 }
 
 .rm-smart-tile {
@@ -216,7 +267,7 @@ const onDragEnd = () => {
 .rm-smart-tile:hover { filter: brightness(1.03); }
 .rm-smart-tile:active { transform: scale(0.985); }
 .rm-smart-tile.selected {
-  box-shadow: 0 0 0 2px var(--bm-accent-blue), inset 0 0 0 1px rgb(255 255 255 / 0.28);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), inset 0 0 0 1px rgb(255 255 255 / 0.12);
 }
 
 .rm-tile-icon {
