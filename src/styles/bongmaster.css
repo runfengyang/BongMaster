@@ -195,6 +195,11 @@ html[data-theme='focus'] {
    Global Styles
    ============================================ */
 
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -1137,6 +1142,12 @@ html[data-theme='focus'] .bm-efficiency-card {
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--bm-border-strong);
+}
+
+/* 根滚动条仅用于占位，隐藏滑块避免切换 tab 时闪现 */
+html::-webkit-scrollbar-thumb,
+html::-webkit-scrollbar-thumb:hover {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

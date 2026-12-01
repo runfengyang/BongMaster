@@ -115,7 +115,8 @@
             </div>
 
             <div class="expenses-filters">
-              <div class="expenses-tabs">
+              <div ref="tabsRef" class="expenses-tabs">
+                <span class="expenses-tab-thumb" :style="tabThumbStyle" aria-hidden="true"></span>
                 <button
                   v-for="tab in tabs"
                   :key="tab.key"
@@ -234,6 +235,7 @@
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useSlidingThumb } from '@composables/useSlidingThumb'
 import { useExpenseStore } from '@stores/expense-store'
 import { useUndoStore } from '@stores/undo-store'
 import ExpenseEditor from '@components/expense/ExpenseEditor.vue'
@@ -405,6 +407,9 @@ const tabs = computed(() => [
   { key: '已到账', label: '已到账', count: fundScoped.value.filter(item => item.status === '已到账').length },
   { key: '已退回', label: '已退回', count: fundScoped.value.filter(item => item.status === '已退回').length }
 ])
+const tabsRef = ref(null)
+const activeTabIndex = computed(() => Math.max(0, tabs.value.findIndex(tab => tab.key === activeStatus.value)))
+const { thumbStyle: tabThumbStyle } = useSlidingThumb(tabsRef, activeTabIndex, 'underline')
 
 const rows = computed(() => fundScoped.value.filter(row => {
   if (activeStatus.value === 'all') {
@@ -813,8 +818,11 @@ onMounted(() => {
 .sum-sep { width: 1px; height: 13px; background: #e8e2d8; }
 
 .expenses-filters { display: flex; align-items: center; gap: 14px; margin-bottom: 9px; padding: 0 2px; }
-.expenses-tabs { display: flex; gap: 14px; }
+.expenses-tabs { position: relative; display: flex; gap: 14px; }
+.expenses-tab-thumb { position: absolute; left: 0; bottom: 0; height: 1.5px; border-radius: 1px; background: #4f66a8; transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
 .expenses-tabs button {
+  position: relative;
+  z-index: 1;
   padding: 0 0 4px;
   border: 0;
   border-bottom: 1.5px solid transparent;
@@ -825,7 +833,7 @@ onMounted(() => {
   cursor: pointer;
 }
 .expenses-tabs button:hover { color: #37352f; }
-.expenses-tabs button.on { color: #37352f; font-weight: 600; border-bottom-color: #4f66a8; }
+.expenses-tabs button.on { color: #37352f; font-weight: 600; border-bottom-color: transparent; }
 .tab-count { margin-left: 3px; color: #b6afa5; font-size: 10px; }
 
 .expenses-table {

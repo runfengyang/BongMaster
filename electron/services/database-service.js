@@ -2601,6 +2601,70 @@ class DatabaseService {
       .sort((a, b) => (a.completed_date < b.completed_date ? -1 : a.completed_date > b.completed_date ? 1 : 0))
   }
 
+  getCompletedTasksByDate(date) {
+    if (!date) return []
+    const day = String(date).slice(0, 10)
+    const hasCompletions = this.db.prepare('SELECT COUNT(*) as count FROM task_completions').get().count > 0
+    const items = []
+
+    if (hasCompletions) {
+      const rows = this.db.prepare(`
+        SELECT c.task_id AS id, t.name AS title, p.name AS project_name
+        FROM task_completions c
+        LEFT JOIN tasks t ON t.id = c.task_id
+        LEFT JOIN projects p ON p.id = c.project_id AND p.deleted_at IS NULL
+        WHERE c.completed_date = ?
+        ORDER BY c.created_at, c.id
+      `).all(day)
+      for (const row of rows) {
+        items.push({
+          key: `task-${row.id}-${day}`,
+          id: row.id,
+          title: row.title || '已删除任务',
+          source: 'task',
+          group: row.project_name || '项目任务'
+        })
+      }
+    } else {
+      const rows = this.db.prepare(`
+        SELECT t.id, t.name AS title, p.name AS project_name
+        FROM tasks t
+        LEFT JOIN projects p ON p.id = t.project_id AND p.deleted_at IS NULL
+        WHERE t.status = '已完成' AND date(t.updated_at) = ?
+        ORDER BY t.updated_at, t.id
+      `).all(day)
+      for (const row of rows) {
+        items.push({
+          key: `task-${row.id}-${day}`,
+          id: row.id,
+          title: row.title || '已删除任务',
+          source: 'task',
+          group: row.project_name || '项目任务'
+        })
+      }
+    }
+
+    const dailyRows = this.db.prepare(`
+      SELECT d.id, d.title, l.name AS list_name
+      FROM daily_tasks d
+      LEFT JOIN reminder_lists l ON l.id = d.list_id
+      WHERE d.is_completed = 1 AND d.deleted_at IS NULL
+        AND date(COALESCE(d.completed_at, d.date)) = ?
+      ORDER BY d.completed_at, d.id
+    `).all(day)
+    for (const row of dailyRows) {
+      items.push({
+        key: `daily-${row.id}-${day}`,
+        id: row.id,
+        title: row.title || '未命名',
+        source: 'daily',
+        group: row.list_name || '提醒事项'
+      })
+    }
+
+    return items
+  }
+
   getAverageCompletionTime(projectId = null) {
     // 首先尝试从 task_completions 表获取（包含准确的数据）
     let result

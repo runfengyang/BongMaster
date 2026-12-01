@@ -111,6 +111,7 @@
           ref="paneRef"
           @open-detail="openDetail"
           @context-menu="openRowContext"
+          @subtask-context="openSubtaskContext"
           @section-menu="openSectionContext"
           @date-menu="openDateContext"
           @list-menu="openListContext"
@@ -121,6 +122,7 @@
     <ReminderDetailPopover
       :show="detailVisible"
       :reminder="detailReminder"
+      :mode="detailMode"
       :anchor="detailAnchor"
       :focus-field="detailFocus"
       :lists="store.lists"
@@ -208,6 +210,7 @@ const sidebarVisible = ref(localStorage.getItem('bongmaster:reminders:sidebar') 
 const detailVisible = ref(false)
 const detailId = ref(null)
 const detailFallback = ref(null)
+const detailMode = ref('panel')
 const detailAnchor = ref(null)
 const detailFocus = ref('')
 const detailReminder = computed(() => (
@@ -272,22 +275,34 @@ const clearSearch = () => {
 
 const rectOf = target => (target?.currentTarget || target)?.getBoundingClientRect?.() || null
 
-const openDetail = (reminder, event) => {
+const openDetail = reminder => {
   if (!reminder) return
   detailFocus.value = ''
   detailId.value = reminder.id
   detailFallback.value = reminder
-  detailAnchor.value = rectOf(event)
+  detailMode.value = 'panel'
+  detailAnchor.value = null
   detailVisible.value = true
 }
 
-const openDetailById = (id, anchor = null, focusField = '') => {
+const openDetailById = (id, focusField = '') => {
   const reminder = store.findReminder(id)
   if (!reminder) return
   detailFocus.value = focusField
   detailId.value = id
   detailFallback.value = reminder
-  detailAnchor.value = anchor || document.querySelector(`[data-reminder-id="${id}"]`)?.getBoundingClientRect() || null
+  detailMode.value = 'panel'
+  detailAnchor.value = null
+  detailVisible.value = true
+}
+
+const openDetailAtContext = reminder => {
+  if (!reminder) return
+  detailFocus.value = ''
+  detailId.value = reminder.id
+  detailFallback.value = reminder
+  detailMode.value = 'popover'
+  detailAnchor.value = { left: context.x, right: context.x, top: context.y, height: 1, y: context.y }
   detailVisible.value = true
 }
 
@@ -295,6 +310,8 @@ const closeDetail = () => {
   detailVisible.value = false
   detailId.value = null
   detailFallback.value = null
+  detailMode.value = 'panel'
+  detailAnchor.value = null
   detailFocus.value = ''
 }
 
@@ -387,6 +404,19 @@ const openRowContext = (event, reminder) => {
   requestAnimationFrame(() => { context.show = true })
 }
 
+const openSubtaskContext = (event, reminder, subtask) => {
+  if (!reminder || !subtask) return
+  const ordered = [...(store.taskSubtasks[reminder.id] || [])]
+    .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0))
+  const index = ordered.findIndex(entry => entry.id === subtask.id)
+  context.show = false
+  context.x = event.clientX
+  context.y = event.clientY
+  context.type = 'subtask'
+  context.item = { reminder, subtask, subtaskIndex: index, subtaskTotal: ordered.length }
+  requestAnimationFrame(() => { context.show = true })
+}
+
 const openDateContext = (event, group) => {
   context.show = false
   context.x = event.clientX
@@ -434,11 +464,11 @@ const moveReminderWithinScope = async (reminder, direction) => {
   await store.reorderReminders(ids, reminder.section_id || null)
 }
 
-const handleContextAction = async ({ type, action, item, listId, sectionId, priority }) => {
+const handleContextAction = async ({ type, action, item, listId, sectionId, priority, title }) => {
   if (type === 'reminder') {
     if (!item) return
     if (action === 'detail') {
-      openDetailById(item.id, null)
+      openDetailAtContext(item)
     } else if (action === 'toggle-complete') {
       await store.toggleComplete(item.id, !item.is_completed)
     } else if (action === 'toggle-flag') {
@@ -478,7 +508,7 @@ const handleContextAction = async ({ type, action, item, listId, sectionId, prio
     } else if (action === 'move-section') {
       await store.updateReminder(item.id, { section_id: sectionId || null })
     } else if (action === 'add-subtask') {
-      openDetailById(item.id, null, 'subtask')
+      openDetailById(item.id, 'subtask')
     } else if (action === 'add-attachment') {
       const created = await store.addAttachment(item.id)
       if (created) await store.fetchAll({ silent: true })
@@ -494,6 +524,33 @@ const handleContextAction = async ({ type, action, item, listId, sectionId, prio
       await store.duplicateReminder(item.id)
     } else if (action === 'delete') {
       await deleteWithUndo(item)
+    }
+    return
+  }
+
+  if (type === 'subtask') {
+    const reminder = item?.reminder
+    const subtask = item?.subtask
+    if (!reminder || !subtask) return
+    if (action === 'toggle-subtask') {
+      await store.updateSubtask(subtask.id, reminder.id, { is_completed: !subtask.is_completed })
+    } else if (action === 'rename-subtask') {
+      const nextTitle = String(title || '').trim()
+      if (nextTitle) await store.updateSubtask(subtask.id, reminder.id, { title: nextTitle })
+    } else if (action === 'move-subtask-up' || action === 'move-subtask-down') {
+      const ordered = [...(store.taskSubtasks[reminder.id] || [])]
+        .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0))
+      const index = ordered.findIndex(entry => entry.id === subtask.id)
+      const target = action === 'move-subtask-up' ? index - 1 : index + 1
+      if (index < 0 || target < 0 || target >= ordered.length) return
+      const ids = ordered.map(entry => entry.id)
+      const [moved] = ids.splice(index, 1)
+      ids.splice(target, 0, moved)
+      await store.reorderSubtasks(reminder.id, ids)
+    } else if (action === 'delete-subtask') {
+      await store.deleteSubtask(subtask.id, reminder.id)
+    } else if (action === 'open-reminder') {
+      openDetailById(reminder.id)
     }
     return
   }

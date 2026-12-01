@@ -133,11 +133,6 @@
       </div>
 
       <p v-if="!rows.length" class="tags-empty">还没有打过标签，编辑一笔报销时就能加。</p>
-
-      <form class="tags-add" @submit.prevent="addTag">
-        <input v-model="newTag" class="tags-input tags-input-wide" placeholder="新标签，如「差旅」" aria-label="新标签名">
-        <button type="submit" class="tags-add-btn" :disabled="!newTag.trim()">添加标签</button>
-      </form>
     </div>
 
         <p v-if="error" class="tags-error">{{ error }}</p>
@@ -152,7 +147,6 @@ import { useExpenseStore } from '@stores/expense-store'
 
 const store = useExpenseStore()
 const scope = ref('all')
-const newTag = ref('')
 const editingId = ref(null)
 const draftName = ref('')
 const renameRef = ref(null)
@@ -342,18 +336,6 @@ const barNote = row => {
   return parts.join(' · ') || '—'
 }
 
-const addTag = async () => {
-  const name = newTag.value.trim()
-  if (!name) return
-  error.value = ''
-  try {
-    await store.createTag({ name })
-    newTag.value = ''
-  } catch (err) {
-    error.value = err.message || '添加失败'
-  }
-}
-
 const startRename = async row => {
   editingId.value = row.id
   draftName.value = row.name
@@ -522,17 +504,6 @@ onMounted(() => {
   font: inherit; font-size: 12px;
 }
 .tags-input:focus { outline: 2px solid rgba(79, 102, 168, .2); }
-.tags-input-wide { flex: 1; max-width: 260px; border-color: #e8e2d8; }
-.tags-input-wide:focus { border-color: #4f66a8; }
-
-.tags-add { display: flex; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid #f1ede6; background: #fbfaf7; }
-.tags-add-btn {
-  padding: 6px 12px;
-  border: 1px solid #4f66a8; border-radius: 7px;
-  background: #4f66a8; color: #fff;
-  font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer;
-}
-.tags-add-btn:disabled { opacity: .5; cursor: default; }
 .tags-empty { margin: 0; padding: 24px 18px; color: #b6afa5; font-size: 11.5px; text-align: center; }
 .tags-error { margin: 10px 0 0; color: #a25743; font-size: 11px; }
 </style>

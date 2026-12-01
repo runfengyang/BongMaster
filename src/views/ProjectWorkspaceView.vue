@@ -21,7 +21,8 @@
       </header>
 
       <div class="pw-body">
-        <aside class="pw-rail" aria-label="项目列表">
+        <aside ref="railRef" class="pw-rail" aria-label="项目列表">
+          <span class="pw-rail-indicator" :style="railIndicatorStyle" aria-hidden="true"></span>
           <section v-for="group in visibleGroups" :key="group.status" class="pw-group">
             <button type="button" class="pw-group-head" @click="toggleGroup(group.status)">
               <i class="fas" :class="isGroupCollapsed(group.status) ? 'fa-chevron-right' : 'fa-chevron-down'" aria-hidden="true"></i>
@@ -436,6 +437,8 @@ const TABS = [
 const COLLAPSED_KEY = 'bongmaster:project-rail:collapsed'
 const LAST_PROJECT_KEY = 'bongmaster:projects:last-id'
 const ACTIVE_TAB_KEY = 'bongmaster:projects:active-tab'
+const railRef = ref(null)
+const railIndicatorStyle = ref({ opacity: 0 })
 
 const readCollapsed = () => {
   try {
@@ -1052,12 +1055,34 @@ watch(activeTab, async tab => {
   if (editingProgress.value) cancelProgressEdit()
 })
 
+const updateRailIndicator = () => {
+  const rail = railRef.value
+  if (!rail) return
+  const active = rail.querySelector('.pw-rail-row.active')
+  if (!active) {
+    railIndicatorStyle.value = { opacity: 0 }
+    return
+  }
+  const railRect = rail.getBoundingClientRect()
+  const rowRect = active.getBoundingClientRect()
+  railIndicatorStyle.value = {
+    opacity: 1,
+    width: `${rowRect.width}px`,
+    height: `${rowRect.height}px`,
+    transform: `translate(${rowRect.left - railRect.left - rail.clientLeft}px, ${rowRect.top - railRect.top - rail.clientTop + rail.scrollTop}px)`
+  }
+}
+
+watch(selectedId, () => nextTick(updateRailIndicator))
+watch(visibleGroups, () => nextTick(updateRailIndicator))
+
 onMounted(async () => {
   window.addEventListener('resize', measureDescription)
   await projectStore.fetchProjects()
   await ensureSelection()
   await nextTick()
   measureDescription()
+  updateRailIndicator()
 })
 
 onUnmounted(() => {
@@ -1170,6 +1195,7 @@ onUnmounted(() => {
 }
 
 .pw-rail {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 0 0 300px;
@@ -1178,6 +1204,22 @@ onUnmounted(() => {
   overflow: auto;
   border-right: 1px solid var(--bm-border-subtle);
   background: var(--bm-bg-sidebar);
+}
+
+.pw-rail-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 7px;
+  background: var(--bm-bg-active);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.pw-group {
+  position: relative;
+  z-index: 1;
 }
 
 .pw-group + .pw-group { margin-top: 2px; }
@@ -1207,6 +1249,8 @@ onUnmounted(() => {
 .pw-rail-list { display: flex; flex-direction: column; gap: 1px; }
 
 .pw-rail-row {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   padding: 6px 9px;
@@ -1220,7 +1264,7 @@ onUnmounted(() => {
 }
 
 .pw-rail-row:hover { background: var(--bm-bg-hover); }
-.pw-rail-row.active { background: var(--bm-bg-active); }
+.pw-rail-row.active { background: transparent; }
 
 .pw-rail-title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pw-rail-name {

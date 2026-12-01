@@ -35,7 +35,8 @@
       <span v-if="activeFilterCount" class="tb-filter-badge">{{ activeFilterCount }}</span>
     </button>
 
-    <div class="tb-view-toggle" role="group" aria-label="视图">
+    <div ref="viewToggleRef" class="tb-view-toggle" role="group" aria-label="视图">
+      <span class="tb-view-thumb" :style="viewThumbStyle" aria-hidden="true"></span>
       <button
         type="button"
         :class="{ active: viewMode === 'board' }"
@@ -69,6 +70,7 @@
 
 <script setup>
 import { computed, nextTick, ref } from 'vue'
+import { useSlidingThumb } from '@composables/useSlidingThumb'
 import TaskFilterPopover from './TaskFilterPopover.vue'
 
 const props = defineProps({
@@ -83,6 +85,9 @@ defineEmits(['update:view-mode', 'clear-filters', 'new-task'])
 const filterOpen = ref(false)
 const filterButton = ref(null)
 const filterAnchor = ref(null)
+const viewToggleRef = ref(null)
+const viewIndex = computed(() => (props.viewMode === 'list' ? 1 : 0))
+const { thumbStyle: viewThumbStyle } = useSlidingThumb(viewToggleRef, viewIndex)
 
 const assigneeOptions = computed(() => {
   const names = new Set()
@@ -203,6 +208,7 @@ const toggleFilter = async () => {
 }
 
 .tb-view-toggle {
+  position: relative;
   display: inline-flex;
   height: 28px;
   padding: 2px;
@@ -211,7 +217,20 @@ const toggleFilter = async () => {
   background: var(--bm-bg-sidebar);
 }
 
+.tb-view-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 6px;
+  background: var(--bm-bg-card);
+  box-shadow: var(--bm-shadow-sm);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), width 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
 .tb-view-toggle button {
+  position: relative;
+  z-index: 1;
   padding: 0 9px;
   border: 0;
   border-radius: 6px;
@@ -220,13 +239,14 @@ const toggleFilter = async () => {
   font: inherit;
   font-size: 12px;
   cursor: pointer;
+  transition: color 140ms ease;
 }
 
 .tb-view-toggle button.active {
-  background: var(--bm-bg-card);
+  background: transparent;
   color: var(--bm-text-primary);
   font-weight: 600;
-  box-shadow: var(--bm-shadow-sm);
+  box-shadow: none;
 }
 
 .tb-new-button {

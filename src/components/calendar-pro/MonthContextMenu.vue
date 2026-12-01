@@ -12,7 +12,8 @@
       >
         <template v-if="!item">
           <button type="button" role="menuitem" @click="$emit('new-event')">新建日程</button>
-          <button type="button" role="menuitem" @click="$emit('new-reminder')">新建提醒事项</button>
+          <button type="button" role="menuitem" @click="$emit('new-reminder')">新建日历提醒</button>
+          <button type="button" role="menuitem" @click="$emit('new-real-reminder')">新建提醒事项</button>
           <button type="button" role="menuitem" :disabled="!hasClipboard" @click="$emit('paste')">粘贴日程</button>
         </template>
         <template v-else-if="isTask">
@@ -40,6 +41,7 @@
           </div>
           <div class="cp-menu-divider"></div>
           <button v-if="item.kind === 'reminder'" type="button" role="menuitem" @click="$emit('toggle-reminder')">{{ item.reminder_done ? '标记为未完成' : '标记为已完成' }}</button>
+          <button v-if="item.kind === 'reminder' && item.recurrence_type === 'none'" type="button" role="menuitem" @click="$emit('convert-reminder')">转为提醒事项</button>
           <button v-if="item.recurrence_type !== 'none'" type="button" role="menuitem" class="danger" @click="$emit('delete-occurrence')">删除此次日程</button>
           <button type="button" role="menuitem" class="danger" @click="$emit('delete-event')">删除</button>
           <button type="button" role="menuitem" @click="$emit('cut')">剪切</button>
@@ -66,16 +68,17 @@ const props = defineProps({
   hasClipboard: { type: Boolean, default: false },
   selectionCount: { type: Number, default: 1 }
 })
-const emit = defineEmits(['close', 'new-event', 'new-reminder', 'paste', 'edit', 'share', 'copy', 'cut', 'duplicate', 'change-calendar', 'toggle-reminder', 'delete-event', 'delete-occurrence', 'open-reminder', 'toggle-reminder-done', 'delete-reminder'])
+const emit = defineEmits(['close', 'new-event', 'new-reminder', 'new-real-reminder', 'convert-reminder', 'paste', 'edit', 'share', 'copy', 'cut', 'duplicate', 'change-calendar', 'toggle-reminder', 'delete-event', 'delete-occurrence', 'open-reminder', 'toggle-reminder-done', 'delete-reminder'])
 const menu = ref(null)
 const submenu = ref('')
 const isTask = computed(() => props.item?.sourceType === 'task')
 const isReminder = computed(() => props.item?.sourceType === 'reminder')
 const left = computed(() => Math.max(8, Math.min(props.x, window.innerWidth - 200)))
 const menuHeight = computed(() => {
-  if (!props.item) return 100
+  if (!props.item) return 132
   if (props.item.sourceType === 'task') return 40
   if (props.item.sourceType === 'reminder') return 100
+  if (props.item.kind === 'reminder') return 340
   return 310
 })
 const top = computed(() => Math.max(8, Math.min(props.y, window.innerHeight - menuHeight.value)))

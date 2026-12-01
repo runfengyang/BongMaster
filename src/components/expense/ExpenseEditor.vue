@@ -69,6 +69,7 @@
               class="expense-tag"
               :class="{ on: form.tag_ids.includes(tag.id) }"
               @click="toggleTag(tag.id)"
+              @contextmenu.prevent.stop="openTagMenu($event, tag)"
             >{{ tag.name }}</button>
             <input
               v-if="addingTag"
@@ -159,6 +160,38 @@
       </footer>
     </div>
   </div>
+
+  <Teleport to="body">
+    <div
+      v-if="tagMenu.show"
+      class="expense-tag-menu"
+      :style="{ left: `${tagMenu.x}px`, top: `${tagMenu.y}px` }"
+      role="menu"
+      @click.stop
+      @contextmenu.prevent
+    >
+      <div v-if="tagMenu.renaming" class="expense-tag-menu-rename">
+        <input
+          ref="tagRenameRef"
+          v-model="tagMenu.draft"
+          type="text"
+          aria-label="标签名称"
+          @keydown.enter.prevent="commitTagRename"
+          @keydown.esc.prevent.stop="closeTagMenu"
+        >
+      </div>
+      <template v-else>
+        <button type="button" class="expense-tag-menu-item" @click="startTagRename">
+          <i class="fas fa-pen" aria-hidden="true"></i>
+          <span>编辑标签</span>
+        </button>
+        <button type="button" class="expense-tag-menu-item is-danger" @click="deleteTagFromMenu">
+          <i class="fas fa-trash" aria-hidden="true"></i>
+          <span>删除标签</span>
+        </button>
+      </template>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -190,6 +223,9 @@ const addingTag = ref(false)
 const newTagName = ref('')
 const renamingId = ref(null)
 const renameValue = ref('')
+const tagMenu = reactive({ show: false, x: 0, y: 0, tag: null, renaming: false, draft: '' })
+const tagRenameRef = ref(null)
+let tagMenuOpenedAt = 0
 
 const form = reactive({
   amount: current.value?.amount ?? '',
@@ -216,6 +252,80 @@ const toggleTag = id => {
   const index = form.tag_ids.indexOf(id)
   if (index >= 0) form.tag_ids.splice(index, 1)
   else form.tag_ids.push(id)
+}
+
+const closeTagMenu = () => {
+  tagMenu.show = false
+  tagMenu.tag = null
+  tagMenu.renaming = false
+  tagMenu.draft = ''
+  document.removeEventListener('click', closeTagMenuOnOutside, true)
+  document.removeEventListener('keydown', closeTagMenuOnEscape)
+}
+
+const closeTagMenuOnOutside = event => {
+  if (Date.now() - tagMenuOpenedAt < 150) return
+  if (event.target.closest('.expense-tag-menu')) return
+  closeTagMenu()
+}
+
+const closeTagMenuOnEscape = event => {
+  if (event.key !== 'Escape' || !tagMenu.show) return
+  event.stopPropagation()
+  closeTagMenu()
+}
+
+const openTagMenu = (event, tag) => {
+  if (!tag) return
+  tagMenu.show = false
+  tagMenu.x = Math.max(8, Math.min(event.clientX, window.innerWidth - 168))
+  tagMenu.y = Math.max(8, Math.min(event.clientY, window.innerHeight - 92))
+  tagMenu.tag = tag
+  tagMenu.renaming = false
+  tagMenu.draft = tag.name || ''
+  tagMenuOpenedAt = Date.now()
+  tagMenu.show = true
+  document.addEventListener('click', closeTagMenuOnOutside, true)
+  document.addEventListener('keydown', closeTagMenuOnEscape)
+}
+
+const startTagRename = async () => {
+  if (!tagMenu.tag) return
+  tagMenu.renaming = true
+  tagMenu.draft = tagMenu.tag.name || ''
+  await nextTick()
+  tagRenameRef.value?.focus()
+  tagRenameRef.value?.select()
+}
+
+const commitTagRename = async () => {
+  const tag = tagMenu.tag
+  const name = tagMenu.draft.trim()
+  if (!tag) return
+  if (!name) { closeTagMenu(); return }
+  if (name !== tag.name) {
+    try {
+      await store.updateTag(tag.id, { name })
+    } catch (err) {
+      error.value = err.message || '标签重命名失败'
+    }
+  }
+  closeTagMenu()
+}
+
+const deleteTagFromMenu = async () => {
+  const tag = tagMenu.tag
+  if (!tag) return
+  if (!window.confirm(`删除标签「${tag.name}」？记录本身不会删，只是不再带这个标签。`)) return
+  try {
+    await store.removeTag(tag.id)
+    const index = form.tag_ids.indexOf(tag.id)
+    if (index >= 0) form.tag_ids.splice(index, 1)
+  } catch (err) {
+    error.value = err.message || '删除标签失败'
+  } finally {
+    closeTagMenu()
+  }
 }
 
 const startAddTag = async () => {
@@ -367,7 +477,7 @@ const deleteReceipt = async receipt => {
 }
 
 const onKeydown = event => {
-  if (event.key === 'Escape' && renamingId.value === null) emit('close')
+  if (event.key === 'Escape' && renamingId.value === null && !tagMenu.show) emit('close')
 }
 
 onMounted(() => {
@@ -375,7 +485,11 @@ onMounted(() => {
   nextTick(() => amountRef.value?.focus())
 })
 
-onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+onUnmounted(() => {
+  window.removeEventListener('keydown', onKeydown)
+  document.removeEventListener('click', closeTagMenuOnOutside, true)
+  document.removeEventListener('keydown', closeTagMenuOnEscape)
+})
 </script>
 
 <style scoped>
@@ -550,4 +664,53 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .expense-save:disabled { opacity: .6; cursor: default; }
 .expense-delete { border: 1px solid transparent; background: transparent; color: #a25743; padding: 0 6px; }
 .expense-delete:hover { background: #f8ebe8; }
+
+.expense-tag-menu {
+  position: fixed;
+  z-index: 2100;
+  width: 160px;
+  padding: 5px;
+  border: 1px solid #e8e2d8;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 34px rgba(25, 22, 17, 0.18);
+  font-family: var(--bm-font-family);
+}
+
+.expense-tag-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 28px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #37352f;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.expense-tag-menu-item i { width: 14px; text-align: center; font-size: 11px; color: #9a9389; }
+.expense-tag-menu-item:hover { background: #f2eee8; }
+.expense-tag-menu-item.is-danger { color: #c0392b; }
+.expense-tag-menu-item.is-danger i { color: #c0392b; }
+.expense-tag-menu-item.is-danger:hover { background: #fdecea; }
+
+.expense-tag-menu-rename { padding: 2px; }
+
+.expense-tag-menu-rename input {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid #4f66a8;
+  border-radius: 6px;
+  color: #37352f;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.expense-tag-menu-rename input:focus { outline: 2px solid rgba(79, 102, 168, 0.2); }
 </style>

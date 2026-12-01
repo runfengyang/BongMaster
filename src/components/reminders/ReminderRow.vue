@@ -108,6 +108,7 @@
           :key="subtask.id"
           class="rm-subtask"
           :class="{ completed: subtask.is_completed }"
+          @contextmenu.prevent.stop="$emit('subtask-context', $event, subtask)"
         >
           <button
             type="button"
@@ -161,7 +162,7 @@ const props = defineProps({
   deleted: { type: Boolean, default: false }
 })
 
-defineEmits(['select', 'detail', 'context'])
+defineEmits(['select', 'detail', 'context', 'subtask-context'])
 
 const store = useReminderStore()
 const editingTitle = ref(false)

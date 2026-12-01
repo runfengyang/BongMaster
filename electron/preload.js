@@ -196,6 +196,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // ===== 任务完成统计 API =====
   recordTaskCompletion: (data) => ipcRenderer.invoke('task:recordCompletion', data),
   getTaskCompletionStats: (days, options) => ipcRenderer.invoke('task:getCompletionStats', days, options),
+  getCompletedTasksByDate: (date) => ipcRenderer.invoke('task:getCompletedTasksByDate', date),
   getAverageCompletionTime: (projectId) => ipcRenderer.invoke('task:getAverageCompletionTime', projectId),
   getBusiestDays: (days) => ipcRenderer.invoke('task:getBusiestDays', days),
 

@@ -5,7 +5,8 @@
         <strong>日程</strong>
         <span>{{ displayCount }} 项</span>
       </div>
-      <div class="cp-agenda-switch" role="group" aria-label="日程视图">
+      <div ref="switchRef" class="cp-agenda-switch" role="group" aria-label="日程视图">
+        <span class="cp-agenda-thumb" :style="switchThumbStyle" aria-hidden="true"></span>
         <button type="button" :aria-pressed="mode === 'day'" @click="$emit('update:mode', 'day')">日</button>
         <button type="button" :aria-pressed="mode === 'overview'" @click="$emit('update:mode', 'overview')">总览</button>
       </div>
@@ -76,6 +77,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { format } from 'date-fns'
+import { useSlidingThumb } from '@composables/useSlidingThumb'
 import { eventTimeLabel, groupOverviewItems, itemsForDate, meetingLinkFor } from '@utils/calendar-pro.js'
 import AgendaEventCard from './AgendaEventCard.vue'
 
@@ -87,6 +89,9 @@ const props = defineProps({
   selectedKeys: { type: Array, default: () => [] }
 })
 const emit = defineEmits(['select', 'select-date', 'context-item', 'create', 'update:mode', 'join', 'toggle-task'])
+const switchRef = ref(null)
+const switchIndex = computed(() => (props.mode === 'overview' ? 1 : 0))
+const { thumbStyle: switchThumbStyle } = useSlidingThumb(switchRef, switchIndex)
 const selectedKeySet = computed(() => new Set(props.selectedKeys))
 const MIN_HOUR_HEIGHT = 44
 const hourHeight = ref(MIN_HOUR_HEIGHT)
@@ -182,9 +187,10 @@ onUnmounted(() => {
 .cp-agenda-title { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .cp-agenda-title strong { font-size: 15px; font-weight: 600; }
 .cp-agenda-title span { color: #8e8e93; font-size: 12.5px; }
-.cp-agenda-switch { margin-left: auto; display: flex; padding: 2px; border-radius: 8px; background: #f2f2f7; }
-.cp-agenda-switch button { min-width: 42px; min-height: 24px; border: 0; border-radius: 6px; background: transparent; color: #6e6e73; font-size: 12px; cursor: pointer; }
-.cp-agenda-switch button[aria-pressed="true"] { background: var(--cp-mac-blue, #007aff); color: #fff; }
+.cp-agenda-switch { position: relative; margin-left: auto; display: flex; padding: 2px; border-radius: 8px; background: #f2f2f7; }
+.cp-agenda-thumb { position: absolute; left: 0; top: 0; border-radius: 6px; background: var(--cp-mac-blue, #007aff); transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+.cp-agenda-switch button { position: relative; z-index: 1; min-width: 42px; min-height: 24px; border: 0; border-radius: 6px; background: transparent; color: #6e6e73; font-size: 12px; cursor: pointer; transition: color 140ms ease; }
+.cp-agenda-switch button[aria-pressed="true"] { background: transparent; color: #fff; }
 .cp-day-agenda, .cp-overview { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 8px 8px; }
 .cp-day-agenda { display: flex; flex-direction: column; gap: 5px; }
 .cp-all-day-block, .cp-untimed-block { display: grid; gap: 3px; }

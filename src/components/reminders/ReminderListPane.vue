@@ -103,6 +103,7 @@
                 @select="handleSelect"
                 @detail="(item, event) => $emit('open-detail', item, event)"
                 @context="(event, item) => $emit('context-menu', event, item)"
+                @subtask-context="(event, subtask) => $emit('subtask-context', event, reminder, subtask)"
               />
             </div>
           </template>
@@ -132,6 +133,7 @@
                     @select="handleSelect"
                     @detail="(item, event) => $emit('open-detail', item, event)"
                     @context="(event, item) => $emit('context-menu', event, item)"
+                    @subtask-context="(event, subtask) => $emit('subtask-context', event, element, subtask)"
                   />
                 </template>
               </draggable>
@@ -317,7 +319,7 @@ import { useUndoStore } from '@stores/undo-store'
 import { colorHex, humanizeDate } from '@utils/reminders'
 import { parseReminderInput } from '@utils/reminder-parser'
 
-const emit = defineEmits(['open-detail', 'context-menu', 'section-menu', 'date-menu', 'list-menu'])
+const emit = defineEmits(['open-detail', 'context-menu', 'subtask-context', 'section-menu', 'date-menu', 'list-menu'])
 
 const store = useReminderStore()
 const undoStore = useUndoStore()

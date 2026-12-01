@@ -2,15 +2,16 @@
   <dialog ref="dialog" class="cp-composer" :class="{ 'is-left': placement === 'left', 'no-arrow': placement === 'center', 'is-closing': closing }" :style="[popoverStyle, { '--cp-composer-color': selectedCalendar?.color || '#3b82f6' }]" aria-labelledby="cp-composer-title" @close="$emit('close')">
     <form @submit.prevent="submit">
       <header class="cp-composer-header">
-        <div class="cp-kind-switch" role="tablist" aria-label="类型">
+        <div ref="kindSwitchRef" class="cp-kind-switch" role="tablist" aria-label="类型">
+          <span class="cp-kind-thumb" :style="kindThumbStyle" aria-hidden="true"></span>
           <button type="button" :aria-pressed="form.kind !== 'reminder'" @click="setKind('event')">日程</button>
-          <button type="button" :aria-pressed="form.kind === 'reminder'" @click="setKind('reminder')">提醒事项</button>
+          <button type="button" :aria-pressed="form.kind === 'reminder'" @click="setKind('reminder')">日历提醒</button>
         </div>
-        <h2 id="cp-composer-title" class="sr-only">{{ form.kind === 'reminder' ? '提醒事项' : '日程' }}</h2>
+        <h2 id="cp-composer-title" class="sr-only">{{ form.kind === 'reminder' ? '日历提醒' : '日程' }}</h2>
       </header>
       <div class="cp-composer-body">
         <div class="cp-composer-fields">
-        <input v-model="form.title" required autofocus class="cp-title-input" :placeholder="form.kind === 'reminder' ? '新建提醒事项' : '新建日程'">
+        <input v-model="form.title" required autofocus class="cp-title-input" :placeholder="form.kind === 'reminder' ? '新建日历提醒' : '新建日程'">
 
         <div class="cp-schedule-list">
           <div v-if="form.kind !== 'reminder'" class="cp-schedule-row">
@@ -146,6 +147,7 @@
 
 <script setup>
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
+import { useSlidingThumb } from '@composables/useSlidingThumb'
 import { addDays, addMonths, format, getDay, getISODay, parseISO, startOfMonth } from 'date-fns'
 import { getLunarInfo, meetingLinkFor, solarDateForLunar } from '@utils/calendar-pro.js'
 
@@ -342,6 +344,9 @@ const popoverStyle = computed(() => {
 })
 const isRecurring = computed(() => form.id && form.recurrence_type !== 'none')
 const selectedCalendar = computed(() => props.calendars.find(calendar => calendar.id === form.calendar_id) || null)
+const kindSwitchRef = ref(null)
+const kindIndex = computed(() => (form.kind === 'reminder' ? 1 : 0))
+const { thumbStyle: kindThumbStyle } = useSlidingThumb(kindSwitchRef, kindIndex)
 const setKind = kind => {
   if (kind === form.kind) return
   form.kind = kind
@@ -464,7 +469,7 @@ watch(() => [form.title, form.start_date, form.end_date, form.kind, form.calenda
   if (!props.show || form.id) return
   const color = props.calendars.find(calendar => calendar.id === form.calendar_id)?.color || '#3b82f6'
   emit('preview', {
-    title: form.title || (form.kind === 'reminder' ? '新建提醒事项' : '新建日程'),
+    title: form.title || (form.kind === 'reminder' ? '新建日历提醒' : '新建日程'),
     startDate: form.start_date,
     endDate: form.kind === 'reminder' || form.recurrence_type !== 'none' ? form.start_date : form.end_date,
     kind: form.kind,
@@ -565,9 +570,10 @@ const remove = () => {
 .cp-composer-header { padding: 10px 14px 0; }
 .cp-composer-header h2 { margin: 0; font-size: 14px; font-weight: 600; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.cp-kind-switch { display: flex; width: 100%; gap: 2px; padding: 2px; border-radius: 8px; background: #e3e3e7; }
-.cp-kind-switch button { flex: 1; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #3a3a3c; font-size: 13px; cursor: pointer; }
-.cp-kind-switch button[aria-pressed="true"] { background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); font-weight: 600; }
+.cp-kind-switch { position: relative; display: flex; width: 100%; gap: 2px; padding: 2px; border-radius: 8px; background: #e3e3e7; }
+.cp-kind-thumb { position: absolute; left: 0; top: 0; border-radius: 6px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.14); transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+.cp-kind-switch button { position: relative; z-index: 1; flex: 1; min-height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: #3a3a3c; font-size: 13px; cursor: pointer; transition: color 140ms ease; }
+.cp-kind-switch button[aria-pressed="true"] { background: transparent; box-shadow: none; font-weight: 600; }
 .cp-title-input { width: 100%; padding: 9px 10px; border: 0; border-radius: 8px; background: #e9e9ec; color: #1d1d1f; font: inherit; font-size: 18px; font-weight: 600; }
 .cp-title-input::placeholder { color: #8e8e93; font-weight: 500; }
 .cp-title-input:focus { outline: none; }

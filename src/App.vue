@@ -156,8 +156,6 @@ import UndoToast from '@components/UndoToast.vue'
 import SalaryWidget from '@components/SalaryWidget.vue'
 import UpdateButton from '@components/UpdateButton.vue'
 import NavCustomizer from '@components/NavCustomizer.vue'
-import { startMacAutoSync, stopMacAutoSync } from '@composables/useMacAutoSync'
-import { isMac } from '@utils/platform'
 
 const themeStore = useThemeStore()
 const projectStore = useProjectStore()
@@ -311,13 +309,11 @@ onMounted(() => {
   window.addEventListener('resize', scheduleNavGliderUpdate)
   document.addEventListener('click', handleClickOutside)
   projectStore.fetchProjects()
-  if (isMac) startMacAutoSync()
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', scheduleNavGliderUpdate)
   document.removeEventListener('click', handleClickOutside)
-  if (isMac) stopMacAutoSync()
   if (storageNoticeTimer) clearTimeout(storageNoticeTimer)
   if (brandEggTimer) clearTimeout(brandEggTimer)
   if (brandClickTimer) clearTimeout(brandClickTimer)
@@ -927,8 +923,8 @@ watch(navItems, () => scheduleNavGliderUpdate())
 .bm-entertainment-layer {
   position: fixed;
   top: var(--bm-navbar-height);
+  right: 0;
   left: 0;
-  width: 100vw;
   height: calc(100vh - var(--bm-navbar-height));
   background: var(--bm-bg-page);
   z-index: 100;
@@ -936,7 +932,7 @@ watch(navItems, () => scheduleNavGliderUpdate())
 }
 
 .bm-entertainment-layer.hidden {
-  left: -100vw;
+  transform: translateX(-100%);
   opacity: 0;
   pointer-events: none;
   z-index: -1;

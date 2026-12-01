@@ -129,7 +129,14 @@
           </button>
         </div>
 
-        <transition-group name="note-list-motion" tag="div" class="sidebar-list" ref="listRef">
+        <div class="sidebar-list" ref="listRef">
+          <span
+            v-if="filteredNotes.length"
+            class="note-list-indicator"
+            :style="noteIndicatorStyle"
+            aria-hidden="true"
+          ></span>
+          <transition-group name="note-list-motion" tag="div" class="note-list-inner">
           <div
             v-for="note in filteredNotes"
             :key="note.id"
@@ -168,6 +175,7 @@
             <p>{{ sidebarEmptyText }}</p>
           </div>
         </transition-group>
+        </div>
 
         <div class="sidebar-footer">
           <button type="button" class="sidebar-footer-btn" @click="showCategoryManager = true">
@@ -359,7 +367,8 @@
                 </button>
               </div>
 
-              <div class="editor-mode-switch" role="tablist" aria-label="编辑模式">
+              <div ref="editorModeRef" class="editor-mode-switch" role="tablist" aria-label="编辑模式">
+                <span class="editor-mode-thumb" :style="editorThumbStyle" aria-hidden="true"></span>
                 <button
                   type="button"
                   class="toolbar-btn mode-btn"
@@ -527,6 +536,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, onUnmounted, watch, nextTick } from 'vue'
+import { useSlidingThumb } from '@composables/useSlidingThumb'
 import { useRoute } from 'vue-router'
 import { useNotepadStore } from '@stores/notepad-store'
 import { useProjectStore } from '@stores/project-store'
@@ -591,6 +601,10 @@ const appleSyncMessage = ref('')
 const isExportingPdf = ref(false)
 const pdfExportMessage = ref('')
 const editorMode = ref('preview')
+const editorModeRef = ref(null)
+const editorModeIndex = computed(() => ({ edit: 0, split: 1, preview: 2 }[editorMode.value] ?? 0))
+const { thumbStyle: editorThumbStyle } = useSlidingThumb(editorModeRef, editorModeIndex)
+const noteIndicatorStyle = ref({ opacity: 0 })
 const imageBaseDir = ref('')
 const saveState = ref('idle') // idle, dirty, saving, saved, error
 const workspaceRef = ref(null)
@@ -1711,8 +1725,41 @@ const readUiState = () => {
 
 const listScrollEl = () => {
   const list = listRef.value
-  return list?.$el || (list instanceof Element ? list : null)
+  const el = list?.$el || (list instanceof Element ? list : null)
+  if (el instanceof Element) return el
+  return document.querySelector('.sidebar-list')
 }
+
+const updateNoteIndicator = () => {
+  const list = listScrollEl()
+  if (!list) return
+  const active = list.querySelector('.note-item.active')
+  if (!active) {
+    noteIndicatorStyle.value = { opacity: 0 }
+    return
+  }
+  const listRect = list.getBoundingClientRect()
+  const itemRect = active.getBoundingClientRect()
+  noteIndicatorStyle.value = {
+    opacity: 1,
+    width: `${itemRect.width}px`,
+    height: `${itemRect.height}px`,
+    transform: `translate(${itemRect.left - listRect.left - list.clientLeft}px, ${itemRect.top - listRect.top - list.clientTop + list.scrollTop}px)`
+  }
+}
+
+watch(() => selectedNote.value?.id, () => {
+  nextTick(() => {
+    updateNoteIndicator()
+    window.setTimeout(updateNoteIndicator, 160)
+  })
+})
+watch(filteredNotes, () => {
+  nextTick(() => {
+    updateNoteIndicator()
+    window.setTimeout(updateNoteIndicator, 160)
+  })
+}, { flush: 'post' })
 
 const persistUiState = () => {
   try {
@@ -1991,6 +2038,8 @@ onMounted(async () => {
   }
   handleWindowResize()
   restoreScroll(savedUiState)
+  updateNoteIndicator()
+  window.setTimeout(updateNoteIndicator, 200)
 
   document.addEventListener('keydown', handleKeydown)
   document.addEventListener('click', handleDocumentClick)
@@ -2668,9 +2717,21 @@ watch(() => route.query.noteId, () => {
 .btn-filter-chip i { font-size: 9px; }
 
 .sidebar-list {
+  position: relative;
   flex: 1;
   overflow-y: auto;
   padding: 4px var(--bm-space-md) 0;
+}
+
+.note-list-indicator {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  border-radius: 8px;
+  background: #e4e4e9;
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
 }
 
 .note-context-menu {
@@ -2739,6 +2800,7 @@ watch(() => route.query.noteId, () => {
 
 .note-item {
   position: relative;
+  z-index: 1;
   overflow: hidden;
   display: flex;
   align-items: flex-start;
@@ -2773,7 +2835,7 @@ watch(() => route.query.noteId, () => {
 }
 
 .note-item.active {
-  background: #e4e4e9;
+  background: transparent;
 }
 
 .note-item.context-open {
@@ -3391,6 +3453,7 @@ watch(() => route.query.noteId, () => {
 }
 
 .editor-mode-switch {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -3400,7 +3463,20 @@ watch(() => route.query.noteId, () => {
   border-radius: var(--bm-radius-md);
 }
 
+.editor-mode-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: var(--bm-radius-md);
+  background: var(--bm-bg-card);
+  border: 1px solid var(--bm-border-default);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
 .mode-btn {
+  position: relative;
+  z-index: 1;
   width: 30px;
   height: 30px;
   border-color: transparent;
@@ -3409,8 +3485,8 @@ watch(() => route.query.noteId, () => {
 }
 
 .mode-btn.active {
-  background: var(--bm-bg-card);
-  border-color: var(--bm-border-default);
+  background: transparent;
+  border-color: transparent;
   color: var(--bm-accent-blue);
 }
 

@@ -45,8 +45,17 @@
             <strong>今日习惯</strong>
             <span>{{ checkedHabitCount }}/{{ todayHabits.length }}</span>
             <router-link to="/habits" class="work-habits-all">全部</router-link>
+            <button
+              type="button"
+              class="work-habits-toggle"
+              :aria-label="habitsCollapsed ? '展开今日习惯' : '收起今日习惯'"
+              :title="habitsCollapsed ? '展开今日习惯' : '收起今日习惯'"
+              @click="toggleHabits"
+            >
+              <i class="fas" :class="habitsCollapsed ? 'fa-chevron-down' : 'fa-chevron-up'" aria-hidden="true"></i>
+            </button>
           </div>
-          <div v-if="todayHabits.length" class="work-habit-grid">
+          <div v-if="!habitsCollapsed" class="work-habit-grid">
             <button
               v-for="habit in visibleHabits"
               :key="habit.id"
@@ -62,7 +71,8 @@
             </button>
           </div>
         </div>
-        <p v-if="store.error" class="work-clock-error">{{ store.error }}</p>
+
+        <div v-if="store.error" class="work-clock-error">{{ store.error }}</div>
       </div>
 
       <div class="work-clock-right">
@@ -76,7 +86,8 @@
               <span class="work-time-legend"><i class="dash"></i>5 日均线</span>
             </template>
           </div>
-          <div class="work-trend-switch">
+          <div ref="trendSwitchRef" class="work-trend-switch">
+            <span class="work-trend-thumb" :style="trendThumbStyle" aria-hidden="true"></span>
             <button type="button" :class="{ on: trendMode === 'time' }" @click="trendMode = 'time'">时间</button>
             <button type="button" :class="{ on: trendMode === 'hours' }" @click="trendMode = 'hours'">工时</button>
           </div>
@@ -194,6 +205,7 @@
 
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { useSlidingThumb } from '@composables/useSlidingThumb'
 import { format } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
 import { useWorkAttendanceStore } from '@stores/work-attendance-store'
@@ -226,6 +238,9 @@ const readTrendMode = () => {
   }
 }
 const trendMode = ref(readTrendMode())
+const trendSwitchRef = ref(null)
+const trendIndex = computed(() => (trendMode.value === 'hours' ? 1 : 0))
+const { thumbStyle: trendThumbStyle } = useSlidingThumb(trendSwitchRef, trendIndex)
 watch(trendMode, value => {
   try { localStorage.setItem(TREND_MODE_KEY, value) } catch { /* 本地偏好失败不影响页面 */ }
 })
@@ -242,6 +257,13 @@ const citySearching = ref(false)
 const cityError = ref('')
 const todayHabits = computed(() => habitStore.activeHabits)
 const visibleHabits = computed(() => todayHabits.value.slice(0, 6))
+const HABITS_COLLAPSED_KEY = 'bongmaster:work:habits-collapsed'
+const habitsCollapsed = ref(false)
+try { habitsCollapsed.value = localStorage.getItem(HABITS_COLLAPSED_KEY) === '1' } catch { /* 本地偏好失败不影响页面 */ }
+const toggleHabits = () => {
+  habitsCollapsed.value = !habitsCollapsed.value
+  try { localStorage.setItem(HABITS_COLLAPSED_KEY, habitsCollapsed.value ? '1' : '0') } catch { /* 本地偏好失败不影响页面 */ }
+}
 const checkedHabitCount = computed(() => todayHabits.value.filter(habit => isHabitChecked(habit.id)).length)
 const isHabitChecked = habitId => habitStore.checkins.some(item => item.habit_id === habitId && item.checkin_date === store.today)
 const leisureSeconds = ref(0)
@@ -670,7 +692,23 @@ onUnmounted(() => {
 .work-clock-main { display: grid; grid-template-columns: minmax(260px, 0.85fr) minmax(340px, 1.15fr); gap: 18px; }
 .work-clock-left { min-width: 0; padding-right: 18px; border-right: 1px solid #e8e2d8; display: flex; flex-direction: column; }
 .work-clock-head { display: flex; align-items: center; gap: 9px; min-height: 24px; }
-.work-clock-head h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.work-clock-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  transform-origin: left bottom;
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), color 180ms ease;
+}
+
+.work-clock-head h3:hover {
+  transform: rotate(-2deg) scale(1.03);
+  color: color-mix(in srgb, #2d2822 78%, #4f66a8);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-clock-head h3 { transition: color 180ms ease; }
+  .work-clock-head h3:hover { transform: none; }
+}
 .work-status { padding: 2px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; }
 .work-status.is-empty { background: #f2eee8; color: #6f6a62; }
 .work-status.is-working { background: #f6efe4; color: #9a6f3f; }
@@ -707,10 +745,11 @@ onUnmounted(() => {
 .work-time-legend i.dash { width: 10px; height: 0; border-top: 1.5px dashed #7c8bab; border-radius: 0; background: none; }
 .work-time-legend i.rest { width: 2px; height: 7px; border-radius: 1px; background: #b6a68f; }
 .work-time-legend i.void { width: 6px; height: 7px; border-radius: 1.5px; background: #f0ebe1; border: 1px solid #e0d8ca; }
-.work-trend-switch { margin-left: auto; display: flex; flex: 0 0 auto; padding: 2px; border-radius: 6px; background: #f4f1ea; }
-.work-trend-switch button { padding: 2px 7px; border: 0; border-radius: 4px; background: transparent; color: #9a9389; font: inherit; font-size: 10px; line-height: 1.4; cursor: pointer; transition: background 120ms ease, color 120ms ease; }
+.work-trend-switch { position: relative; margin-left: auto; display: flex; flex: 0 0 auto; padding: 2px; border-radius: 6px; background: #f4f1ea; }
+.work-trend-thumb { position: absolute; left: 0; top: 0; border-radius: 4px; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), width 180ms cubic-bezier(0.22, 1, 0.36, 1); pointer-events: none; }
+.work-trend-switch button { position: relative; z-index: 1; padding: 2px 7px; border: 0; border-radius: 4px; background: transparent; color: #9a9389; font: inherit; font-size: 10px; line-height: 1.4; cursor: pointer; transition: color 120ms ease; }
 .work-trend-switch button:hover { color: #2d2822; }
-.work-trend-switch button.on { background: #fff; color: #2d2822; font-weight: 600; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.work-trend-switch button.on { background: transparent; color: #2d2822; font-weight: 600; box-shadow: none; }
 .work-chart-enter-active,
 .work-chart-leave-active { transition: opacity 120ms ease, transform 120ms ease; }
 .work-chart-enter-from { opacity: 0; transform: translateY(3px); }
@@ -720,6 +759,8 @@ onUnmounted(() => {
 .work-habits-head strong { font-size: 11.5px; font-weight: 600; }
 .work-habits-head span { color: #9a9389; font-size: 10px; }
 .work-habits-all { margin-left: auto; color: #4f66a8; font-size: 10px; text-decoration: none; }
+.work-habits-toggle { width: 16px; height: 16px; flex: 0 0 16px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: #b3aca2; font-size: 9px; cursor: pointer; }
+.work-habits-toggle:hover { background: #f1ede6; color: #6f6a62; }
 .work-habit-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px; padding-top: 5px; }
 .work-habit { display: flex; align-items: center; gap: 5px; min-width: 0; min-height: 25px; padding: 2px 5px; border: 1px solid #f1ede6; border-radius: 6px; background: #fbf8f2; color: #2d2822; font: inherit; font-size: 10.5px; text-align: left; cursor: pointer; }
 .work-habit:hover { border-color: #e4e7ef; background: #f6f7fb; }
@@ -728,7 +769,6 @@ onUnmounted(() => {
 .work-habit-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-habit-check { flex: 0 0 auto; color: #c5bfb5; font-size: 11px; }
 .work-habit.is-done .work-habit-check { color: #7a9a7d; }
-.work-habits-empty { margin: 5px 0 0; color: #a9a29a; font-size: 10px; }
 .work-clock-bottom { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 9px; border-top: 1px solid #e8e2d8; }
 .work-clock-stats { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .work-clock-stats span { color: #9a9389; font-size: 10.5px; }

@@ -693,6 +693,18 @@ export const useReminderStore = defineStore('reminders', () => {
     }
   }
 
+  const reorderSubtasks = async (taskId, orderedIds) => {
+    try {
+      await window.electronAPI.reorderDailySubtasks(taskId, orderedIds)
+      await fetchSubtasks(taskId)
+      return true
+    } catch (err) {
+      error.value = err.message
+      console.error('[ReminderStore] reorderSubtasks error:', err)
+      return false
+    }
+  }
+
   const fetchAttachments = async reminderId => {
     try {
       const raw = await window.electronAPI.getReminderAttachments(reminderId)
@@ -849,6 +861,7 @@ export const useReminderStore = defineStore('reminders', () => {
     createSubtask,
     updateSubtask,
     deleteSubtask,
+    reorderSubtasks,
     fetchAttachments,
     addAttachment,
     pickAttachment,

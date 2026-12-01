@@ -105,6 +105,11 @@
       @delete="deleteEvent"
       @preview="updateDraftPreview"
     />
+    <CalendarQuickReminder
+      :show="quickReminderVisible"
+      :date="quickReminderDate"
+      @close="quickReminderVisible = false"
+    />
 
     <MonthContextMenu
       :show="contextMenu.show"
@@ -117,6 +122,8 @@
       @close="closeContextMenu"
       @new-event="newEventFromMenu"
       @new-reminder="newReminderFromMenu"
+      @new-real-reminder="newRealReminderFromMenu"
+      @convert-reminder="convertCalendarReminderFromMenu"
       @paste="pasteFromMenu"
       @edit="editFromMenu"
       @copy="copyFromMenu"
@@ -142,6 +149,18 @@
       @delete="deleteTask"
     />
 
+    <ReminderDetailPopover
+      :show="reminderDetailVisible"
+      :reminder="reminderDetail"
+      mode="popover"
+      :anchor="reminderDetailAnchor"
+      :lists="reminderStore.lists"
+      :sections="reminderStore.sections"
+      :projects="projectStore.projects"
+      @close="closeReminderDetail"
+      @delete="deleteReminderFromDetail"
+    />
+
     <CalendarProSettings :show="settingsVisible" @close="settingsVisible = false" />
     <WeatherDetailDialog
       :show="weatherDetailsVisible"
@@ -154,7 +173,6 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { addDays, addMonths, format, parseISO } from 'date-fns'
-import { useRouter } from 'vue-router'
 import { useCalendarStore } from '@stores/calendar-store'
 import { useTaskStore } from '@stores/task-store'
 import { useProjectStore } from '@stores/project-store'
@@ -175,14 +193,15 @@ import MonthGrid from '@components/calendar-pro/MonthGrid.vue'
 import MonthContextMenu from '@components/calendar-pro/MonthContextMenu.vue'
 import AgendaPanel from '@components/calendar-pro/AgendaPanel.vue'
 import EventComposer from '@components/calendar-pro/EventComposer.vue'
+import CalendarQuickReminder from '@components/calendar-pro/CalendarQuickReminder.vue'
 import WeatherStrip from '@components/calendar-pro/WeatherStrip.vue'
 import WeatherDetailDialog from '@components/calendar-pro/WeatherDetailDialog.vue'
 import AlmanacStrip from '@components/calendar-pro/AlmanacStrip.vue'
 import CalendarProSettings from '@components/calendar-pro/CalendarProSettings.vue'
 import ReminderIcon from '@components/reminders/ReminderIcon.vue'
+import ReminderDetailPopover from '@components/reminders/ReminderDetailPopover.vue'
 import TaskDetailDrawer from '@components/task-board/TaskDetailDrawer.vue'
 
-const router = useRouter()
 const calendarStore = useCalendarStore()
 const taskStore = useTaskStore()
 const projectStore = useProjectStore()
@@ -389,6 +408,8 @@ const composerEvent = ref(null)
 const composerDefaults = ref({})
 const composerAnchor = ref(null)
 const composerDraft = ref(null)
+const quickReminderVisible = ref(false)
+const quickReminderDate = ref('')
 const selectedCellAnchor = () => {
   const cell = document.querySelector(`.cp-day[data-date="${calendarStore.selectedDate}"]`)
   if (!cell) return null
@@ -418,7 +439,7 @@ const openComposer = async (defaults = {}, anchor = null) => {
   composerDraft.value = {
     startDate: date,
     endDate: defaults.endDate || date,
-    title: kind === 'reminder' ? '新建提醒事项' : '新建日程',
+    title: kind === 'reminder' ? '新建日历提醒' : '新建日程',
     kind,
     color: draftColorFor(kind)
   }
@@ -443,9 +464,32 @@ const openEventEditor = (item, anchor = null) => {
   composerAnchor.value = anchor || selectedCellAnchor()
   composerVisible.value = true
 }
-const openReminderItem = item => {
+const reminderDetailVisible = ref(false)
+const reminderDetailId = ref(null)
+const reminderDetailFallback = ref(null)
+const reminderDetailAnchor = ref(null)
+const reminderDetail = computed(() => (
+  (reminderDetailId.value ? reminderStore.findReminder(reminderDetailId.value) : null) || reminderDetailFallback.value
+))
+
+const openReminderDetail = (reminder, anchor = null) => {
+  if (!reminder?.id) return
+  reminderDetailId.value = reminder.id
+  reminderDetailFallback.value = reminder
+  reminderDetailAnchor.value = anchor
+  reminderDetailVisible.value = true
+}
+
+const closeReminderDetail = () => {
+  reminderDetailVisible.value = false
+  reminderDetailId.value = null
+  reminderDetailFallback.value = null
+  reminderDetailAnchor.value = null
+}
+
+const openReminderItem = (item, anchor = null) => {
   if (!item?.reminderId) return
-  router.push({ path: '/reminders', query: { focus: String(item.reminderId) } })
+  openReminderDetail(item.reminder || { id: item.reminderId, title: item.title }, anchor)
 }
 
 const selectItem = payload => {
@@ -463,7 +507,7 @@ const selectItem = payload => {
   selectedItemKey.value = key
   selectedItemKeys.value = item.sourceType === 'event' && key ? [key] : []
   if (item.sourceType === 'reminder') {
-    openReminderItem(item)
+    openReminderItem(item, rect)
   } else if (item.sourceType === 'task') {
     calendarStore.selectDate(item.startDate)
     calendarStore.setAgendaMode('day')
@@ -482,7 +526,7 @@ const editItemFromMonth = payload => {
   const item = payload?.item
   if (!item) return
   if (item.sourceType === 'reminder') {
-    openReminderItem(item)
+    openReminderItem(item, payload.rect || null)
     return
   }
   selectedItemKey.value = item.occurrenceKey || ''
@@ -495,6 +539,30 @@ const editItemFromMonth = payload => {
 const toggleReminderItem = async item => {
   if (!item || item.kind !== 'reminder') return
   await calendarStore.saveEvent(eventPayload(item, { reminder_done: item.reminder_done ? 0 : 1 }), { scope: 'all' })
+}
+const convertCalendarReminderFromMenu = async () => {
+  const item = contextMenu.item
+  closeContextMenu()
+  if (!item || item.kind !== 'reminder' || item.recurrence_type !== 'none') return
+  const created = await reminderStore.createReminder({
+    title: item.title,
+    date: item.startDate,
+    notes: item.notes || '',
+    is_completed: item.reminder_done ? 1 : 0
+  })
+  if (!created) return
+  const snapshot = await calendarStore.removeEvent(item.eventId, { scope: 'all' })
+  if (!snapshot) {
+    await reminderStore.purgeReminder(created.id)
+    return
+  }
+  undoStore.showUndo({
+    message: `已转为提醒事项「${created.title || item.title}」`,
+    undo: async () => {
+      await reminderStore.purgeReminder(created.id)
+      if (snapshot.type !== 'empty') await calendarStore.restoreEvents(snapshot)
+    }
+  })
 }
 
 const contextMenu = reactive({ show: false, x: 0, y: 0, date: null, item: null, selectionCount: 0 })
@@ -542,8 +610,9 @@ const shareSelection = async () => {
 }
 const openReminderFromMenu = () => {
   const item = contextMenu.item
+  const anchor = { left: contextMenu.x, right: contextMenu.x, top: contextMenu.y, height: 1, y: contextMenu.y }
   closeContextMenu()
-  openReminderItem(item)
+  openReminderItem(item, anchor)
 }
 const toggleLinkedReminderFromMenu = () => {
   const item = contextMenu.item
@@ -563,6 +632,16 @@ const deleteLinkedReminderFromMenu = async () => {
       undo: () => reminderStore.restoreReminders([removed.id])
     })
   }
+}
+const deleteReminderFromDetail = async reminder => {
+  if (!reminder?.id) return
+  closeReminderDetail()
+  const removed = await reminderStore.deleteReminder(reminder.id)
+  if (!removed) return
+  undoStore.showUndo({
+    message: `已删除提醒「${removed.title || '未命名'}」`,
+    undo: () => reminderStore.restoreReminders([removed.id])
+  })
 }
 const menuAnchor = () => ({
   left: contextMenu.x,
@@ -585,6 +664,12 @@ const newReminderFromMenu = () => {
   const anchor = menuAnchor()
   closeContextMenu()
   openComposer({ date, kind: 'reminder' }, anchor)
+}
+const newRealReminderFromMenu = () => {
+  const date = contextMenu.date || calendarStore.selectedDate
+  closeContextMenu()
+  quickReminderDate.value = date
+  quickReminderVisible.value = true
 }
 const editFromMenu = () => {
   const item = contextMenu.item

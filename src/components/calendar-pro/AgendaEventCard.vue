@@ -5,7 +5,7 @@
     tabindex="0"
     :class="{ 'is-task': item.sourceType === 'task', 'is-reminder': item.kind === 'reminder', 'is-linked-reminder': item.sourceType === 'reminder', 'is-completed': item.task?.status === '已完成', 'is-reminder-done': item.kind === 'reminder' && item.reminder_done, 'is-active': selected }"
     :style="{ '--cp-event-color': item.color || '#3b82f6' }"
-    @click="$emit('select', { item, additive: $event.metaKey || $event.ctrlKey })"
+    @click="$emit('select', { item, rect: $event.currentTarget.getBoundingClientRect().toJSON(), x: $event.clientX, y: $event.clientY, additive: $event.metaKey || $event.ctrlKey })"
     @keydown.enter="$emit('select', { item, additive: $event.metaKey || $event.ctrlKey })"
     @keydown.space.prevent="$emit('select', { item, additive: $event.metaKey || $event.ctrlKey })"
     @contextmenu.prevent="$emit('context-item', { item, x: $event.clientX, y: $event.clientY })"

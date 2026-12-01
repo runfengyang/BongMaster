@@ -196,6 +196,46 @@
           </button>
         </template>
 
+        <template v-else-if="type === 'subtask'">
+          <div v-if="renamingSubtask" class="rm-menu-rename">
+            <input
+              ref="renameInput"
+              v-model="renameDraft"
+              type="text"
+              placeholder="子任务名称"
+              @click.stop
+              @keydown.enter.prevent="commitSubtaskRename"
+              @keydown.esc.prevent="renamingSubtask = false"
+            >
+          </div>
+          <template v-else>
+            <button type="button" class="rm-menu-item" @click="emitAction('toggle-subtask')">
+              <ReminderIcon :name="item?.subtask?.is_completed ? 'circle-check' : 'check-circle'" :size="15" />
+              <span>{{ item?.subtask?.is_completed ? '标记为未完成' : '标记为完成' }}</span>
+            </button>
+            <button type="button" class="rm-menu-item" @click="startSubtaskRename">
+              <ReminderIcon name="note" :size="15" />
+              <span>重命名子任务</span>
+            </button>
+            <div v-if="canMoveUp || canMoveDown" class="rm-menu-divider"></div>
+            <button v-if="canMoveUp" type="button" class="rm-menu-item" @click="emitAction('move-subtask-up')">
+              <span>上移</span>
+            </button>
+            <button v-if="canMoveDown" type="button" class="rm-menu-item" @click="emitAction('move-subtask-down')">
+              <span>下移</span>
+            </button>
+            <div class="rm-menu-divider"></div>
+            <button type="button" class="rm-menu-item" @click="emitAction('open-reminder')">
+              <ReminderIcon name="info" :size="15" />
+              <span>查看所属提醒</span>
+            </button>
+            <button type="button" class="rm-menu-item danger" @click="emitAction('delete-subtask')">
+              <ReminderIcon name="trash" :size="15" />
+              <span>删除子任务</span>
+            </button>
+          </template>
+        </template>
+
         <template v-else-if="type === 'date'">
           <button type="button" class="rm-menu-item" @click="emitAction('add-date')">
             <ReminderIcon name="plus" :size="15" />
@@ -226,6 +266,9 @@ const props = defineProps({
 const emit = defineEmits(['close', 'action'])
 const activeSub = ref('')
 const menuRef = ref(null)
+const renamingSubtask = ref(false)
+const renameDraft = ref('')
+const renameInput = ref(null)
 const measured = ref({ width: 0, height: 0 })
 const submenuRef = ref(null)
 const submenuStyle = ref({ left: '-9999px', top: '-9999px' })
@@ -263,9 +306,33 @@ const itemSections = computed(() => {
   return props.sections.filter(section => section.list_id === props.item.list_id)
 })
 
+const canMoveUp = computed(() => Number(props.item?.subtaskIndex) > 0)
+const canMoveDown = computed(() => {
+  const index = Number(props.item?.subtaskIndex)
+  const total = Number(props.item?.subtaskTotal)
+  return Number.isFinite(index) && Number.isFinite(total) && index >= 0 && index < total - 1
+})
+
 const emitAction = (action, payload = {}) => {
   emit('action', { type: props.type, action, item: props.item, ...payload })
   emit('close')
+}
+
+const startSubtaskRename = async () => {
+  renamingSubtask.value = true
+  renameDraft.value = props.item?.subtask?.title || ''
+  await nextTick()
+  renameInput.value?.focus()
+  renameInput.value?.select()
+}
+
+const commitSubtaskRename = () => {
+  const title = renameDraft.value.trim()
+  if (!title) {
+    renamingSubtask.value = false
+    return
+  }
+  emitAction('rename-subtask', { title })
 }
 
 const closeOnOutside = event => {
@@ -282,6 +349,8 @@ const closeOnEscape = event => {
 watch(() => props.show, async visible => {
   if (visible) {
     activeSub.value = ''
+    renamingSubtask.value = false
+    renameDraft.value = ''
     measured.value = { width: 0, height: 0 }
     await nextTick()
     if (menuRef.value) {
@@ -359,6 +428,21 @@ onUnmounted(() => {
   height: 9px;
   border-radius: 50%;
   flex: 0 0 auto;
+}
+
+.rm-menu-rename { padding: 2px; }
+
+.rm-menu-rename input {
+  width: 100%;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid var(--bm-accent-blue);
+  border-radius: var(--bm-radius-sm);
+  outline: none;
+  background: var(--bm-bg-card);
+  color: var(--bm-text-primary);
+  font: inherit;
+  font-size: 12.5px;
 }
 
 .rm-menu-divider {

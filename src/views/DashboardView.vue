@@ -26,8 +26,7 @@
     <div class="bm-section">
       <div class="bm-grid bm-grid-2">
         <!-- Active Projects Ranking -->
-        <div class="bm-card active-projects-card">
-          <div class="bm-card-header">
+        <div class="bm-card active-projects-card">          <div class="bm-card-header">
             <h3>最近活跃项目</h3>
             <span class="active-range">近 7 天</span>
           </div>
@@ -42,24 +41,18 @@
                 :key="proj.id"
                 class="bm-rank-item"
               >
-                <div class="bm-rank-main">
-                  <div class="bm-rank-top">
-                    <span class="bm-rank-number">{{ index + 1 }}</span>
-                    <router-link :to="`/projects/${proj.id}`" class="bm-rank-name">
-                      {{ proj.name }}
-                    </router-link>
-                    <span v-if="proj.recentCompletions > 0" class="bm-rank-badge">
-                      +{{ proj.recentCompletions }}
-                    </span>
-                  </div>
-                  <div class="bm-rank-progress">
-                    <div class="bm-progress-bar">
-                      <div
-                        class="bm-progress-fill"
-                        :style="{ width: `${proj.progress}%` }"
-                      ></div>
-                    </div>
-                  </div>
+                <span class="bm-rank-number">{{ index + 1 }}</span>
+                <router-link :to="`/projects/${proj.id}`" class="bm-rank-name">
+                  {{ proj.name }}
+                </router-link>
+                <span v-if="proj.recentCompletions > 0" class="bm-rank-badge">
+                  +{{ proj.recentCompletions }}
+                </span>
+                <div class="bm-progress-bar">
+                  <div
+                    class="bm-progress-fill"
+                    :style="{ width: `${proj.progress}%` }"
+                  ></div>
                 </div>
                 <div class="bm-rank-meta">
                   <template v-if="proj.taskTotal > 0">{{ proj.taskCompleted }}/{{ proj.taskTotal }}</template>
@@ -81,6 +74,37 @@
       </div>
     </div>
 
+    <div class="bm-section">
+      <div class="bm-card expense-summary-card">
+        <div class="bm-card-header">
+          <h3>报销事项</h3>
+          <router-link to="/expenses" class="expense-link">查看台账 →</router-link>
+        </div>
+        <div class="bm-card-body expense-summary-body">
+          <div class="expense-metric">
+            <span class="expense-label">待处理</span>
+            <strong class="expense-value">{{ money(expenseSummary.inFlight) }}</strong>
+            <small class="expense-hint">{{ expenseSummary.pendingCount + expenseSummary.reviewingCount }} 笔 · 待凭证 / 审批中</small>
+          </div>
+          <div class="expense-metric">
+            <span class="expense-label">本月已到账</span>
+            <strong class="expense-value">{{ money(expenseSummary.paidThisMonth) }}</strong>
+            <small class="expense-hint">{{ expenseSummary.paidCount }} 笔</small>
+          </div>
+          <div class="expense-metric">
+            <span class="expense-label">缺凭证</span>
+            <strong class="expense-value">{{ expenseSummary.missingReceipt }}</strong>
+            <small class="expense-hint">笔待补</small>
+          </div>
+          <div class="expense-metric">
+            <span class="expense-label">台账总额</span>
+            <strong class="expense-value">{{ money(expenseSummary.total) }}</strong>
+            <small class="expense-hint">{{ expenseSummary.count }} 笔</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <WorkAttendanceDrawer :show="workDrawerVisible" :open-settings="workDrawerSettings" @close="closeWorkDrawer" />
   </div>
 </template>
@@ -90,6 +114,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useProjectStore } from '@stores/project-store'
 import { useTaskStore } from '@stores/task-store'
 import { useAnalyticsStore } from '@stores/analytics-store'
+import { useExpenseStore } from '@stores/expense-store'
 import Heatmap from '@components/charts/Heatmap.vue'
 import WorkClockCard from '@components/work/WorkClockCard.vue'
 import WorkAttendanceDrawer from '@components/work/WorkAttendanceDrawer.vue'
@@ -99,6 +124,9 @@ import { format, parseISO, subDays } from 'date-fns'
 const projectStore = useProjectStore()
 const taskStore = useTaskStore()
 const analyticsStore = useAnalyticsStore()
+const expenseStore = useExpenseStore()
+const expenseSummary = computed(() => expenseStore.summary)
+const money = value => `¥${Math.round(Number(value) || 0).toLocaleString('zh-CN')}`
 const workDrawerVisible = ref(false)
 const workDrawerSettings = ref(false)
 const openWorkRecords = () => { workDrawerSettings.value = false; workDrawerVisible.value = true }
@@ -205,7 +233,8 @@ onMounted(async () => {
   await Promise.all([
     projectStore.fetchProjects(),
     taskStore.fetchAllTasks(),
-    analyticsStore.fetchAllStats()
+    analyticsStore.fetchAllStats(),
+    expenseStore.load()
   ])
 })
 </script>
@@ -353,7 +382,28 @@ onMounted(async () => {
 
 .active-projects-card .bm-card-header {
   border-bottom: 0;
-  padding-bottom: 0;
+  padding: 12px 16px 0;
+}
+
+.active-projects-card .bm-card-body {
+  padding: 4px 16px 8px;
+}
+
+.active-projects-card .bm-empty {
+  padding: 16px 12px;
+}
+
+.active-projects-card .bm-empty::before {
+  display: none;
+}
+
+.active-projects-card .bm-empty-icon {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+
+.active-projects-card .bm-empty p {
+  font-size: 12px;
 }
 
 .active-projects-card .bm-card-header h3 {
@@ -373,10 +423,11 @@ onMounted(async () => {
 
 .bm-rank-item {
   position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto 72px auto;
   align-items: center;
-  gap: 12px;
-  padding: 10px 4px;
+  gap: 8px;
+  padding: 5px 2px;
   border-bottom: 1px solid #f2eee7;
 }
 
@@ -388,27 +439,15 @@ onMounted(async () => {
   content: none;
 }
 
-.bm-rank-main {
-  flex: 1;
-  min-width: 0;
-}
-
-.bm-rank-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
 .bm-rank-number {
-  width: 20px;
-  height: 20px;
-  flex: 0 0 20px;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
   display: grid;
   place-items: center;
   background: #f4f1ea;
   border-radius: 50%;
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 600;
   color: #6f6a62;
 }
@@ -419,7 +458,7 @@ onMounted(async () => {
 }
 
 .bm-rank-name {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   color: #2d2822;
   text-decoration: none;
@@ -433,22 +472,16 @@ onMounted(async () => {
 }
 
 .bm-rank-badge {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
   background: rgba(94, 112, 148, 0.10);
   color: #5e7094;
-  padding: 1px 5px;
+  padding: 0 4px;
   border-radius: 5px;
 }
 
-.bm-rank-progress {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .bm-progress-bar {
-  flex: 1;
+  width: 72px;
   height: 3px;
   background: #f1ede6;
   border-radius: 999px;
@@ -464,10 +497,63 @@ onMounted(async () => {
 }
 
 .bm-rank-meta {
-  font-size: 11px;
+  font-size: 10.5px;
   color: #9a9389;
   flex-shrink: 0;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+/* Expense summary */
+.expense-summary-card .bm-card-header {
+  padding-bottom: 10px;
+}
+
+.expense-link {
+  color: #4f66a8;
+  font-size: 11.5px;
+  text-decoration: none;
+}
+
+.expense-link:hover { text-decoration: underline; }
+
+.expense-summary-body {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 10px;
+}
+
+.expense-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 2px 18px;
+  border-left: 1px solid #f1ede6;
+}
+
+.expense-metric:first-child { border-left: 0; padding-left: 0; }
+.expense-label { color: #9a9389; font-size: 11px; }
+
+.expense-value {
+  color: #2d2822;
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.expense-hint {
+  color: #b3aca2;
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 900px) {
+  .expense-summary-body { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+  .expense-metric:nth-child(3) { border-left: 0; padding-left: 0; }
 }
 
 /* Efficiency Cards */

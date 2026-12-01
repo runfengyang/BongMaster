@@ -3,8 +3,14 @@
     <dialog
       ref="dialog"
       class="rm-detail"
-      :class="{ 'is-left': placement === 'left', 'is-closing': closing, 'is-opening': opening }"
-      :style="popoverStyle"
+      :class="{
+        'is-popover': mode === 'popover',
+        'is-left': placement === 'left',
+        'no-arrow': placement === 'center',
+        'is-closing': closing,
+        'is-opening': opening
+      }"
+      :style="mode === 'popover' ? popoverStyle : null"
       @close="$emit('close')"
       @cancel.prevent="$emit('close')"
     >
@@ -273,6 +279,7 @@ import {
 const props = defineProps({
   show: { type: Boolean, default: false },
   reminder: { type: Object, default: null },
+  mode: { type: String, default: 'panel' },
   anchor: { type: Object, default: null },
   focusField: { type: String, default: '' },
   lists: { type: Array, default: () => [] },
@@ -340,6 +347,44 @@ const subtasks = computed(() => (
   props.reminder ? store.taskSubtasks[props.reminder.id] || [] : []
 ))
 
+const POPOVER_WIDTH = 380
+const popoverLayout = computed(() => {
+  const width = Math.min(POPOVER_WIDTH, window.innerWidth - 24)
+  const anchor = props.anchor
+  if (!anchor) {
+    return {
+      left: Math.max(12, (window.innerWidth - width) / 2),
+      top: Math.round(window.innerHeight * 0.12),
+      side: 'center',
+      arrowTop: 24,
+      width
+    }
+  }
+  const side = anchor.right + 10 + width <= window.innerWidth ? 'right' : 'left'
+  let left = side === 'right' ? anchor.right + 10 : anchor.left - width - 10
+  left = Math.max(12, Math.min(left, window.innerWidth - width - 12))
+  const estimatedHeight = Math.min(640, window.innerHeight - 24)
+  let top = anchor.top ?? 12
+  if (top + estimatedHeight > window.innerHeight - 12) {
+    top = Math.max(12, window.innerHeight - estimatedHeight - 12)
+  }
+  const anchorY = anchor.y ?? (anchor.top + (anchor.height || 0) / 2)
+  const arrowTop = Math.max(16, Math.min(anchorY - top - 6, 110))
+  return { left, top, side, arrowTop, width }
+})
+
+const placement = computed(() => (props.mode === 'popover' ? popoverLayout.value.side : 'right'))
+
+const popoverStyle = computed(() => {
+  const layout = popoverLayout.value
+  return {
+    left: `${layout.left}px`,
+    top: `${layout.top}px`,
+    width: `${layout.width}px`,
+    '--rm-arrow-top': `${layout.arrowTop}px`
+  }
+})
+
 const resetForm = () => {
   const reminder = props.reminder
   if (!reminder) return
@@ -375,37 +420,6 @@ const resetForm = () => {
   newSubtask.value = ''
   nextTick(() => { syncing.value = false })
 }
-
-const layout = computed(() => {
-  const width = 420
-  const estimatedHeight = 640
-  const anchor = props.anchor
-  let left = (window.innerWidth - width) / 2
-  let top = 70
-  let side = 'right'
-  if (anchor) {
-    left = anchor.right + 10
-    side = 'right'
-    if (left + width > window.innerWidth - 12) {
-      left = Math.max(12, anchor.left - width - 10)
-      side = 'left'
-    }
-    top = Math.max(12, anchor.top - 10)
-  }
-  top = Math.min(top, Math.max(12, window.innerHeight - estimatedHeight - 12))
-  const anchorY = anchor ? anchor.top + (anchor.height || 0) / 2 : top + 30
-  const arrowTop = Math.max(16, Math.min(anchorY - top - 6, 110))
-  return { left, top, side, arrowTop }
-})
-
-const placement = computed(() => layout.value.side)
-
-const popoverStyle = computed(() => ({
-  left: `${layout.value.left}px`,
-  top: `${layout.value.top}px`,
-  width: '420px',
-  '--rm-arrow-top': `${layout.value.arrowTop}px`
-}))
 
 const buildDatePatch = () => ({
   date: form.date || '',
@@ -707,22 +721,37 @@ onUnmounted(() => {
 <style scoped>
 .rm-detail {
   position: fixed;
-  inset: auto;
+  top: calc(var(--bm-navbar-height, 64px) + 10px);
+  right: 10px;
+  bottom: 10px;
+  left: auto;
   z-index: 1200;
+  width: min(384px, calc(100vw - 20px));
   margin: 0;
   padding: 0;
-  max-height: min(640px, calc(100vh - 24px));
   overflow-y: auto;
   border: 1px solid var(--bm-border-default);
-  border-radius: var(--bm-radius-lg);
+  border-radius: 14px;
   background: var(--bm-bg-card);
   color: var(--bm-text-primary);
   box-shadow: var(--bm-shadow-lg);
   font-family: var(--bm-font-ui);
-  animation: rm-detail-in 150ms cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 
-.rm-detail::before {
+.rm-detail.is-closing { opacity: 0; transform: translateX(10px); transition: opacity 110ms ease, transform 110ms ease; }
+
+.rm-detail.is-popover {
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  max-height: min(640px, calc(100vh - 24px));
+  transform-origin: left var(--rm-arrow-top, 24px);
+}
+
+.rm-detail.is-popover.is-left { transform-origin: right var(--rm-arrow-top, 24px); }
+
+.rm-detail.is-popover::before {
   content: '';
   position: absolute;
   top: var(--rm-arrow-top, 24px);
@@ -735,7 +764,7 @@ onUnmounted(() => {
   transform: rotate(45deg);
 }
 
-.rm-detail.is-left::before {
+.rm-detail.is-popover.is-left::before {
   right: -6px;
   left: auto;
   border: 0;
@@ -743,7 +772,9 @@ onUnmounted(() => {
   border-top: 1px solid var(--bm-border-default);
 }
 
-.rm-detail.is-closing { opacity: 0; transform: scale(0.985); transition: opacity 110ms ease, transform 110ms ease; }
+.rm-detail.is-popover.no-arrow::before { display: none; }
+
+.rm-detail.is-popover.is-closing { transform: scale(0.98); }
 
 .rm-detail-body { display: flex; flex-direction: column; }
 
@@ -1190,18 +1221,27 @@ onUnmounted(() => {
 
 .rm-delete-reminder:hover { text-decoration: underline; }
 
-@keyframes rm-detail-in {
-  from { opacity: 0; transform: translateY(4px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.rm-detail { transform-origin: left top; }
-.rm-detail.is-left { transform-origin: right top; }
-.rm-detail.is-opening { animation: rmDetailIn 180ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rm-detail.is-opening { animation: rmDetailIn 200ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.rm-detail.is-popover.is-opening { animation: rmPopoverIn 170ms cubic-bezier(0.2, 0.9, 0.25, 1); }
 
 @keyframes rmDetailIn {
-  from { opacity: 0; transform: scale(0.96) translateY(4px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; transform: translateX(22px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes rmPopoverIn {
+  from { opacity: 0; transform: scale(0.96) translateY(2px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+@media (max-width: 640px) {
+  .rm-detail {
+    top: 8px;
+    right: 6px;
+    bottom: 6px;
+    left: 6px;
+    width: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

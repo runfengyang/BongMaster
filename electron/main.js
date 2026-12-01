@@ -924,6 +924,7 @@ const registerIpcHandlers = () => {
     return dbService.recordTaskCompletion(data.taskId, data.projectId, data.completionTimeMinutes)
   })
   ipcMain.handle('task:getCompletionStats', (event, days, options) => dbService.getTaskCompletionStats(days, options))
+  ipcMain.handle('task:getCompletedTasksByDate', (event, date) => dbService.getCompletedTasksByDate(date))
   ipcMain.handle('task:getAverageCompletionTime', (event, projectId) => dbService.getAverageCompletionTime(projectId))
   ipcMain.handle('task:getBusiestDays', (event, days) => dbService.getBusiestDays(days))
 
