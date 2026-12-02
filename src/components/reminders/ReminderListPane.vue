@@ -139,7 +139,7 @@
               </draggable>
 
               <div
-                v-if="group.add && !store.searchQuery.trim() && (!groupHasItems(group) || activeAddKey === group.key)"
+                v-if="group.add && !store.searchQuery.trim() && (group.kind === 'section' || !groupHasItems(group) || activeAddKey === group.key)"
                 class="rm-inline-add"
                 :class="{ 'is-composing': activeAddKey === group.key }"
               >
