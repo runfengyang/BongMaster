@@ -32,7 +32,7 @@
       </button>
     </div>
 
-    <div ref="scrollRef" class="rm-scroll" @click.self="onScrollBlankClick">
+    <div ref="scrollRef" class="rm-scroll" @mousedown.self.prevent="onScrollBlankClick" @click.self="clearSelection">
       <div v-if="store.loading" class="rm-loading">载入中…</div>
 
       <template v-else>
@@ -312,7 +312,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, onUnmounted, ref } from 'vue'
 import draggable from 'vuedraggable'
 import ReminderRow from './ReminderRow.vue'
 import ReminderIcon from './ReminderIcon.vue'
@@ -331,6 +331,7 @@ const sectionNameDraft = ref('')
 const sectionInput = ref(null)
 
 const activeAddKey = ref('')
+let composerOpenedAt = 0
 const draftTitle = ref('')
 const draftNotes = ref('')
 const draftTags = ref('')
@@ -535,7 +536,9 @@ const addSection = async () => {
 
 const openAdd = group => {
   activeAddKey.value = group.key
+  composerOpenedAt = Date.now()
   resetDraft()
+  document.addEventListener('mousedown', onComposerOutside, true)
   nextTick(() => addInputs.get(group.key)?.focus())
 }
 
@@ -543,11 +546,28 @@ const groupHasItems = group => (group.kind === 'month'
   ? Boolean(group.subgroups?.some(subgroup => subgroup.items?.length))
   : Boolean(group.items?.length))
 
-const onScrollBlankClick = () => {
+const onScrollBlankClick = event => {
+  if (event && event.button !== 0) return
   clearSelection()
   if (store.searchQuery.trim()) return
+  if (activeAddKey.value) {
+    closeComposer()
+    return
+  }
   const group = [...store.groups].reverse().find(item => item.add && !item.collapsed)
   if (group) openAdd(group)
+}
+
+const closeComposer = () => {
+  if (!activeAddKey.value) return
+  const group = store.groups.find(item => item.key === activeAddKey.value)
+  if (group && draftTitle.value.trim()) {
+    commitAdd(group).finally(() => {
+      if (activeAddKey.value === group.key) cancelAdd()
+    })
+    return
+  }
+  cancelAdd()
 }
 
 const openAddForCurrent = () => {
@@ -564,7 +584,18 @@ const openAddForDate = date => {
 const cancelAdd = () => {
   activeAddKey.value = ''
   resetDraft()
+  document.removeEventListener('mousedown', onComposerOutside, true)
 }
+
+const onComposerOutside = event => {
+  if (event.target === scrollRef.value) return
+  if (event.target.closest('.rm-inline-add')) return
+  if (activeAddKey.value) closeComposer()
+}
+
+onUnmounted(() => {
+  document.removeEventListener('mousedown', onComposerOutside, true)
+})
 
 const normalizeTags = value => (
   String(value || '')
@@ -614,6 +645,8 @@ const commitAdd = async group => {
 }
 
 const onComposerFocusOut = (event, group) => {
+  if (activeAddKey.value !== group.key) return
+  if (Date.now() - composerOpenedAt < 220) return
   if (event.currentTarget.contains(event.relatedTarget)) return
   if (draftTitle.value.trim()) commitAdd(group)
   else cancelAdd()
@@ -1002,9 +1035,9 @@ defineExpose({ addSection, startRenameSection, openAdd, openAddForCurrent, openA
 .rm-compose-expand-leave-active {
   overflow: hidden;
   transition:
-    max-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 220ms ease,
-    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+    max-height 384ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 264ms ease,
+    transform 384ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .rm-compose-expand-enter-from,
