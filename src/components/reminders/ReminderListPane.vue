@@ -32,7 +32,7 @@
       </button>
     </div>
 
-    <div ref="scrollRef" class="rm-scroll" @click.self="clearSelection">
+    <div ref="scrollRef" class="rm-scroll" @click.self="onScrollBlankClick">
       <div v-if="store.loading" class="rm-loading">载入中…</div>
 
       <template v-else>
@@ -139,7 +139,7 @@
               </draggable>
 
               <div
-                v-if="group.add && !store.searchQuery.trim()"
+                v-if="group.add && !store.searchQuery.trim() && (!groupHasItems(group) || activeAddKey === group.key)"
                 class="rm-inline-add"
                 :class="{ 'is-composing': activeAddKey === group.key }"
               >
@@ -152,6 +152,7 @@
                 >
                   <ReminderIcon v-if="activeAddKey !== group.key" name="plus" :size="12" :stroke-width="2" />
                 </button>
+                <Transition name="rm-compose-expand">
                 <div
                   v-if="activeAddKey === group.key"
                   class="rm-composer"
@@ -295,7 +296,8 @@
                     <ReminderIcon name="info" :size="15" />
                   </button>
                 </div>
-                <button v-else type="button" class="rm-add-placeholder" @click="openAdd(group)">
+                </Transition>
+                <button v-if="activeAddKey !== group.key" type="button" class="rm-add-placeholder" @click="openAdd(group)">
                   {{ addPlaceholder(group) }}
                 </button>
               </div>
@@ -535,6 +537,17 @@ const openAdd = group => {
   activeAddKey.value = group.key
   resetDraft()
   nextTick(() => addInputs.get(group.key)?.focus())
+}
+
+const groupHasItems = group => (group.kind === 'month'
+  ? Boolean(group.subgroups?.some(subgroup => subgroup.items?.length))
+  : Boolean(group.items?.length))
+
+const onScrollBlankClick = () => {
+  clearSelection()
+  if (store.searchQuery.trim()) return
+  const group = [...store.groups].reverse().find(item => item.add && !item.collapsed)
+  if (group) openAdd(group)
 }
 
 const openAddForCurrent = () => {
@@ -976,6 +989,36 @@ defineExpose({ addSection, startRenameSection, openAdd, openAddForCurrent, openA
   margin-top: 5px;
   border-style: solid;
   border-color: var(--bm-border-strong);
+}
+
+.rm-group-blank {
+  min-height: 22px;
+  cursor: default;
+}
+
+.rm-list-bottom-space { pointer-events: none; }
+
+.rm-compose-expand-enter-active,
+.rm-compose-expand-leave-active {
+  overflow: hidden;
+  transition:
+    max-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rm-compose-expand-enter-from,
+.rm-compose-expand-leave-to {
+  max-height: 0;
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+.rm-compose-expand-enter-to,
+.rm-compose-expand-leave-from {
+  max-height: 340px;
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .rm-composer {
