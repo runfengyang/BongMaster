@@ -67,6 +67,13 @@
             >
               <span class="work-habit-icon" :style="{ background: habit.color || '#4f66a8' }"><i :class="habit.icon || 'fas fa-circle'" aria-hidden="true"></i></span>
               <span class="work-habit-name">{{ habit.name }}</span>
+              <span class="work-habit-chart" :title="habitChartTitle(habit)" :aria-label="habitChartTitle(habit)">
+                <i
+                  v-for="day in habitChart(habit)"
+                  :key="day.date"
+                  :style="{ height: `${day.height}px`, background: habit.color || '#4f66a8', opacity: day.level ? 0.35 + day.level * 0.16 : 0.12 }"
+                />
+              </span>
               <i class="fas work-habit-check" :class="isHabitChecked(habit.id) ? 'fa-check-circle' : 'fa-circle'" aria-hidden="true"></i>
             </button>
           </div>
@@ -206,7 +213,7 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useSlidingThumb } from '@composables/useSlidingThumb'
-import { format } from 'date-fns'
+import { addDays, format, parseISO } from 'date-fns'
 import { zhCN } from 'date-fns/locale'
 import { useWorkAttendanceStore } from '@stores/work-attendance-store'
 import { useCalendarProSettings } from '@stores/calendar-pro-settings'
@@ -266,6 +273,32 @@ const toggleHabits = () => {
 }
 const checkedHabitCount = computed(() => todayHabits.value.filter(habit => isHabitChecked(habit.id)).length)
 const isHabitChecked = habitId => habitStore.checkins.some(item => item.habit_id === habitId && item.checkin_date === store.today)
+
+const HABIT_CHART_DAYS = 21
+const habitChartStart = computed(() => format(addDays(parseISO(store.today), -(HABIT_CHART_DAYS - 1)), 'yyyy-MM-dd'))
+const habitCheckinMap = computed(() => {
+  const map = new Map()
+  for (const item of habitStore.checkins) {
+    if (item.checkin_date >= habitChartStart.value && item.checkin_date <= store.today) {
+      map.set(`${item.habit_id}:${item.checkin_date}`, Number(item.level) || 1)
+    }
+  }
+  return map
+})
+const habitChart = habit => {
+  const today = parseISO(store.today)
+  const days = []
+  for (let i = HABIT_CHART_DAYS - 1; i >= 0; i -= 1) {
+    const date = format(addDays(today, -i), 'yyyy-MM-dd')
+    const level = habitCheckinMap.value.get(`${habit.id}:${date}`) || 0
+    days.push({ date, level, height: level ? 3 + level * 2 : 2 })
+  }
+  return days
+}
+const habitChartTitle = habit => {
+  const count = habitChart(habit).filter(day => day.level).length
+  return `近 ${HABIT_CHART_DAYS} 天打卡 ${count} 天`
+}
 const leisureSeconds = ref(0)
 const leisureLabel = computed(() => {
   const seconds = leisureSeconds.value
@@ -454,14 +487,14 @@ const togglePause = async () => {
 }
 const loadHabits = async () => {
   await habitStore.fetchHabits()
-  await habitStore.fetchCheckins(store.today, store.today)
+  await habitStore.fetchCheckins(habitChartStart.value, store.today)
 }
 const toggleHabit = async habit => {
   await habitStore.toggleCheckin(habit.id, store.today, 1)
 }
 
 watch([weatherLocation, () => store.today], () => { loadWeather() })
-watch(() => store.today, () => { habitStore.fetchCheckins(store.today, store.today); readLeisure() })
+watch(() => store.today, () => { habitStore.fetchCheckins(habitChartStart.value, store.today); readLeisure() })
 onMounted(() => {
   store.loadDashboard()
   loadHabits()
@@ -767,6 +800,8 @@ onUnmounted(() => {
 .work-habit.is-done { background: #eef4ee; border-color: #dce8dd; }
 .work-habit-icon { filter: saturate(.78); width: 15px; height: 15px; flex: 0 0 15px; display: grid; place-items: center; border-radius: 5px; color: #fff; font-size: 8px; }
 .work-habit-name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-habit-chart { flex: 0 0 auto; display: flex; align-items: flex-end; gap: 1px; height: 11px; }
+.work-habit-chart i { display: block; width: 2px; border-radius: 1px; }
 .work-habit-check { flex: 0 0 auto; color: #c5bfb5; font-size: 11px; }
 .work-habit.is-done .work-habit-check { color: #7a9a7d; }
 .work-clock-bottom { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 9px; border-top: 1px solid #e8e2d8; }
