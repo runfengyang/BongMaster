@@ -135,6 +135,7 @@ import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 import { useCalendarProSettings } from '@stores/calendar-pro-settings'
 import { useCalendarStore } from '@stores/calendar-store'
 import { HOLIDAY_REGIONS, getHolidayCoverage } from '@utils/calendar-pro.js'
+import { ACCENT_HEXES } from '@utils/color-pairs'
 import { searchWeatherCities } from '../../services/calendar-weather.js'
 
 const props = defineProps({ show: { type: Boolean, default: false } })
@@ -210,7 +211,7 @@ const dropLocation = index => {
 }
 const endDrag = () => { dragIndex.value = null }
 const toggleCalendar = calendar => calendarStore.saveCalendar({ id: calendar.id, is_visible: !calendar.is_visible })
-const palette = ['#ff3b30', '#ff9500', '#ffcc00', '#34c759', '#007aff', '#af52de', '#a2845e']
+const palette = ACCENT_HEXES
 const builtinCategories = ['日程', '课程', '提醒事项']
 const isBuiltin = calendar => builtinCategories.includes(calendar?.name)
 const newCategoryName = ref('')

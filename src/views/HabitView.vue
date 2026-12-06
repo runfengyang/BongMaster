@@ -14,7 +14,7 @@
         @reorder="reorderHabits"
       />
 
-      <section v-if="selectedHabit" class="habit-detail" :style="{ '--hc': selectedHabit.color || '#10b981' }">
+      <section v-if="selectedHabit" class="habit-detail" :style="{ '--hc': selectedHabit.color || defaultHabitColor }">
         <Transition name="habit-swap" mode="out-in">
           <div :key="selectedHabit.id" class="habit-detail-inner">
             <header class="habit-detail-head">
@@ -243,6 +243,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { addDays, format } from 'date-fns'
 import HabitList from '@components/HabitList.vue'
 import { useUndoStore } from '@stores/undo-store'
+import { ACCENT_HEXES } from '@utils/color-pairs'
 
 const undoStore = useUndoStore()
 const habitListRef = ref(null)
@@ -265,10 +266,8 @@ const iconOptions = [
   'fas fa-coffee',
   'fas fa-glass-water'
 ]
-const colorOptions = [
-  '#10b981', '#3b82f6', '#8b5cf6', '#f97316',
-  '#ec4899', '#ef4444', '#06b6d4', '#eab308'
-]
+const colorOptions = ACCENT_HEXES
+const defaultHabitColor = ACCENT_HEXES[0]
 
 const habits = ref([])
 const checkins = ref([])
@@ -283,7 +282,7 @@ const showCheckinModal = ref(false)
 const editingHabit = ref(null)
 const editingCheckin = ref(null)
 
-const habitForm = ref({ name: '', icon: 'fas fa-fire', color: '#10b981' })
+const habitForm = ref({ name: '', icon: 'fas fa-fire', color: defaultHabitColor })
 const checkinForm = ref({ id: null, date: '', level: 2, note: '' })
 
 const todayKey = () => format(new Date(), 'yyyy-MM-dd')
@@ -293,7 +292,7 @@ const parseLocalDate = value => {
 }
 const levelLabel = level => LEVEL_LABELS[level] || '未打卡'
 const levelColor = level => {
-  const color = selectedHabit.value?.color || '#10b981'
+  const color = selectedHabit.value?.color || defaultHabitColor
   const mix = [0, 24, 44, 68, 100][level] ?? 100
   return `color-mix(in srgb, ${color} ${mix}%, #ffffff)`
 }
@@ -606,7 +605,7 @@ const deleteCheckin = async () => {
 
 const openCreateModal = () => {
   editingHabit.value = null
-  habitForm.value = { name: '', icon: 'fas fa-fire', color: '#10b981' }
+  habitForm.value = { name: '', icon: 'fas fa-fire', color: defaultHabitColor }
   showModal.value = true
 }
 
@@ -615,7 +614,7 @@ const openEditModal = habit => {
   habitForm.value = {
     name: habit.name,
     icon: habit.icon || 'fas fa-fire',
-    color: habit.color || '#10b981'
+    color: habit.color || defaultHabitColor
   }
   showModal.value = true
 }

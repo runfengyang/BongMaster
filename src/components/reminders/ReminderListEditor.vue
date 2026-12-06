@@ -24,7 +24,7 @@
             <span class="rm-list-editor-label">颜色：</span>
             <div class="rm-color-grid">
               <button
-                v-for="color in REMINDER_COLORS"
+                v-for="color in colorOptions"
                 :key="color.key"
                 type="button"
                 class="rm-color-swatch"
@@ -131,6 +131,7 @@
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import ReminderIcon from './ReminderIcon.vue'
 import { REMINDER_COLORS, colorHex } from '@utils/reminders'
+import { ACCENT_COLORS } from '@utils/color-pairs'
 
 const props = defineProps({
   show: { type: Boolean, default: false },
@@ -187,6 +188,10 @@ const form = reactive({
 })
 
 const isEdit = computed(() => Boolean(props.list?.id))
+const colorOptions = computed(() => [
+  ...REMINDER_COLORS,
+  ...ACCENT_COLORS.map(color => ({ key: color.hex, label: color.name, hex: color.hex }))
+])
 const editorTitle = computed(() => (
   isEdit.value ? `“${form.name || '列表'}”简介` : '新建列表'
 ))
