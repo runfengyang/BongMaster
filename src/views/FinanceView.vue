@@ -147,7 +147,7 @@
             </div>
             </div>
 
-            <div class="stb" id="stb" data-colour="on" aria-label="支出节奏">
+            <div class="stb" id="stb" aria-label="支出节奏">
             <div class="stb-head">
             <div class="stb-titles">
             <div class="stb-title">支出节奏</div>
@@ -192,7 +192,14 @@
             <div class="summary-face summary-front">
             <div class="card-head summary-head">
             <div class="summary-title-area">
+            <div class="summary-title-row">
             <h3>年度汇总</h3>
+            <div class="summary-year-nav" id="summary-year-nav" aria-label="汇总年份">
+            <button type="button" id="summary-year-prev" aria-label="上一年">‹</button>
+            <b id="summary-year-label">2026</b>
+            <button type="button" id="summary-year-next" aria-label="下一年">›</button>
+            </div>
+            </div>
             <p class="card-sub summary-sub" id="summary-sub">2026 年 1 月 – 12 月 · 按月汇总</p>
             </div>
             <div class="summary-head-actions">
@@ -546,9 +553,9 @@ const sfx = () => {};
   const CAT_COLORS = {
     '餐饮': '#ff9f0a', '购物': '#c168f5', '交通': '#ff7a1a', '住房': '#ffbe1a',
     '旅游': '#3d7bff', '娱乐': '#34c3d6', '医疗': '#34c759', '通讯': '#9a9a96',
-    '教育': '#34c759', '办公': '#8b8bf0', '人情': '#ff8fb3', '其他': '#b9b9b5',
-    '订阅': '#0f766e', '投资': '#7c3aed', '个人护理': '#ec4899', '转账': '#64748b',
-    '余额校准': '#a16207', '资产折旧': '#ea580c',
+    '教育': '#4f46e5', '办公': '#8b8bf0', '人情': '#ff8fb3', '其他': '#d0d0cc',
+    '订阅': '#14b8a6', '投资': '#7c3aed', '个人护理': '#ec4899', '转账': '#64748b',
+    '余额校准': '#ca8a04', '资产折旧': '#e5484d',
     '工资收入': '#15803d', '利息收入': '#15803d', '投资收入': '#15803d',
     '退款收入': '#15803d', '其他收入': '#15803d', '兼职收入': '#15803d'
   };
@@ -641,6 +648,7 @@ const sfx = () => {};
   const state = {
     privacy: readPrivacy(),
     month: TODAY_MONTH,
+    summaryYear: TODAY_MONTH.slice(0, 4),
     range: 'ytd',
     view: 'overview',
     txType: 'all',
@@ -679,6 +687,18 @@ const sfx = () => {};
     const [y, m] = String(key).split('-').map(Number);
     const d = new Date(Date.UTC(y, m - 1 + delta, 1));
     return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  };
+  const currentSummaryYear = () => TODAY_MONTH.slice(0, 4);
+  const getSummaryYear = () => String(state.summaryYear || currentSummaryYear());
+  const availableSummaryYears = () => {
+    const years = new Set();
+    for (const t of state.transactions) {
+      const key = monthKey(t.date);
+      if (/^\d{4}-\d{2}$/.test(key)) years.add(key.slice(0, 4));
+    }
+    years.add(currentSummaryYear());
+    years.add(getSummaryYear());
+    return [...years].sort();
   };
   const inMonth = (t, key = state.month) => monthKey(t.date) === key;
   const monthPrefix = () => state.month === TODAY_MONTH ? '本月' : monthShort(state.month);
@@ -854,7 +874,7 @@ const sfx = () => {};
     const netLbl = $('#ov-net-label'); if (netLbl) netLbl.textContent = `${prefix}结余`;
     const ringTitle = $('#ov-ring-title'); if (ringTitle) ringTitle.textContent = `${prefix}支出`;
     const ringSub = $('#ov-ring-sub'); if (ringSub) ringSub.textContent = `按分类 · ${label}`;
-    const ringYearSub = $('#ov-ring-year-sub'); if (ringYearSub) ringYearSub.textContent = `${String(state.month || TODAY_MONTH).slice(0, 4)} 年 · 按分类`;
+    const ringYearSub = $('#ov-ring-year-sub'); if (ringYearSub) ringYearSub.textContent = `${getSummaryYear()} 年 · 按分类`;
   }
 
   function renderSummary() {
@@ -956,7 +976,7 @@ const sfx = () => {};
   }
 
   function ringData(mode = 'month') {
-    const yearPrefix = String(state.month || TODAY_MONTH).slice(0, 4);
+    const yearPrefix = mode === 'year' ? getSummaryYear() : String(state.month || TODAY_MONTH).slice(0, 4);
     const expenses = state.transactions.filter(t => t.type === 'expense' && (mode === 'year' ? String(t.date || '').startsWith(yearPrefix) : inMonth(t)));
     const total = expenses.reduce((s, t) => s + t.amount, 0);
     if (!total) return { total: 0, entries: [], count: expenses.length };
@@ -1021,7 +1041,7 @@ const sfx = () => {};
   function renderRingInto(wrap, legend, mode = 'month') {
     if (!wrap || !legend) return;
     const { total, entries, count } = ringData(mode);
-    const year = String(state.month || TODAY_MONTH).slice(0, 4);
+    const year = getSummaryYear();
     const baseLabel = mode === 'year' ? `${year} 年支出` : `${monthPrefix()}支出`;
     if (!entries.length) {
       wrap.innerHTML = `<div class="ring-empty">${mode === 'year' ? `${year} 年还没有支出记录` : `${monthPrefix()}还没有支出记录`}</div>`;
@@ -1404,18 +1424,22 @@ const sfx = () => {};
 
   /* ══════════════ 年度汇总（按月汇总表） ══════════════ */
   function periodMonths() {
-    const [y, m] = TODAY_MONTH.split('-').map(Number);
+    const year = getSummaryYear();
+    const isCurrentYear = year === currentSummaryYear();
+    const [, tm] = TODAY_MONTH.split('-').map(Number);
     if (state.range === '3m' || state.range === '6m') {
       const n = state.range === '3m' ? 3 : 6;
+      const anchorMonth = isCurrentYear ? tm : 12;
       const out = [];
       for (let i = n - 1; i >= 0; i--) {
-        const d = new Date(Date.UTC(y, m - 1 - i, 1));
+        const d = new Date(Date.UTC(Number(year), anchorMonth - 1 - i, 1));
         out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
       }
       return out;
     }
     const out = [];
-    for (let i = 1; i <= m; i++) out.push(`${y}-${String(i).padStart(2, '0')}`);
+    const endMonth = isCurrentYear ? tm : 12;
+    for (let i = 1; i <= endMonth; i++) out.push(`${year}-${String(i).padStart(2, '0')}`);
     return out;
   }
 
@@ -1442,6 +1466,17 @@ const sfx = () => {};
       ? `${fy} 年 ${Number(fm)} 月 – ${Number(lm)} 月`
       : `${fy} 年 ${Number(fm)} 月 – ${ly} 年 ${Number(lm)} 月`;
     const sub = $('#summary-sub'); if (sub) sub.textContent = `${spanTxt} · 按月汇总`;
+    const yearLabel = $('#summary-year-label'); if (yearLabel) yearLabel.textContent = getSummaryYear();
+    const years = availableSummaryYears();
+    const yearIdx = years.indexOf(getSummaryYear());
+    const yearPrev = $('#summary-year-prev'); if (yearPrev) yearPrev.disabled = yearIdx <= 0;
+    const yearNext = $('#summary-year-next'); if (yearNext) yearNext.disabled = yearIdx < 0 || yearIdx >= years.length - 1;
+    const ytdLabelBtn = $('#summary-range button[data-range="ytd"]');
+    if (ytdLabelBtn) {
+      const isCur = getSummaryYear() === currentSummaryYear();
+      ytdLabelBtn.textContent = isCur ? '今年' : '全年';
+      ytdLabelBtn.title = isCur ? '今年到现在' : `${getSummaryYear()} 年全年`;
+    }
     const rangeMeta = $('#summary-meter-range'); if (rangeMeta) rangeMeta.textContent = spanTxt;
     const countMeta = $('#summary-meter-count'); if (countMeta) countMeta.textContent = `共 ${totalCount} 笔`;
     const rate = totalInc > 0 ? Math.max(0, Math.min(100, (totalNet / totalInc) * 100)) : 0;
@@ -1545,11 +1580,9 @@ const sfx = () => {};
     return { inc: build(incVals), exp: build(expVals), lo, hi };
   }
   function balanceModel() {
-    const [yearStr, nowMonthStr] = TODAY_MONTH.split('-');
-    const year = Number(yearStr);
-    const nowMonth = Number(nowMonthStr);
-    const months = [];
-    for (let m = 1; m <= nowMonth; m++) months.push(`${year}-${String(m).padStart(2, '0')}`);
+    const year = getSummaryYear();
+    const isCurrentYear = year === currentSummaryYear();
+    const months = periodMonths();
     const monthly = months.map(key => {
       let inc = 0, exp = 0;
       for (const t of state.transactions) {
@@ -1562,17 +1595,15 @@ const sfx = () => {};
     const winDefs = [
       { id: '3m', label: '3 个月', span: '近 3 个月' },
       { id: '6m', label: '6 个月', span: '近 6 个月' },
-      { id: 'ytd', label: '今年', span: '今年以来' }
+      { id: 'ytd', label: isCurrentYear ? '今年' : '全年', span: isCurrentYear ? '今年以来' : `${year} 年全年` }
     ];
     const winIndex = Math.max(0, winDefs.findIndex(w => w.id === state.range));
-    const takeByRange = { '3m': 3, '6m': 6, 'ytd': months.length };
-    const take = Math.max(1, Math.min(months.length, takeByRange[winDefs[winIndex].id] || months.length));
-    const offset = Math.max(0, monthly.length - take);
-    const slice = monthly.slice(offset);
+    const crossYear = months.length > 0 && months[0].slice(0, 4) !== months[months.length - 1].slice(0, 4);
     return {
-      months, monthly, keys: months.slice(offset),
-      incs: slice.map(x => x.inc), exps: slice.map(x => x.exp),
-      offset, winDefs, winIndex, span: winDefs[winIndex].span
+      months, monthly, keys: months,
+      incs: monthly.map(x => x.inc), exps: monthly.map(x => x.exp),
+      winDefs, winIndex, span: winDefs[winIndex].span,
+      year, isCurrentYear, crossYear
     };
   }
   function balGoal(model) {
@@ -1644,7 +1675,7 @@ const sfx = () => {};
       pctVal = incVal > 0 ? (netVal / incVal) * 100 : null;
       changeText = `收入 ¥${money(incVal)} · 支出 ¥${money(expVal)}`;
       const key = model.keys[Math.min(model.keys.length - 1, Math.max(0, Math.round(u)))] || TODAY_MONTH;
-      whenText = monthShort(key);
+      whenText = model.crossYear ? monthLabel(key) : monthShort(key);
     } else {
       changeText = `结余率 ${pctVal === null || pctVal === undefined ? '—' : Math.abs(pctVal).toFixed(0) + '%'}`;
       whenText = model.span;
@@ -1701,6 +1732,13 @@ const sfx = () => {};
     if (!root || !$('#bal-plot')) return;
     const model = balanceModel();
     const goal = balGoal(model);
+    const balTitle = root.querySelector('.bal-title');
+    if (balTitle) balTitle.textContent = `${model.year} 年度结余`;
+    const ytdWinBtn = root.querySelector('#bal-win .bal-win-btn[data-balwin="ytd"]');
+    if (ytdWinBtn) {
+      ytdWinBtn.textContent = model.isCurrentYear ? '今年' : '全年';
+      ytdWinBtn.title = model.isCurrentYear ? '今年到现在' : `${model.year} 年全年`;
+    }
     balState.model = model;
     balState.goal = goal;
     const key = `${state.range}:${model.incs.map(v => v.toFixed(2)).join(',')}:${model.exps.map(v => v.toFixed(2)).join(',')}`;
@@ -2496,6 +2534,7 @@ const sfx = () => {};
         state.transactions.push({ id: Date.now(), ...payload, accountId, toAccountId: quick.type === 'transfer' ? toAccountId : null, tags: quick.type === 'transfer' ? [] : [...quick.tags] });
       }
       state.month = monthKey(date);
+      state.summaryYear = state.month.slice(0, 4);
       closeOverlays();
       renderAll();
       if (state.view === 'overview') renderStackedBars(true, true);
@@ -2933,9 +2972,15 @@ const sfx = () => {};
   }
 
   /* ══════════════ Stacked bars（复现 StackedBars 的堆叠柱、悬停环/提示与日周切换） ══════════════ */
-  const STB_CATS = ['餐饮', '购物', '交通', '其他'];
+  const STB_MAX_CATS = 6;
   const stbState = { mode: 'Day', n: 20, at: null, rs: null };
-  function makeStbBars(mode) {
+  function stbCategories() {
+    return ringData('month').entries.slice(0, STB_MAX_CATS).map(e => ({
+      name: e.name,
+      color: RING_COLORS[e.name] || CAT_COLORS[e.name] || '#b9b9b5'
+    }));
+  }
+  function makeStbBars(mode, cats) {
     const [yy, mm] = state.month.split('-').map(Number);
     const DAY = 86400000;
     const monthStart = Date.UTC(yy, mm - 1, 1);
@@ -2947,12 +2992,13 @@ const sfx = () => {};
     const LAST = state.month === TODAY_MONTH ? todayUtc : monthEnd;
     const fmtD = ms => { const d = new Date(ms); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
     const days = Math.round((LAST - monthStart) / DAY) + 1;
+    const emptyVals = () => cats.map(() => 0);
     const out = [];
     if (mode === 'Day') {
       for (let i = 0; i < days; i++) {
         const ms = monthStart + i * DAY;
         const key = new Date(ms).toISOString().slice(0, 10);
-        out.push({ startMs: ms, endMs: ms, key, vals: [0, 0, 0, 0], esc: 0, label: fmtD(ms), short: fmtD(ms) });
+        out.push({ startMs: ms, endMs: ms, key, vals: emptyVals(), label: fmtD(ms), short: fmtD(ms) });
       }
     } else {
       for (let i = 0; i < days; i += 7) {
@@ -2961,13 +3007,15 @@ const sfx = () => {};
         const label = new Date(startMs).getUTCMonth() === new Date(endMs).getUTCMonth()
           ? `${fmtD(startMs)} – ${new Date(endMs).getUTCDate()}`
           : `${fmtD(startMs)} – ${fmtD(endMs)}`;
-        out.push({ startMs, endMs, vals: [0, 0, 0, 0], esc: 0, label, short: fmtD(startMs) });
+        out.push({ startMs, endMs, vals: emptyVals(), label, short: fmtD(startMs) });
       }
     }
     const dayIndex = new Map();
     if (mode === 'Day') out.forEach((b, i) => dayIndex.set(b.key, i));
+    const idxByName = new Map(cats.map((c, i) => [c.name, i]));
+    const otherIdx = idxByName.get('其他');
     for (const t of state.transactions) {
-      if (t.type !== 'expense' && t.type !== 'transfer') continue;
+      if (t.type !== 'expense') continue;
       const dateStr = String(t.date || '').slice(0, 10);
       const ms = Date.parse(`${dateStr}T00:00:00Z`);
       if (Number.isNaN(ms) || ms < monthStart || ms > LAST) continue;
@@ -2979,13 +3027,10 @@ const sfx = () => {};
         idx = Math.floor((ms - monthStart) / (7 * DAY));
         if (idx < 0 || idx >= out.length) continue;
       }
-      const amount = Number(t.amount) || 0;
-      if (t.type === 'expense') {
-        const cat = t.category === '餐饮' ? 0 : t.category === '购物' ? 1 : t.category === '交通' ? 2 : 3;
-        out[idx].vals[cat] += amount;
-      } else if (t.type === 'transfer') {
-        out[idx].esc += amount;
-      }
+      let cat = idxByName.get(t.category);
+      if (cat === undefined && otherIdx !== undefined) cat = otherIdx;
+      if (cat === undefined) continue;
+      out[idx].vals[cat] += Number(t.amount) || 0;
     }
     return out;
   }
@@ -2994,16 +3039,18 @@ const sfx = () => {};
     if (!root || !plot || !numEl) return;
     const isFuture = state.month > TODAY_MONTH;
     const CW = Math.max(220, plot.clientWidth || plot.getBoundingClientRect().width || 720);
-    const CH = 88, BH = 18, LIFT = 2, SEG_GAP = 2, TIP_W = 124;
-    const data = isFuture ? [] : makeStbBars(stbState.mode);
+    const CH = 88, LIFT = 2, SEG_GAP = 2, TIP_W = 124;
+    const cats = isFuture ? [] : stbCategories();
+    const catKey = cats.map(c => c.name).join('|');
+    const data = isFuture ? [] : makeStbBars(stbState.mode, cats);
     const n = Math.max(1, data.length);
     stbState.n = n;
-    const hasData = !isFuture && data.some(b => b.vals.some(v => v > 0) || b.esc > 0);
+    const hasData = !isFuture && data.some(b => b.vals.some(v => v > 0));
     if (!hasData) {
       stbState.at = null;
       stbState.rs = null;
       root.removeAttribute('data-scrub');
-      plot.style.height = (CH + 1 + BH) + 'px';
+      plot.style.height = (CH + 1) + 'px';
       plot.innerHTML = `<div class="stb-empty">${isFuture ? '未来月份暂无支出记录' : '该时段暂无支出记录'}</div>`;
       numEl.innerHTML = `<span class="stb-digit">0.00</span>`;
       $('#stb-axis-a').textContent = '';
@@ -3018,8 +3065,7 @@ const sfx = () => {};
     root.style.setProperty('--stb-rr', (r + 3) + 'px');
     const totals = data.map(b => b.vals.reduce((s, v) => s + v, 0));
     const maxT = Math.max(1e-6, ...totals);
-    const maxE = Math.max(1e-6, ...data.map(b => b.esc));
-    const scale = (CH - LIFT - 2 - SEG_GAP * (STB_CATS.length - 1)) / maxT;
+    const scale = (CH - LIFT - 2 - SEG_GAP * Math.max(0, cats.length - 1)) / maxT;
     const layout = data.map(b => {
       let y = 0;
       const segs = b.vals.map(v => {
@@ -3029,7 +3075,7 @@ const sfx = () => {};
         y += h + SEG_GAP;
         return s;
       });
-      return { segs, top: y > 0 ? Math.max(0, y - SEG_GAP) : 0, esc: b.esc > 0 ? Math.max(2, (b.esc / maxE) * (BH - LIFT - 2)) : 0 };
+      return { segs, top: y > 0 ? Math.max(0, y - SEG_GAP) : 0 };
     });
     const total = totals.reduce((s, v) => s + v, 0);
     numEl.innerHTML = [...money(total)].map((ch, i) =>
@@ -3038,34 +3084,33 @@ const sfx = () => {};
     $('#stb-axis-a').textContent = data[0].short;
     $('#stb-axis-b').textContent = data[n - 1].short;
     const existingCols = plot.querySelectorAll('.stb-col').length === n && plot.querySelector('.stb-ring');
+    const canReuse = reuse && existingCols && stbState.rs && stbState.rs.catKey === catKey;
     const applyBarGeom = () => {
       data.forEach((_, i) => {
         const col = layout[i];
         plot.querySelectorAll(`.stb-bar[data-col="${i}"]`).forEach((el, k) => {
-          el.style.bottom = (BH + 1 + LIFT + col.segs[k].bottom) + 'px';
+          el.style.bottom = (1 + LIFT + col.segs[k].bottom) + 'px';
           el.style.height = col.segs[k].h + 'px';
         });
-        const esc = plot.querySelector(`.stb-esc[data-col="${i}"]`);
-        if (esc) esc.style.height = col.esc + 'px';
       });
     };
-    if (reuse && existingCols) {
+    if (canReuse) {
       applyBarGeom();
     } else {
       let colsHtml = `<span class="stb-base" style="top:${CH}px"></span>`;
       data.forEach((_, i) => {
         const left = i * (bw + g);
         const segs = layout[i].segs.map((s, k) =>
-          `<span class="stb-bar" data-col="${i}" data-k="${k}" style="--c:var(--stb-c${k + 1});--i:${i};bottom:${BH + 1 + LIFT}px;height:0px"></span>`
+          `<span class="stb-bar" data-col="${i}" data-k="${k}" style="--c:${cats[k].color};--i:${i};bottom:${1 + LIFT}px;height:0px"></span>`
         ).join('');
         colsHtml += `<div class="stb-col" data-col="${i}" style="left:${left.toFixed(2)}px;width:${bw.toFixed(2)}px">
-          ${segs}<span class="stb-esc" data-col="${i}" style="top:${CH + 1 + LIFT}px;height:0px"></span>
+          ${segs}
         </div>`;
       });
       colsHtml += `<span class="stb-ring" id="stb-ring" aria-hidden="true" style="width:${(bw + 6).toFixed(2)}px;transform:translate(0px,0px);height:0px"></span>
         <div class="stb-tip" id="stb-tip" style="width:${TIP_W}px;transform:translate(0px,0px)" aria-hidden="true"></div>`;
       plot.innerHTML = colsHtml;
-      plot.style.height = (CH + 1 + BH) + 'px';
+      plot.style.height = (CH + 1) + 'px';
       requestAnimationFrame(() => requestAnimationFrame(() => { if (plot.isConnected) applyBarGeom(); }));
     }
     const ringEl = $('#stb-ring'), tipEl = $('#stb-tip');
@@ -3073,11 +3118,11 @@ const sfx = () => {};
     const ringY = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) ringEl.style.transform = `translate(${ringX.current().toFixed(2)}px, ${v.toFixed(2)}px)`; });
     const ringH = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) { ringEl.style.height = v.toFixed(2) + 'px'; } });
     const tipX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (tipEl) tipEl.style.transform = `translate(${v.toFixed(2)}px, 0px)`; });
-    stbState.rs = { data, totals, layout, bw, g, CH, BH, LIFT, TIP_W, CW, n, ringX, ringY, ringH, tipX, ringEl, tipEl, was: null, lastHeard: -1 };
+    stbState.rs = { data, totals, layout, bw, g, CH, LIFT, TIP_W, CW, n, cats, catKey, ringX, ringY, ringH, tipX, ringEl, tipEl, was: null, lastHeard: -1 };
     if (stbState.at !== null) {
       const at = Math.min(stbState.at, n - 1);
       const cur = data[at];
-      if (cur && (cur.vals.some(v => v > 0) || cur.esc > 0)) updateStbScrub(at);
+      if (cur && cur.vals.some(v => v > 0)) updateStbScrub(at);
       else updateStbScrub(null);
     }
   }
@@ -3093,7 +3138,7 @@ const sfx = () => {};
       return;
     }
     const hit = rs.data[idx];
-    if (!hit || ((rs.totals[idx] || 0) === 0 && !(hit.esc > 0))) {
+    if (!hit || (rs.totals[idx] || 0) === 0) {
       updateStbScrub(null);
       return;
     }
@@ -3106,7 +3151,7 @@ const sfx = () => {};
     const left = idx * (rs.bw + rs.g);
     const x = left - 3;
     const y = rs.CH - rs.LIFT - L.top - 3;
-    const h = L.top + rs.LIFT + 1 + rs.LIFT + L.esc + 6;
+    const h = L.top + rs.LIFT + 6;
     const right = left + rs.bw + 8;
     const tx = (right + rs.TIP_W <= rs.CW || left - 8 - rs.TIP_W < 0)
       ? Math.min(rs.CW - rs.TIP_W, right)
@@ -3115,12 +3160,11 @@ const sfx = () => {};
     rs.ringX.set(x, instant); rs.ringY.set(y, instant); rs.ringH.set(h, instant); rs.tipX.set(tx, instant);
     rs.was = idx;
     const cur = rs.data[idx];
-    const top2 = cur.vals.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 2);
+    const rows = cur.vals.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
     if (rs.tipEl) {
       rs.tipEl.innerHTML = `
         <div class="stb-tip-head"><span>${esc(cur.label)}</span><b>${money(rs.totals[idx])}</b></div>
-        ${top2.map(({ v, k }) => `<div class="stb-tip-row"><i style="--c:var(--stb-c${k + 1})"></i><span>${STB_CATS[k]}</span><b>${money(v)}</b></div>`).join('')}
-        ${cur.esc > 0 ? `<div class="stb-tip-row" data-esc><i></i><span>转账</span><b>${money(cur.esc)}</b></div>` : ''}`;
+        ${rows.map(({ v, k }) => `<div class="stb-tip-row"><i style="--c:${rs.cats[k].color}"></i><span>${esc(rs.cats[k].name)}</span><b>${money(v)}</b></div>`).join('')}`;
     }
     if (idx !== rs.lastHeard) {
       rs.lastHeard = idx;
@@ -3294,6 +3338,7 @@ const sfx = () => {};
   $$('[data-goto]').forEach(btn => btn.addEventListener('click', () => { setView(btn.dataset.goto); renderAll(); }));
   const stepMonth = delta => {
     state.month = shiftMonth(state.month, delta);
+    state.summaryYear = state.month.slice(0, 4);
     stbState.at = null;
     updateStbScrub(null);
     renderAll();
@@ -3301,6 +3346,22 @@ const sfx = () => {};
   };
   const monthPrev = $('#month-prev'); if (monthPrev) monthPrev.addEventListener('click', () => stepMonth(-1));
   const monthNext = $('#month-next'); if (monthNext) monthNext.addEventListener('click', () => stepMonth(1));
+  const stepSummaryYear = delta => {
+    const years = availableSummaryYears();
+    const cur = getSummaryYear();
+    const idx = years.indexOf(cur);
+    const next = idx >= 0 ? years[idx + delta] : null;
+    if (!next) return;
+    state.summaryYear = next;
+    balState.scrub = null;
+    sfx('tick', { volume: .24 });
+    renderMonthUI();
+    renderPeriodSummary();
+    renderBalanceCard();
+    renderRing();
+  };
+  const syPrev = $('#summary-year-prev'); if (syPrev) syPrev.addEventListener('click', e => { e.stopPropagation(); stepSummaryYear(-1); });
+  const syNext = $('#summary-year-next'); if (syNext) syNext.addEventListener('click', e => { e.stopPropagation(); stepSummaryYear(1); });
   $$('#summary-range button').forEach(btn => btn.addEventListener('click', () => {
     if (state.range === btn.dataset.range) return;
     state.range = btn.dataset.range;
@@ -3320,7 +3381,10 @@ const sfx = () => {};
   await refreshFromDb();
   if (state.transactions.length && !state.transactions.some(t => inMonth(t, state.month))) {
     const latest = state.transactions.map(t => monthKey(t.date)).filter(Boolean).sort().pop();
-    if (latest) state.month = latest;
+    if (latest) {
+      state.month = latest;
+      state.summaryYear = latest.slice(0, 4);
+    }
   }
 
   // 初始化各组件
@@ -4249,16 +4313,11 @@ const sfx = () => {};
 
   /* ══════════════ Stacked bars（复现 StackedBars） ══════════════ */
   .finance-root .stb{
-    --stb-c1: #17181a;
-    --stb-c2: color-mix(in srgb, #17181a 78%, #fff);
-    --stb-c3: color-mix(in srgb, #17181a 60%, #fff);
-    --stb-c4: color-mix(in srgb, #17181a 44%, #fff);
     --stb-soft: color-mix(in srgb, #17181a 72%, #fff);
     --stb-mute: color-mix(in srgb, #17181a 52%, #fff);
     --stb-faint: color-mix(in srgb, #17181a 32%, #fff);
     --stb-w6: rgba(23, 24, 26, .06);
     --stb-w12: rgba(23, 24, 26, .12);
-    --stb-alert: #17181a;
     --stb-r: 2.5px;
     --stb-rr: 5.5px;
     position: relative; box-sizing: border-box; width: 100%; padding: 18px 22px 16px;
@@ -4301,23 +4360,16 @@ const sfx = () => {};
   .finance-root .stb-plot{ position: relative; width: 100%; touch-action: none; cursor: crosshair; }
   .finance-root .stb-base{ position: absolute; left: 0; right: 0; height: 1px; background: var(--stb-w12); }
   .finance-root .stb-col{ position: absolute; top: 0; bottom: 0; }
-  .finance-root .stb-bar, .finance-root .stb-esc{
+  .finance-root .stb-bar{
     position: absolute; left: 0; right: 0; border-radius: var(--stb-r);
     transition:
       height 600ms cubic-bezier(.22, 1, .36, 1) calc(var(--i) * 14ms),
       bottom 600ms cubic-bezier(.22, 1, .36, 1) calc(var(--i) * 14ms),
       background-color 160ms ease;
-  }
-  .finance-root .stb-bar{ background-color: var(--c); }
-  .finance-root .stb-esc{ background-color: var(--stb-alert); }
-  .finance-root .stb[data-colour="off"] .stb-esc{
-    background-image: repeating-linear-gradient(-45deg, transparent 0 1.5px, #fff 1.5px 3px);
+    background-color: var(--c);
   }
   .finance-root .stb[data-scrub] .stb-col:not([data-on]) .stb-bar{
     background-color: color-mix(in srgb, var(--c) 38%, #fff);
-  }
-  .finance-root .stb[data-scrub] .stb-col:not([data-on]) .stb-esc{
-    background-color: color-mix(in srgb, var(--stb-alert) 38%, #fff);
   }
   .finance-root .stb-ring{
     position: absolute; top: 0; left: 0; box-sizing: border-box; border: 1.5px solid var(--stb-mute);
@@ -4325,21 +4377,19 @@ const sfx = () => {};
   }
   .finance-root .stb[data-scrub] .stb-ring{ opacity: 1; }
   .finance-root .stb-tip{
-    position: absolute; top: 0; left: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px;
-    padding: 8px 10px; border-radius: 10px; background: #fff;
-    border: 1px solid rgba(23, 24, 26, .1); font-size: 12px; line-height: 16px;
+    position: absolute; top: 0; left: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px;
+    padding: 5px 8px; border-radius: 8px; background: #fff;
+    border: 1px solid rgba(23, 24, 26, .1); font-size: 11px; line-height: 13px;
     pointer-events: none; opacity: 0; transition: opacity 160ms ease; z-index: 4;
     box-shadow: 0 6px 18px rgba(23, 24, 26, .07);
   }
   .finance-root .stb[data-scrub] .stb-tip{ opacity: 1; }
   .finance-root .stb-tip-head, .finance-root .stb-tip-row{ display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .finance-root .stb-tip-head{ justify-content: space-between; color: var(--stb-mute); margin-bottom: 2px; }
+  .finance-root .stb-tip-head{ justify-content: space-between; color: var(--stb-mute); margin-bottom: 0; }
   .finance-root .stb-tip b{ font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
   .finance-root .stb-tip-row span{ flex: 1; color: var(--stb-soft); }
   .finance-root .stb-tip-row b{ font-weight: 400; }
-  .finance-root .stb-tip-row i{ flex: none; width: 8px; height: 8px; border-radius: 2px; background-color: var(--c); }
-  .finance-root .stb-tip-row[data-esc] i{ background-color: var(--stb-alert); }
-  .finance-root .stb-tip-row[data-esc] i{ background-image: repeating-linear-gradient(-45deg, transparent 0 1.5px, #fff 1.5px 3px); }
+  .finance-root .stb-tip-row i{ flex: none; width: 7px; height: 7px; border-radius: 2px; background-color: var(--c); }
   .finance-root .stb-axis{
     display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; line-height: 14px;
     color: var(--stb-faint); font-variant-numeric: tabular-nums;
@@ -4647,18 +4697,7 @@ const sfx = () => {};
   .finance-root .fpr-mid-num{ font-size: 18px; line-height: 22px; margin-top: 1px; }
   .finance-root .fpr-num{ font-size: 14px; }
 
-  /* 支出节奏恢复颜色（Bencho colour 调色板） */
-  .finance-root .stb{
-    --stb-c1: #3d7bff;
-    --stb-c2: #d77bf2;
-    --stb-c3: #ff7a1a;
-    --stb-c4: #ffbe1a;
-    --stb-alert: #e5484d;
-  }
   .finance-root .stb-tip-row i{ border-radius: 2px; }
-  .finance-root .stb[data-colour="on"] .stb-esc{
-    background-image: none;
-  }
 
   @media (max-width: 1180px) {
     .finance-root .overview-grid{ grid-template-columns: 1fr; }
@@ -4830,6 +4869,19 @@ const sfx = () => {};
 
   .finance-root .summary-card .summary-head{ padding: 11px 14px 0; align-items: flex-start; }
   .finance-root .summary-title-area{ min-width: 0; cursor: pointer; }
+  .finance-root .summary-title-row{ display: flex; align-items: center; gap: 7px; min-width: 0; }
+  .finance-root .summary-year-nav{
+    display: inline-flex; align-items: center; height: 20px; padding: 0 2px; flex: none;
+    border-radius: 999px; background: var(--surface-2); color: var(--ink-4);
+    font-size: 10.5px; font-variant-numeric: tabular-nums; line-height: 1;
+  }
+  .finance-root .summary-year-nav b{ min-width: 27px; text-align: center; font-weight: 500; color: var(--ink-2); }
+  .finance-root .summary-year-nav button{
+    width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none;
+    color: var(--ink-4); display: grid; place-items: center; font-size: 12px; line-height: 1;
+  }
+  .finance-root .summary-year-nav button:hover:not(:disabled){ background: #fff; color: var(--ink); }
+  .finance-root .summary-year-nav button:disabled{ opacity: .28; cursor: default; }
   .finance-root .summary-head-actions{ display: flex; align-items: center; gap: 8px; flex: none; }
   .finance-root .summary-flip-btn{
     width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0;
