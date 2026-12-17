@@ -21,6 +21,8 @@ const { initSyncService } = require('./services/sync-service')
 
 let mainWindow = null
 let dbService = null
+let financeChangeTimer = null
+let lastFinanceDataVersion = null
 let aiService = null
 let opencodeKernel = null
 let opencodeUpdater = null
@@ -585,6 +587,28 @@ const createMainWindow = async () => {
   }
 
   return mainWindow
+}
+
+// 监听外部连接（例如 MCP Server 进程）对本地账本数据库的写入
+const startFinanceChangeWatcher = () => {
+  if (financeChangeTimer || !dbService || !dbService.db) return
+  try {
+    lastFinanceDataVersion = dbService.db.pragma('data_version', { simple: true })
+  } catch {
+    return
+  }
+  financeChangeTimer = setInterval(() => {
+    if (!dbService || !dbService.db) return
+    try {
+      const version = dbService.db.pragma('data_version', { simple: true })
+      if (version === lastFinanceDataVersion) return
+      lastFinanceDataVersion = version
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('finance:changed')
+      }
+    } catch { /* ignore */ }
+  }, 700)
+  if (typeof financeChangeTimer.unref === 'function') financeChangeTimer.unref()
 }
 
 // 初始化数据库
@@ -1388,6 +1412,7 @@ app.whenReady().then(async () => {
     initSyncService(dbService, SYNC_SERVER_URL)
     createAppMenu()
     await createMainWindow()
+    startFinanceChangeWatcher()
     reminderNotificationService = new ReminderNotificationService(dbService)
     reminderNotificationService.start(() => mainWindow)
   } catch (err) {
@@ -1404,6 +1429,10 @@ app.whenReady().then(async () => {
 })
 
 app.on('before-quit', () => {
+  if (financeChangeTimer) {
+    clearInterval(financeChangeTimer)
+    financeChangeTimer = null
+  }
   try { opencodeKernel?.dispose() } catch { /* ignore */ }
 })
 

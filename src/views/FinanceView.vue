@@ -150,7 +150,7 @@
             <div class="stb" id="stb" aria-label="支出节奏">
             <div class="stb-head">
             <div class="stb-titles">
-            <div class="stb-title">支出节奏</div>
+            <div class="stb-title" title="柱高按对数刻度平衡显示 · 点击色块查看当天流水">支出节奏</div>
             </div>
             <div class="stb-seg-ctl" id="stb-ctl" data-mode="Day" role="tablist">
             <span class="stb-thumb" aria-hidden="true"></span>
@@ -534,10 +534,13 @@
 </template>
 
 <script setup>
-import { onMounted } from 'vue'
+import { onMounted, onBeforeUnmount } from 'vue'
+
+let disposeFinanceEvents = null
 
 onMounted(async () => {
 const sfx = () => {};
+let financeChangedTimer = 0;
 
   /* ══════════════ 颜色 ══════════════ */
   const TAG_COLORS = {
@@ -655,6 +658,8 @@ const sfx = () => {};
     filterAccount: 'all',
     filterCategory: 'all',
     filterTag: 'all',
+    dateFrom: '',
+    dateTo: '',
     search: '',
     accounts: [],
     tags: [],
@@ -967,6 +972,7 @@ const sfx = () => {};
         state.filterAccount = state.filterAccount === id ? 'all' : id;
         state.filterCategory = 'all';
         state.filterTag = 'all';
+        state.dateFrom = ''; state.dateTo = '';
         state.txType = 'all';
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
         setView('ledger');
@@ -1222,6 +1228,7 @@ const sfx = () => {};
       state.filterCategory = entry.name === '其他' ? 'all' : entry.name;
       state.filterAccount = 'all';
       state.filterTag = 'all';
+      state.dateFrom = ''; state.dateTo = '';
       state.txType = entry.name === '其他' ? 'all' : 'expense';
       if (mode === 'year') {
         const latest = state.transactions
@@ -1294,6 +1301,7 @@ const sfx = () => {};
         state.filterTag = btn.dataset.quickTag;
         state.filterAccount = 'all';
         state.filterCategory = 'all';
+        state.dateFrom = ''; state.dateTo = '';
         state.txType = 'all';
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
         setView('ledger');
@@ -1308,6 +1316,9 @@ const sfx = () => {};
     return state.transactions
       .filter(t => {
         if (!inMonth(t)) return false;
+        const dateKey = String(t.date || '').slice(0, 10);
+        if (state.dateFrom && dateKey < state.dateFrom) return false;
+        if (state.dateTo && dateKey > state.dateTo) return false;
         if (state.txType !== 'all' && t.type !== state.txType) return false;
         if (state.filterAccount !== 'all' && t.accountId !== state.filterAccount && t.toAccountId !== state.filterAccount) return false;
         if (state.filterCategory !== 'all' && t.category !== state.filterCategory) return false;
@@ -1514,6 +1525,7 @@ const sfx = () => {};
     </table>`;
     tableWrap.querySelectorAll('[data-sum-month]').forEach(tr => tr.addEventListener('click', () => {
       state.month = tr.dataset.sumMonth;
+      state.dateFrom = ''; state.dateTo = '';
       stbState.at = null;
       updateStbScrub(null);
       renderAll();
@@ -2013,6 +2025,10 @@ const sfx = () => {};
     if (state.filterAccount !== 'all') chips.push({ key: 'account', text: '账户：' + (accountById(state.filterAccount)?.name || '') });
     if (state.filterCategory !== 'all') chips.push({ key: 'category', text: '分类：' + state.filterCategory });
     if (state.filterTag !== 'all') chips.push({ key: 'tag', text: '标签：' + (tagById(state.filterTag)?.name || '') });
+    if (state.dateFrom) {
+      const dateTxt = state.dateTo && state.dateTo !== state.dateFrom ? `${state.dateFrom} – ${state.dateTo}` : state.dateFrom;
+      chips.push({ key: 'date', text: '日期：' + dateTxt });
+    }
     if (state.search.trim()) chips.push({ key: 'search', text: '搜索：' + state.search.trim() });
     $('#active-filter-tags').innerHTML = chips.map(c => `<span class="active-tag">${esc(c.text)} <button data-clear="${c.key}" aria-label="移除筛选">×</button></span>`).join('');
     $$('#active-filter-tags [data-clear]').forEach(btn => {
@@ -2021,6 +2037,7 @@ const sfx = () => {};
         if (k === 'account') state.filterAccount = 'all';
         if (k === 'category') state.filterCategory = 'all';
         if (k === 'tag') state.filterTag = 'all';
+        if (k === 'date') { state.dateFrom = ''; state.dateTo = ''; }
         if (k === 'search') { state.search = ''; $('#search-input').value = ''; }
         renderAll();
       });
@@ -2275,6 +2292,7 @@ const sfx = () => {};
         state.filterTag = btn.dataset.tagView;
         state.filterAccount = 'all';
         state.filterCategory = 'all';
+        state.dateFrom = ''; state.dateTo = '';
         state.txType = 'all';
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
         setView('ledger');
@@ -2331,6 +2349,7 @@ const sfx = () => {};
     renderCategories();
     renderTags();
     updateSegThumb($('#type-tabs'));
+    if (state.view === 'overview') renderStackedBars(false, true);
   }
 
   /* ══════════════ 弹层通用 ══════════════ */
@@ -2535,6 +2554,7 @@ const sfx = () => {};
       }
       state.month = monthKey(date);
       state.summaryYear = state.month.slice(0, 4);
+      state.dateFrom = ''; state.dateTo = '';
       closeOverlays();
       renderAll();
       if (state.view === 'overview') renderStackedBars(true, true);
@@ -2998,7 +3018,7 @@ const sfx = () => {};
       for (let i = 0; i < days; i++) {
         const ms = monthStart + i * DAY;
         const key = new Date(ms).toISOString().slice(0, 10);
-        out.push({ startMs: ms, endMs: ms, key, vals: emptyVals(), label: fmtD(ms), short: fmtD(ms) });
+        out.push({ startMs: ms, endMs: ms, key, dateFrom: key, dateTo: key, vals: emptyVals(), label: fmtD(ms), short: fmtD(ms) });
       }
     } else {
       for (let i = 0; i < days; i += 7) {
@@ -3007,7 +3027,12 @@ const sfx = () => {};
         const label = new Date(startMs).getUTCMonth() === new Date(endMs).getUTCMonth()
           ? `${fmtD(startMs)} – ${new Date(endMs).getUTCDate()}`
           : `${fmtD(startMs)} – ${fmtD(endMs)}`;
-        out.push({ startMs, endMs, vals: emptyVals(), label, short: fmtD(startMs) });
+        out.push({
+          startMs, endMs,
+          dateFrom: new Date(startMs).toISOString().slice(0, 10),
+          dateTo: new Date(endMs).toISOString().slice(0, 10),
+          vals: emptyVals(), label, short: fmtD(startMs)
+        });
       }
     }
     const dayIndex = new Map();
@@ -3039,7 +3064,7 @@ const sfx = () => {};
     if (!root || !plot || !numEl) return;
     const isFuture = state.month > TODAY_MONTH;
     const CW = Math.max(220, plot.clientWidth || plot.getBoundingClientRect().width || 720);
-    const CH = 88, LIFT = 2, SEG_GAP = 2, TIP_W = 124;
+    const CH = 102, LIFT = 2, SEG_GAP = 2, TIP_W = 124;
     const cats = isFuture ? [] : stbCategories();
     const catKey = cats.map(c => c.name).join('|');
     const data = isFuture ? [] : makeStbBars(stbState.mode, cats);
@@ -3064,13 +3089,49 @@ const sfx = () => {};
     root.style.setProperty('--stb-r', r + 'px');
     root.style.setProperty('--stb-rr', (r + 3) + 'px');
     const totals = data.map(b => b.vals.reduce((s, v) => s + v, 0));
-    const maxT = Math.max(1e-6, ...totals);
-    const scale = (CH - LIFT - 2 - SEG_GAP * Math.max(0, cats.length - 1)) / maxT;
-    const layout = data.map(b => {
+    const maxLog = Math.max(1e-6, ...totals.map(v => Math.log1p(v || 0)));
+    const maxBarHeight = CH - LIFT - 2;
+    const distributeHeights = (vals, budget) => {
+      const heights = vals.map(() => 0);
+      let unresolved = vals.map((v, k) => ({ v, k })).filter(x => x.v > 0);
+      if (!unresolved.length) return heights;
+      let remaining = Math.max(budget, unresolved.length * 2);
+      while (unresolved.length) {
+        const sumV = unresolved.reduce((s, x) => s + x.v, 0) || 1;
+        const next = [];
+        let fixed = false;
+        for (const item of unresolved) {
+          const h = remaining * item.v / sumV;
+          if (h < 2) {
+            heights[item.k] = 2;
+            remaining -= 2;
+            fixed = true;
+          } else {
+            next.push(item);
+          }
+        }
+        if (!fixed) {
+          const nextSum = next.reduce((s, x) => s + x.v, 0) || 1;
+          for (const item of next) heights[item.k] = remaining * item.v / nextSum;
+          break;
+        }
+        unresolved = next;
+      }
+      return heights;
+    };
+    const layout = data.map((b, i) => {
+      const total = totals[i] || 0;
+      const posCount = b.vals.filter(v => v > 0).length;
+      if (!(total > 0) || !posCount) {
+        return { segs: b.vals.map(() => ({ bottom: 0, h: 0 })), top: 0 };
+      }
+      const dayHeight = (Math.log1p(total) / maxLog) * maxBarHeight;
+      const segmentBudget = Math.max(posCount * 2, dayHeight - SEG_GAP * (posCount - 1));
+      const heights = distributeHeights(b.vals, segmentBudget);
       let y = 0;
-      const segs = b.vals.map(v => {
+      const segs = b.vals.map((v, k) => {
         if (!(v > 0)) return { bottom: y, h: 0 };
-        const h = Math.max(2, v * scale);
+        const h = heights[k];
         const s = { bottom: y, h };
         y += h + SEG_GAP;
         return s;
@@ -3150,7 +3211,7 @@ const sfx = () => {};
     const L = rs.layout[idx];
     const left = idx * (rs.bw + rs.g);
     const x = left - 3;
-    const y = rs.CH - rs.LIFT - L.top - 3;
+    const y = Math.max(0, rs.CH - rs.LIFT - L.top - 3);
     const h = L.top + rs.LIFT + 6;
     const right = left + rs.bw + 8;
     const tx = (right + rs.TIP_W <= rs.CW || left - 8 - rs.TIP_W < 0)
@@ -3181,17 +3242,53 @@ const sfx = () => {};
       const i = Math.floor(((e.clientX - b.left) / b.width) * stbState.n);
       return Math.max(0, Math.min(stbState.n - 1, i));
     };
+    let pointerDown = null;
+    let dragged = false;
     plot.addEventListener('pointerdown', e => {
+      dragged = false;
+      pointerDown = { x: e.clientX, y: e.clientY };
       try { plot.setPointerCapture(e.pointerId); } catch (err) {}
       updateStbScrub(pick(e));
     });
-    plot.addEventListener('pointermove', e => { updateStbScrub(pick(e)); });
+    plot.addEventListener('pointermove', e => {
+      if (pointerDown && (Math.abs(e.clientX - pointerDown.x) > 4 || Math.abs(e.clientY - pointerDown.y) > 4)) dragged = true;
+      updateStbScrub(pick(e));
+    });
     plot.addEventListener('pointerup', e => {
+      pointerDown = null;
       try { plot.releasePointerCapture(e.pointerId); } catch (err) {}
       if (e.pointerType !== 'mouse') updateStbScrub(null);
     });
-    plot.addEventListener('pointercancel', () => updateStbScrub(null));
+    plot.addEventListener('pointercancel', () => { pointerDown = null; dragged = false; updateStbScrub(null); });
     plot.addEventListener('pointerleave', () => updateStbScrub(null));
+    plot.addEventListener('click', e => {
+      if (dragged) { dragged = false; return; }
+      const rs = stbState.rs;
+      if (!rs) return;
+      const idx = pick(e);
+      if (idx === null || !((rs.totals[idx] || 0) > 0)) return;
+      const bar = rs.data[idx];
+      if (!bar) return;
+      const from = bar.dateFrom || bar.key;
+      const to = bar.dateTo || from;
+      if (!from) return;
+      state.month = monthKey(from);
+      state.summaryYear = state.month.slice(0, 4);
+      state.dateFrom = from;
+      state.dateTo = to;
+      state.filterAccount = 'all';
+      state.filterCategory = 'all';
+      state.filterTag = 'all';
+      state.txType = 'all';
+      state.search = '';
+      const searchInput = $('#search-input'); if (searchInput) searchInput.value = '';
+      $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
+      sfx('latch', { volume: .34 });
+      stbState.at = null;
+      updateStbScrub(null);
+      setView('ledger');
+      renderAll();
+    });
     ctl.querySelectorAll('.stb-tab').forEach(btn => {
       btn.addEventListener('click', () => {
         const mode = btn.dataset.stbmode;
@@ -3243,7 +3340,8 @@ const sfx = () => {};
       view.dataset.phase = 'work';
       setDots(10);
       clearTimeout(workTimer);
-      workTimer = setTimeout(() => {
+      workTimer = setTimeout(async () => {
+        try { await refreshFromDb(); } catch (err) { /* noop */ }
         sfx('landed', { volume: .45 });
         phase = 'idle';
         view.removeAttribute('data-phase');
@@ -3326,6 +3424,7 @@ const sfx = () => {};
   $('#filter-tag').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterTag = e.target.value; renderAll(); });
   $('#clear-filters').addEventListener('click', () => {
     state.filterAccount = 'all'; state.filterCategory = 'all'; state.filterTag = 'all';
+    state.dateFrom = ''; state.dateTo = '';
     state.search = ''; $('#search-input').value = '';
     renderAll();
   });
@@ -3339,6 +3438,7 @@ const sfx = () => {};
   const stepMonth = delta => {
     state.month = shiftMonth(state.month, delta);
     state.summaryYear = state.month.slice(0, 4);
+    state.dateFrom = ''; state.dateTo = '';
     stbState.at = null;
     updateStbScrub(null);
     renderAll();
@@ -3401,6 +3501,26 @@ const sfx = () => {};
   renderAll();
   syncDockActive(state.view);
   requestAnimationFrame(() => { updateSegThumb($('#type-tabs')); renderStackedBars(false); syncLabelInputs(); });
+
+  const onFinanceChanged = () => {
+    clearTimeout(financeChangedTimer);
+    financeChangedTimer = window.setTimeout(async () => {
+      try { await refreshFromDb(); } catch (err) { /* noop */ }
+      renderAll();
+    }, 120);
+  };
+  const offFinanceChanged = window.electronAPI?.onFinanceChanged?.(onFinanceChanged);
+  disposeFinanceEvents = () => {
+    clearTimeout(financeChangedTimer);
+    if (typeof offFinanceChanged === 'function') offFinanceChanged();
+  };
+})
+
+onBeforeUnmount(() => {
+  if (disposeFinanceEvents) {
+    disposeFinanceEvents();
+    disposeFinanceEvents = null;
+  }
 })
 </script>
 
@@ -4797,6 +4917,7 @@ const sfx = () => {};
 
   .finance-root .top-grid .stb{ padding: 11px 14px 8px; }
   .finance-root .top-grid .stb-head{ align-items: flex-start; }
+  .finance-root .top-grid .stb-plot{ margin-top: 4px; }
   .finance-root .stb-title{
     margin: 0; font-family: var(--font-ui); font-size: 13px; font-weight: 500;
     letter-spacing: -.01em; line-height: 1.4; color: var(--ink);

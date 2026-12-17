@@ -152,6 +152,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   createFinanceTag: (data) => ipcRenderer.invoke('finance:createTag', data),
   updateFinanceTag: (id, data) => ipcRenderer.invoke('finance:updateTag', id, data),
   deleteFinanceTag: (id) => ipcRenderer.invoke('finance:deleteTag', id),
+  onFinanceChanged: (callback) => {
+    const listener = () => callback()
+    ipcRenderer.on('finance:changed', listener)
+    return () => ipcRenderer.removeListener('finance:changed', listener)
+  },
 
   // ===== 应用更新 =====
   getAppVersion: () => ipcRenderer.invoke('update:version'),
