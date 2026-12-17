@@ -338,6 +338,7 @@
           <div id="cat-sub-manage">
             <div class="cat-cols" id="cat-cols"></div>
           </div>
+          <div id="cat-sub-detail" class="catdetail" hidden></div>
           <div id="cat-sub-stats" class="catstats" hidden>
             <div class="catstats-toolbar">
               <div class="seg catstats-seg" id="catstats-mode" role="tablist" aria-label="统计周期">
@@ -540,6 +541,7 @@ let disposeFinanceEvents = null
 onMounted(async () => {
 const sfx = () => {};
 let financeChangedTimer = 0;
+let ledgerAnimKey = '';
 
   /* ══════════════ 颜色 ══════════════ */
   const CAT_COLORS = {
@@ -678,6 +680,7 @@ let financeChangedTimer = 0;
     catStatsKind: 'expense',
     catStatsMonth: TODAY_MONTH,
     catStatsYear: TODAY_MONTH.slice(0, 4),
+    catDetail: null,
     transactions: []
   };
 
@@ -1310,7 +1313,7 @@ let financeChangedTimer = 0;
       .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
   }
 
-  function rowHtml(t) {
+  function rowHtml(t, animIdx = 0) {
     const acct = accountById(t.accountId);
     const toAcct = t.toAccountId ? accountById(t.toAccountId) : null;
     let amtHtml, amtClass = '';
@@ -1324,7 +1327,7 @@ let financeChangedTimer = 0;
       ? `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)} <span class="faint">→</span> ${esc(toAcct.name)}</span>`
       : `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)}</span>`;
     return `
-      <tr class="row" data-id="${t.id}">
+      <tr class="row" data-id="${t.id}" style="--i:${animIdx}">
         <td class="time">${t.time || ''}</td>
         <td class="desc">
           <b>${esc(t.desc)}</b>
@@ -1351,14 +1354,25 @@ let financeChangedTimer = 0;
     const sumExp = list.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
     const sumInc = list.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
     const sumNet = sumInc - sumExp;
-    const sumExpEl = $('#sum-exp'); if (sumExpEl) sumExpEl.textContent = money(sumExp);
-    const sumIncEl = $('#sum-inc'); if (sumIncEl) sumIncEl.textContent = money(sumInc);
+    const sumExpEl = $('#sum-exp');
+    if (sumExpEl) springSet(sumExpEl, sumExp, v => money(v));
+    const sumIncEl = $('#sum-inc');
+    if (sumIncEl) springSet(sumIncEl, sumInc, v => money(v));
     const sumNetEl = $('#sum-net');
     if (sumNetEl) {
-      sumNetEl.textContent = (sumNet >= 0 ? '+' : '−') + money(Math.abs(sumNet));
+      springSet(sumNetEl, sumNet, v => (v >= 0 ? '+' : '−') + money(Math.abs(v)));
       sumNetEl.className = sumNet > 0 ? 'pos' : sumNet < 0 ? 'neg' : '';
     }
     const wrap = $('#ledger-wrap');
+    const sig = [
+      state.view, state.month, state.txType, state.filterAccount, state.filterCategory,
+      state.dateFrom, state.dateTo, list.length,
+      list.length ? list[0].id : '', list.length ? list[list.length - 1].id : '',
+      Math.round(sumExp * 100), Math.round(sumInc * 100)
+    ].join('|');
+    const animate = sig !== ledgerAnimKey;
+    ledgerAnimKey = sig;
+    wrap.classList.toggle('ledger-anim', animate);
     if (!list.length) {
       wrap.innerHTML = `<div class="empty"><b>没有符合条件的流水</b>调整筛选条件，或点右上角「记一笔」新增一条。</div>`;
     } else {
@@ -1368,6 +1382,8 @@ let financeChangedTimer = 0;
         groups.get(t.date).push(t);
       }
       let body = '';
+      let animIdx = 0;
+      const nextDelay = () => Math.min(animIdx++, 14);
       for (const [date, items] of groups) {
         const exp = items.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
         const inc = items.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
@@ -1376,8 +1392,8 @@ let financeChangedTimer = 0;
         if (inc) stats.push(`收入 ${money(inc)}`);
         const d = new Date(date + 'T00:00:00');
         const label = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${weekday(date)}`;
-        body += `<tr class="date-row"><td colspan="6">${label}<span class="stats">${stats.join(' · ')}</span></td></tr>`;
-        body += items.map(rowHtml).join('');
+        body += `<tr class="date-row" style="--i:${nextDelay()}"><td colspan="6">${label}<span class="stats">${stats.join(' · ')}</span></td></tr>`;
+        body += items.map(t => rowHtml(t, nextDelay())).join('');
       }
       wrap.innerHTML = `
         <table class="ledger">
@@ -2364,7 +2380,7 @@ let financeChangedTimer = 0;
       const pct = data.total > 0 ? (row.amount / data.total) * 100 : 0;
       const pctTxt = pct >= 10 ? pct.toFixed(0) : pct.toFixed(1);
       return `
-        <div class="catstat-row" style="--i:${i};--c:${row.color}">
+        <div class="catstat-row" role="button" tabindex="0" aria-label="查看${esc(row.name)}${data.kindLabel}明细" style="--i:${i};--c:${row.color}">
           <div class="catstat-main">
             <span class="catstat-rank">${i + 1}</span>
             <span class="catstat-ic" style="color:${categoryTextColor(row.name, data.kind)}">${categoryIconSvg(data.kind, row.name)}</span>
@@ -2372,21 +2388,205 @@ let financeChangedTimer = 0;
             <span class="catstat-count">${row.count} 笔</span>
             <span class="catstat-amt">¥${money(row.amount)}</span>
             <span class="catstat-pct">${pctTxt}%</span>
+            <span class="catstat-go" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></svg></span>
           </div>
           <div class="catstat-bar"><i style="width:${pct.toFixed(2)}%"></i></div>
         </div>`;
     }).join('');
+    const periodKey = data.mode === 'year' ? String(state.catStatsYear) : String(state.catStatsMonth);
+    listEl.querySelectorAll('.catstat-row').forEach((el, i) => {
+      const row = data.rows[i];
+      if (!row) return;
+      const open = () => openCategoryDetail(row.name, data.kind, data.mode, periodKey);
+      el.addEventListener('click', open);
+      el.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+      });
+    });
+  }
+
+  /* ══════════════ 分类明细子页面 ══════════════ */
+  function scrollCategoriesTop() {
+    const view = $('#view-categories');
+    if (!view) return;
+    const rect = view.getBoundingClientRect();
+    if (rect.top < 0 || rect.top > window.innerHeight * 0.4) {
+      const top = window.scrollY + rect.top - 76;
+      window.scrollTo({ top: Math.max(0, top), behavior: REDUCE_MOTION ? 'auto' : 'smooth' });
+    }
+  }
+
+  function openCategoryDetail(name, kind, mode, periodKey) {
+    state.catDetail = { name, kind, mode, periodKey };
+    state.categorySub = 'stats';
+    sfx('tick', { volume: .26 });
+    renderCategorySubtabs();
+    scrollCategoriesTop();
+  }
+
+  function closeCategoryDetail() {
+    if (!state.catDetail) return;
+    state.catDetail = null;
+    state.categorySub = 'stats';
+    sfx('tick', { volume: .22 });
+    renderCategorySubtabs();
+    scrollCategoriesTop();
+  }
+
+  function categoryDetailData() {
+    const detail = state.catDetail;
+    if (!detail) return null;
+    const kind = detail.kind === 'income' ? 'income' : 'expense';
+    const kindLabel = kind === 'income' ? '收入' : '支出';
+    const mode = detail.mode === 'year' ? 'year' : 'month';
+    const periodKey = String(detail.periodKey || '');
+    const periodLabel = mode === 'year'
+      ? `${periodKey} 年`
+      : (() => { const [y, m] = periodKey.split('-'); return `${y} 年 ${Number(m)} 月`; })();
+    const list = state.transactions.filter(t => {
+      if (t.type !== kind) return false;
+      if ((t.category || '未分类') !== detail.name) return false;
+      const d = String(t.date || '');
+      return mode === 'year' ? d.startsWith(periodKey) : d.slice(0, 7) === periodKey;
+    }).sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')) || b.id - a.id);
+    const total = list.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+    const count = list.length;
+    const days = new Set(list.map(t => String(t.date || '').slice(0, 10))).size;
+    let avg = 0;
+    if (mode === 'year') avg = total / 12;
+    else {
+      const [y, m] = periodKey.split('-').map(Number);
+      avg = total / Math.max(1, new Date(y, m, 0).getDate());
+    }
+    const maxTx = list.reduce((m, t) => (!m || t.amount > m.amount ? t : m), null);
+    return {
+      name: detail.name, kind, kindLabel, mode, periodKey, periodLabel,
+      list, total, count, days, avg, maxTx,
+      color: categoryColor(detail.name, kind)
+    };
+  }
+
+  function renderCategoryDetail() {
+    const el = $('#cat-sub-detail');
+    if (!el) return;
+    const data = categoryDetailData();
+    if (!data) { el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    const textColor = categoryTextColor(data.name, data.kind);
+    let listHtml = '';
+    if (!data.list.length) {
+      listHtml = `<div class="catstats-empty"><b>该周期暂无${esc(data.name)}${data.kindLabel}记录</b><span>返回分类统计查看其他分类或周期</span></div>`;
+    } else {
+      const groups = new Map();
+      for (const t of data.list) {
+        const key = String(t.date || '').slice(0, 10);
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(t);
+      }
+      let body = '';
+      let animIdx = 0;
+      const nextDelay = () => Math.min(animIdx++, 14);
+      for (const [date, items] of groups) {
+        const dayTotal = items.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+        const d = new Date(date + 'T00:00:00');
+        const label = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${weekday(date)}`;
+        body += `<tr class="date-row" style="--i:${nextDelay()}"><td colspan="4">${label}<span class="stats">${items.length} 笔 · ${data.kindLabel} ${money(dayTotal)}</span></td></tr>`;
+        body += items.map(t => {
+          const acct = accountById(t.accountId);
+          const acctHtml = acct ? `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)}</span>` : '<span class="faint">—</span>';
+          const sign = t.type === 'income' ? '+' : '−';
+          const amtClass = t.type === 'income' ? 'pos' : 'neg';
+          return `<tr class="row" data-detail-tx="${t.id}" style="--i:${nextDelay()}">
+            <td class="time">${esc(t.time || '—')}</td>
+            <td class="desc"><b>${esc(t.desc || '未命名')}</b>${t.note ? `<span class="note">${esc(t.note)}</span>` : ''}</td>
+            <td>${acctHtml}</td>
+            <td class="amt"><span class="${amtClass}">${sign}${money(t.amount)}</span></td>
+          </tr>`;
+        }).join('');
+      }
+      listHtml = `<table class="ledger detail-ledger"><thead><tr><th>时间</th><th>说明</th><th>账户</th><th class="r">金额</th></tr></thead><tbody>${body}</tbody></table>`;
+    }
+    const avgLabel = data.mode === 'year' ? '月均' : '日均';
+    const avgHint = data.mode === 'year' ? '按 12 个月分摊' : '按当月自然日分摊';
+    el.innerHTML = `
+      <div class="catdetail-top">
+        <button type="button" class="catdetail-back" id="catdetail-back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg>
+          返回分类统计
+        </button>
+        <span class="catdetail-crumb">分类统计 <i>/</i> <b>${esc(data.name)}</b></span>
+      </div>
+      <div class="catdetail-hero" style="--c:${data.color}">
+        <span class="catdetail-ic" style="color:${textColor}">${categoryIconSvg(data.kind, data.name)}</span>
+        <div class="catdetail-hero-main">
+          <h3>${esc(data.name)}</h3>
+          <p>${data.kindLabel}明细 · ${esc(data.periodLabel)} · ${data.count} 笔${data.days ? ` · 分布于 ${data.days} 天` : ''}</p>
+        </div>
+        <span class="catdetail-tag" style="color:${textColor};background:color-mix(in srgb, ${data.color} 12%, #fff)">${data.kindLabel} · ${data.mode === 'year' ? '年度' : '月度'}</span>
+      </div>
+      <div class="catstats-cards" id="catdetail-cards">
+        <div class="catstat-card" style="--i:0">
+          <span class="catstat-card-k">${data.kindLabel}合计</span>
+          <b class="catstat-card-v" data-detail-v="total">¥${money(data.total)}</b>
+          <small>${esc(data.periodLabel)}</small>
+        </div>
+        <div class="catstat-card" style="--i:1">
+          <span class="catstat-card-k">交易笔数</span>
+          <b class="catstat-card-v" data-detail-v="count">${data.count} 笔</b>
+          <small>${data.days ? `分布于 ${data.days} 天` : (data.mode === 'year' ? '年度累计' : '当月合计')}</small>
+        </div>
+        <div class="catstat-card" style="--i:2">
+          <span class="catstat-card-k">${avgLabel}</span>
+          <b class="catstat-card-v" data-detail-v="avg">¥${money(data.avg)}</b>
+          <small>${avgHint}</small>
+        </div>
+        <div class="catstat-card" style="--i:3">
+          <span class="catstat-card-k">单笔最高</span>
+          <b class="catstat-card-v" data-detail-v="max">¥${money(data.maxTx ? data.maxTx.amount : 0)}</b>
+          <small>${data.maxTx ? esc(data.maxTx.desc || '未命名') : '暂无记录'}</small>
+        </div>
+      </div>
+      <div class="panel catdetail-panel">
+        <div class="catstats-head">
+          <div>
+            <h3>${esc(data.name)} · ${data.kindLabel}明细</h3>
+            <p>${esc(data.periodLabel)} · 点击任意流水可编辑</p>
+          </div>
+          <span class="catstats-head-meta">共 ${data.count} 笔</span>
+        </div>
+        <div class="catdetail-list">${listHtml}</div>
+        ${data.list.length ? `<div class="ledger-foot"><span>显示 ${data.count} 笔${data.kindLabel}</span><span>${esc(data.periodLabel)}</span></div>` : ''}
+      </div>`;
+    const back = el.querySelector('#catdetail-back');
+    if (back) back.addEventListener('click', closeCategoryDetail);
+    const totalEl = el.querySelector('[data-detail-v="total"]');
+    if (totalEl) { totalEl.textContent = '¥0.00'; springSet(totalEl, data.total, v => '¥' + money(v)); }
+    const countEl = el.querySelector('[data-detail-v="count"]');
+    if (countEl) { countEl.textContent = '0 笔'; springSet(countEl, data.count, v => Math.round(v).toLocaleString('zh-CN') + ' 笔'); }
+    const avgEl = el.querySelector('[data-detail-v="avg"]');
+    if (avgEl) { avgEl.textContent = '¥0.00'; springSet(avgEl, data.avg, v => '¥' + money(v)); }
+    const maxEl = el.querySelector('[data-detail-v="max"]');
+    if (maxEl) { maxEl.textContent = '¥0.00'; springSet(maxEl, data.maxTx ? data.maxTx.amount : 0, v => '¥' + money(v)); }
+    el.querySelectorAll('[data-detail-tx]').forEach(tr => {
+      tr.addEventListener('click', () => openQuickModal(Number(tr.dataset.detailTx)));
+    });
   }
 
   function renderCategorySubtabs() {
     const isStats = state.categorySub === 'stats';
+    const detail = isStats ? state.catDetail : null;
     $$('#cat-subtabs button').forEach(btn => btn.classList.toggle('on', btn.dataset.catsub === state.categorySub));
     const manage = $('#cat-sub-manage');
     const stats = $('#cat-sub-stats');
+    const detailEl = $('#cat-sub-detail');
     if (manage) manage.hidden = isStats;
-    if (stats) stats.hidden = !isStats;
+    if (stats) stats.hidden = !isStats || !!detail;
+    if (detailEl) detailEl.hidden = !detail;
     updateSegThumb($('#cat-subtabs'));
-    if (isStats) {
+    if (isStats && detail) {
+      renderCategoryDetail();
+    } else if (isStats) {
+      if (detailEl) { detailEl.hidden = true; detailEl.innerHTML = ''; }
       renderCategoryStats();
       requestAnimationFrame(() => {
         updateSegThumb($('#catstats-mode'));
@@ -2398,6 +2598,7 @@ let financeChangedTimer = 0;
   /* ══════════════ 视图切换 ══════════════ */
   function setView(view) {
     if (view !== 'overview') { stbState.at = null; updateStbScrub(null); }
+    if (view !== 'categories' && state.catDetail) state.catDetail = null;
     state.view = view;
     const topbar = $('.topbar');
     if (topbar) topbar.classList.toggle('is-hidden', view === 'accounts' || view === 'categories');
@@ -2451,7 +2652,10 @@ let financeChangedTimer = 0;
   $$('[data-close]').forEach(b => b.addEventListener('click', closeOverlays));
   $$('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) closeOverlays(); }));
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') closeOverlays();
+    if (e.key === 'Escape') {
+      if ($('.overlay.on')) closeOverlays();
+      else if (state.view === 'categories' && state.catDetail) closeCategoryDetail();
+    }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#search-input').focus(); }
   });
 
@@ -2689,8 +2893,10 @@ let financeChangedTimer = 0;
 
   /* ══════════════ 分类页 subtab / 统计交互 ══════════════ */
   $$('#cat-subtabs button').forEach(btn => btn.addEventListener('click', () => {
-    if (state.categorySub === btn.dataset.catsub) return;
-    state.categorySub = btn.dataset.catsub;
+    const next = btn.dataset.catsub;
+    if (state.categorySub === next && !state.catDetail) return;
+    state.categorySub = next;
+    state.catDetail = null;
     sfx('tick', { volume: .26 });
     renderCategorySubtabs();
   }));
@@ -5318,5 +5524,66 @@ onBeforeUnmount(() => {
   .finance-root .cat-subtabs button{ height: 28px; padding: 0 13px; font-size: 11.5px; }
   .finance-root .catstats-seg button{ height: 26px; padding: 0 12px; font-size: 11px; }
   .finance-root .catstats-seg .seg-thumb{ top: 3px; bottom: 3px; }
+
+  /* ══════════════ 流水动效 ══════════════ */
+  .finance-root .ledger tbody tr.row td{ transition: background-color .16s ease; }
+  .finance-root #ledger-wrap.ledger-anim .ledger thead th{ animation: fadeIn .28s ease both; }
+  .finance-root #ledger-wrap.ledger-anim .ledger tbody tr{ animation: ledgerRowIn .42s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i, 0) * 24ms); }
+  .finance-root #ledger-wrap.ledger-anim .empty{ animation: riseIn .42s cubic-bezier(.22,1,.36,1) both; }
+  @keyframes ledgerRowIn { from{ opacity: 0; transform: translateY(8px); } to{ opacity: 1; transform: none; } }
+  .finance-root .active-tag{ animation: chipIn .3s cubic-bezier(.34,1.56,.64,1) both; }
+  @keyframes chipIn { from{ opacity: 0; transform: translateY(-3px) scale(.92); } to{ opacity: 1; transform: none; } }
+  .finance-root .ledger-toolbar .clear{ animation: fadeIn .2s ease both; }
+
+  /* ══════════════ 分类统计可点击行 & 分类明细子页面 ══════════════ */
+  .finance-root .catstat-row{ cursor: pointer; }
+  .finance-root .catstat-row:focus-visible{ outline: 2px solid var(--signal); outline-offset: -2px; }
+  .finance-root .catstat-main{ grid-template-columns: 22px 24px minmax(0, 1fr) auto auto 46px 12px; }
+  .finance-root .catstat-go{
+    width: 12px; height: 12px; display: grid; place-items: center; color: var(--ink-5);
+    opacity: .38; transition: opacity .16s ease, transform .22s cubic-bezier(.34,1.56,.64,1), color .16s ease;
+  }
+  .finance-root .catstat-go svg{ width: 11px; height: 11px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .catstat-row:hover .catstat-go{ opacity: .95; color: var(--ink-2); transform: translateX(2px); }
+  .finance-root .catstat-row:hover .catstat-ic{ box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 22%, transparent); }
+
+  .finance-root .catdetail{ display: flex; flex-direction: column; gap: 12px; }
+  .finance-root .catdetail-top{ display: flex; align-items: center; justify-content: space-between; gap: 10px; animation: catDetailIn .38s cubic-bezier(.22,1,.36,1) both; }
+  .finance-root .catdetail-back{
+    display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 12px 0 7px;
+    border: 1px solid var(--pane-edge); border-radius: 999px; background: #fff; color: var(--ink-3); font-size: 11.5px;
+    transition: background .15s ease, border-color .15s ease, color .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1);
+  }
+  .finance-root .catdetail-back svg{ width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s cubic-bezier(.34,1.56,.64,1); }
+  .finance-root .catdetail-back:hover{ background: var(--surface); border-color: var(--pane-edge-strong); color: var(--ink); }
+  .finance-root .catdetail-back:hover svg{ transform: translateX(-2px); }
+  .finance-root .catdetail-back:active{ transform: scale(.96); }
+  .finance-root .catdetail-crumb{ display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-5); }
+  .finance-root .catdetail-crumb i{ font-style: normal; color: #c6c6c2; }
+  .finance-root .catdetail-crumb b{ font-weight: 500; color: var(--ink-2); }
+  .finance-root .catdetail-hero{
+    position: relative; display: flex; align-items: center; gap: 12px; padding: 14px 16px;
+    border: 1px solid var(--pane-edge); border-radius: 18px; background: #fff; overflow: hidden;
+    animation: catDetailIn .46s cubic-bezier(.22,1,.36,1) .04s both;
+  }
+  .finance-root .catdetail-hero::before{ content: ''; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 0 3px 3px 0; background: var(--c); }
+  .finance-root .catdetail-ic{ width: 38px; height: 38px; border-radius: 12px; flex: none; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 13%, transparent); }
+  .finance-root .catdetail-ic svg{ width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .catdetail-hero-main{ min-width: 0; flex: 1; }
+  .finance-root .catdetail-hero-main h3{ margin: 0; font-size: 16px; font-weight: 500; letter-spacing: -.01em; color: var(--ink); }
+  .finance-root .catdetail-hero-main p{ margin: 3px 0 0; font-size: 11.5px; color: var(--ink-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .catdetail-tag{ flex: none; padding: 4px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 500; white-space: nowrap; }
+  .finance-root .catdetail .catstat-card{ animation-delay: calc(var(--i) * 50ms + 90ms); }
+  .finance-root .catdetail-panel{ padding: 0; overflow: hidden; animation: catDetailIn .5s cubic-bezier(.22,1,.36,1) .14s both; }
+  .finance-root .catdetail-list{ overflow-x: auto; }
+  .finance-root .catdetail .detail-ledger{ min-width: 460px; }
+  .finance-root .catdetail .detail-ledger tr.date-row,
+  .finance-root .catdetail .detail-ledger tbody tr.row{ animation: ledgerRowIn .42s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i, 0) * 22ms + 90ms); }
+  .finance-root .catdetail .detail-ledger tbody tr.row td{ cursor: pointer; }
+  @keyframes catDetailIn { from{ opacity: 0; transform: translateY(10px) scale(.995); } to{ opacity: 1; transform: none; } }
+  @media (max-width: 640px){
+    .finance-root .catdetail-tag{ display: none; }
+    .finance-root .catdetail-crumb{ display: none; }
+  }
 
 </style>
