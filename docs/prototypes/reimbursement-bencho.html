@@ -263,7 +263,7 @@
   .chart-seg .seg-thumb { top: 2px; bottom: 2px; }
   .chart-seg button { position: relative; z-index: 1; height: 26px; padding: 0 11px; border: 0; background: none; border-radius: 999px; font-size: 11.5px; color: var(--ink-4); font-weight: 500; }
   .chart-seg button.on { color: var(--ink); }
-  .stb-plot2 { position: relative; height: 84px; margin-top: 8px; cursor: crosshair; touch-action: none; }
+  .stb-plot2 { position: relative; height: 96px; margin-top: 8px; cursor: crosshair; touch-action: none; }
   .stb-col2 { position: absolute; top: 0; bottom: 0; }
   .stb-bar2 { position: absolute; left: 0; right: 0; border-radius: 2.5px; background: var(--c); transition: height .62s cubic-bezier(.22,1,.36,1) calc(var(--i) * 6ms), bottom .62s cubic-bezier(.22,1,.36,1) calc(var(--i) * 6ms), background-color .16s ease; }
   .stb-base2 { position: absolute; left: 0; right: 0; height: 1px; background: rgba(23,24,26,.12); }
@@ -398,7 +398,7 @@
     .topbar { flex-wrap: wrap; }
     .top-actions { width: 100%; justify-content: flex-start; }
     .month-pill { display: none; }
-    .summary-row { flex-wrap: wrap; padding-top: 44px; }
+    .summary-row { flex-wrap: wrap; }
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; }
     .sum-card { max-width: none; }
     .ledger-head { display: none; }
@@ -410,22 +410,23 @@
   }
 
   /* ── 汇总行右侧动作卡：搜索 / 记一笔 ── */
-  .summary-actions { position: absolute; top: 0; right: 0; z-index: 40; display: flex; align-items: center; gap: 8px; height: 36px; }
-  .summary-actions .sek { position: relative; flex: none; width: var(--w, 36px); height: 36px; z-index: 2; }
-  .summary-actions .sek-skin { width: 100%; height: 36px; border-radius: 999px; background: var(--surface); transition: transform 220ms cubic-bezier(.22,1,.36,1), background 220ms ease, box-shadow 220ms ease; }
-  .summary-actions .sek:not([data-open="true"]) .sek-skin:hover { --sk: 1.045; background: var(--surface-2); }
-  .summary-actions .sek[data-open="true"] .sek-skin { background: #fff; box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 0 0 3px rgba(23,24,26,.05); }
-  .summary-actions .sek-lens { left: 50%; top: 50%; width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; transition: left .22s cubic-bezier(.22,1,.36,1), margin .22s cubic-bezier(.22,1,.36,1), stroke 220ms, stroke-width 220ms; }
-  .summary-actions .sek[data-open="true"] .sek-lens { left: 15px; margin-left: 0; stroke: var(--ink-4); }
-  .summary-actions .sek-field { left: 35px; right: 13px; font-size: 12.5px; }
-  .summary-actions .crt-stage { position: relative; flex: none; width: 36px; height: 36px; z-index: 1; }
+  .summary-actions { position: relative; flex: none; width: calc(var(--sum-h) * 2 + 10px); height: var(--sum-h); }
+  .summary-actions .sek { position: absolute; right: calc(var(--sum-h) + 10px); top: 0; width: var(--w, var(--sum-h)); height: var(--sum-h); z-index: 2; }
+  .summary-actions .sek-skin { height: var(--sum-h); border-radius: 16px; background: var(--surface); transition: transform 220ms cubic-bezier(.22,1,.36,1), background 220ms ease, box-shadow 220ms ease; }
+  .summary-actions .sek:not([data-open="true"]) .sek-skin:hover { --sk: 1.03; background: var(--surface-2); }
+  .summary-actions .sek[data-open="true"] .sek-skin { background: #fff; box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 8px 24px rgba(23,24,26,.10); }
+  .summary-actions .sek-lens { left: 50%; top: 28px; width: 18px; height: 18px; margin: -9px 0 0 -9px; transition: left .22s cubic-bezier(.22,1,.36,1), top .22s cubic-bezier(.22,1,.36,1), margin .22s cubic-bezier(.22,1,.36,1), stroke 220ms, stroke-width 220ms; }
+  .summary-actions .sek-label { position: absolute; left: 0; right: 0; bottom: 17px; text-align: center; font-size: 10.5px; font-weight: 500; line-height: 14px; color: var(--ink-4); pointer-events: none; transition: opacity .16s ease; }
+  .summary-actions .sek[data-open="true"] .sek-lens { left: 17px; top: 50%; margin: -8.5px 0 0 0; stroke: var(--ink-4); }
+  .summary-actions .sek[data-open="true"] .sek-label { opacity: 0; }
+  .summary-actions .sek-field { left: 40px; right: 14px; font-size: 12.5px; }
+  .summary-actions .crt-stage { position: absolute; right: 0; top: 0; width: var(--sum-h); height: var(--sum-h); z-index: 1; }
   .summary-actions .crt-stage[data-open="true"] { z-index: 5; }
-  .summary-actions .crt-pill { height: 36px; border-radius: 999px; }
-  .summary-actions .crt-say { display: none; }
-  .summary-actions .crt-glyph svg { width: 15px; height: 15px; }
+  .summary-actions .crt-pill { height: 100%; flex-direction: column; gap: 4px; border-radius: 16px; font-size: 10.5px; font-weight: 500; text-align: center; }
+  .summary-actions .crt-glyph svg { width: 18px; height: 18px; }
+  .summary-actions .crt-say { overflow: visible; }
   .summary-actions .crt-stage:not([data-open="true"]):hover .crt-body { background: #2e2f33; }
   .summary-actions .crt-stage[data-open="true"] .crt-body { background: #fff; box-shadow: 0 0 0 1px var(--pane-edge), 0 18px 42px rgba(23,24,26,.16); }
-
 </style>
 </head>
 <body>
@@ -456,9 +457,10 @@
     </div>
 
     <div class="summary-actions">
-      <div class="sek" id="seek" data-open="false" data-press="false" data-busy="false" style="--w:36px;--p:0;--say:0;--lx:0px;--ly:0px">
+      <div class="sek" id="seek" data-open="false" data-press="false" data-busy="false" style="--w:84px;--p:0;--say:0;--lx:0px;--ly:0px">
         <div class="sek-skin">
           <svg class="sek-lens" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5.4"/><path d="M11.6 11.6 15.4 15.4"/></svg>
+          <span class="sek-label" aria-hidden="true">搜索</span>
           <input class="sek-field" id="reimb-search" type="text" placeholder="搜索事项、经费、标签…" aria-label="搜索报销" tabindex="-1" autocomplete="off">
           <button class="sek-hit" type="button" aria-label="打开搜索"></button>
         </div>
@@ -466,7 +468,7 @@
 
       <div class="crt-stage" id="create-widget">
         <div class="crt-blobs" aria-hidden="true"><div class="crt-body" id="crt-body"></div></div>
-        <button class="crt-pill" id="create-btn" type="button" title="记一笔" aria-label="记一笔" aria-expanded="false">
+        <button class="crt-pill" id="create-btn" type="button" aria-expanded="false">
           <span class="crt-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
           <span class="crt-say" id="crt-say"><span>记一笔</span></span>
         </button>
@@ -1662,7 +1664,7 @@ function play(name, o = {}) {
     const root = $('#seek'), field = $('#reimb-search');
     if (!root || !field) return;
     const hit = root.querySelector('.sek-hit');
-    const SHUT = 36, WIDE = 228;
+    const SHUT = 84, WIDE = 252;
     let open = false, w = SHUT, cancelAnim = null, busyTimer = 0, pressTimer = 0;
     const applyWidth = val => {
       w = val;
@@ -1717,9 +1719,9 @@ function play(name, o = {}) {
     const body = $('#crt-body'), btn = $('#create-btn'), say = $('#crt-say');
     const items = [...stage.querySelectorAll('.crt-item')];
     let open = false, sinkTimer = 0, animCancel = null;
-    let pillW = 36, w = 36, h = 36, r = 18;
+    let pillW = 84, w = 84, h = 84, r = 16;
     const measurePill = () => {
-      pillW = stage.offsetHeight || 36;
+      pillW = stage.offsetHeight || 84;
       stage.style.setProperty('--stage-w', pillW + 'px');
       return pillW;
     };
@@ -1743,7 +1745,7 @@ function play(name, o = {}) {
       raf = requestAnimationFrame(step);
       animCancel = () => { cancelled = true; if (raf) cancelAnimationFrame(raf); };
     };
-    measurePill(); w = pillW; h = pillW; r = 18; setShape();
+    measurePill(); w = pillW; h = pillW; r = 16; setShape();
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { measurePill(); if (!open) { w = pillW; setShape(); } }).catch(() => {});
     const openMenu = () => {
       open = true; btn.setAttribute('aria-expanded', 'true'); stage.dataset.open = 'true';
@@ -1755,7 +1757,7 @@ function play(name, o = {}) {
       if (!open) return;
       open = false; btn.setAttribute('aria-expanded', 'false'); stage.dataset.open = 'false';
       items.forEach(it => { it.style.transitionDelay = '0ms'; });
-      morphTo(pillW, pillW, 18);
+      morphTo(pillW, pillW, 16);
       if (!silent) sfx('hush', { volume: .32 });
     };
     btn.addEventListener('click', () => {

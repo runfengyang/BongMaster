@@ -19,10 +19,6 @@
             <span class="gdock-glyph"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></span>
             <span class="gdock-dot"></span>
           </button>
-          <button class="gdock-item" data-view="tags" aria-label="标签">
-            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><path d="M3.5 11.2V4.5h6.7l9.8 9.8-6.7 6.7-9.8-9.8Z"/><circle cx="7.6" cy="7.6" r="1.1"/></svg></span>
-            <span class="gdock-dot"></span>
-          </button>
           <span class="gdock-tip" id="dock-tip" aria-hidden="true"><span id="dock-tip-text">总览</span></span>
         </nav>
       </aside>
@@ -289,7 +285,7 @@
         <!-- 流水 -->
         <section class="view" id="view-ledger">
           <div class="panel">
-            <div class="panel-toolbar">
+            <div class="panel-toolbar ledger-toolbar">
               <div class="type-tabs" id="type-tabs">
                 <span class="seg-thumb" aria-hidden="true"></span>
                 <button class="on" data-type="all">全部</button>
@@ -297,18 +293,17 @@
                 <button data-type="income">收入</button>
                 <button data-type="transfer">转账</button>
               </div>
-              <div class="toolbar-right">
-                <div class="month-sum">支出 <b class="neg" id="sum-exp">3,549.80</b></div>
-                <div class="month-sum">收入 <b class="pos" id="sum-inc">54,207.67</b></div>
-                <div class="month-sum">结余 <b id="sum-net">+50,657.87</b></div>
+              <div class="ledger-filters">
+                <select class="select" id="filter-account" aria-label="按账户筛选"></select>
+                <select class="select" id="filter-category" aria-label="按分类筛选"></select>
               </div>
-            </div>
-            <div class="filterbar">
-              <select class="select" id="filter-account" aria-label="按账户筛选"></select>
-              <select class="select" id="filter-category" aria-label="按分类筛选"></select>
-              <select class="select" id="filter-tag" aria-label="按标签筛选"></select>
-              <span id="active-filter-tags" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+              <span id="active-filter-tags"></span>
               <button class="btn sm subtle clear" id="clear-filters" hidden>清除筛选</button>
+              <div class="toolbar-right">
+                <div class="month-sum">支出 <b class="neg" id="sum-exp">0.00</b></div>
+                <div class="month-sum">收入 <b class="pos" id="sum-inc">0.00</b></div>
+                <div class="month-sum">结余 <b id="sum-net">+0.00</b></div>
+              </div>
             </div>
             <div id="ledger-wrap"></div>
           </div>
@@ -329,23 +324,50 @@
 
         <!-- 分类 -->
         <section class="view" id="view-categories">
-          <div class="view-head">
-            <h2>分类</h2>
-            <p>支出与收入各自的归属分类，记账时可选</p>
-          </div>
-          <div class="cat-cols" id="cat-cols"></div>
-        </section>
-
-        <!-- 标签 -->
-        <section class="view" id="view-tags">
-          <div class="view-head">
-            <h2>标签</h2>
-            <p>跨分类的横向标记，例如「必要」「可省」「家庭」</p>
-            <div class="right">
-              <button class="btn primary sm" id="open-tag">＋ 新建标签</button>
+          <div class="view-head cat-view-head">
+            <div class="cat-view-title">
+              <h2>分类</h2>
+              <p>管理分类名称、图标与颜色，或查看各类别的月度 / 年度统计</p>
+            </div>
+            <div class="seg cat-subtabs" id="cat-subtabs" role="tablist" aria-label="分类页面">
+              <span class="seg-thumb" aria-hidden="true"></span>
+              <button type="button" class="on" data-catsub="manage" role="tab">分类管理</button>
+              <button type="button" data-catsub="stats" role="tab">分类统计</button>
             </div>
           </div>
-          <div class="panel" id="tags-panel"></div>
+          <div id="cat-sub-manage">
+            <div class="cat-cols" id="cat-cols"></div>
+          </div>
+          <div id="cat-sub-stats" class="catstats" hidden>
+            <div class="catstats-toolbar">
+              <div class="seg catstats-seg" id="catstats-mode" role="tablist" aria-label="统计周期">
+                <span class="seg-thumb" aria-hidden="true"></span>
+                <button type="button" class="on" data-catstatmode="month">月度</button>
+                <button type="button" data-catstatmode="year">年度</button>
+              </div>
+              <div class="seg catstats-seg" id="catstats-kind" role="tablist" aria-label="收支类型">
+                <span class="seg-thumb" aria-hidden="true"></span>
+                <button type="button" class="on" data-catstatkind="expense">支出</button>
+                <button type="button" data-catstatkind="income">收入</button>
+              </div>
+              <div class="catstats-period">
+                <button type="button" id="catstats-prev" aria-label="上一个周期">‹</button>
+                <b id="catstats-period-label">2026 年 12 月</b>
+                <button type="button" id="catstats-next" aria-label="下一个周期">›</button>
+              </div>
+            </div>
+            <div class="catstats-cards" id="catstats-cards"></div>
+            <div class="panel catstats-panel">
+              <div class="catstats-head">
+                <div>
+                  <h3 id="catstats-title">支出分类统计</h3>
+                  <p id="catstats-sub">按分类汇总</p>
+                </div>
+                <span class="catstats-head-meta" id="catstats-meta"></span>
+              </div>
+              <div class="catstats-list" id="catstats-list"></div>
+            </div>
+          </div>
         </section>
       </main>
     </div>
@@ -385,14 +407,6 @@
             <div class="field full" id="field-category">
               <label>分类</label>
               <div class="chip-row" id="quick-categories"></div>
-            </div>
-            <div class="field full" id="field-tags">
-              <label>标签 <span class="faint" style="font-weight:400">（可多选）</span></label>
-              <div class="chip-row" id="quick-tags"></div>
-              <div class="inline-add" id="quick-newtag-wrap" hidden>
-                <input id="quick-newtag-input" type="text" placeholder="新标签名，例如：装修">
-                <button class="btn sm" id="quick-newtag-save">添加并选用</button>
-              </div>
             </div>
             <div class="field full">
               <div class="lbi" data-lbi data-label="说明">
@@ -475,31 +489,6 @@
       </div>
     </div>
 
-    <!-- ══════════ 新建 / 重命名标签 ══════════ -->
-    <div class="overlay" id="modal-tag" aria-hidden="true">
-      <div class="modal" style="max-width: 420px" role="dialog" aria-modal="true" aria-labelledby="tag-title">
-        <div class="m-head">
-          <h3 id="tag-title">新建标签</h3>
-          <button class="close" data-close aria-label="关闭">×</button>
-        </div>
-        <div class="m-body">
-          <div class="field">
-            <div class="lbi" data-lbi data-label="标签名称">
-              <div class="lbi-box">
-                <svg class="lbi-ring" aria-hidden="true"></svg>
-                <label class="lbi-label" for="tag-name"></label>
-                <input id="tag-name" class="lbi-field" type="text" autocomplete="off">
-              </div>
-            </div>
-          </div>
-        </div>
-        <div class="m-foot">
-          <button class="btn" data-close>取消</button>
-          <button class="btn primary" id="tag-save">保存标签</button>
-        </div>
-      </div>
-    </div>
-
     <!-- ══════════ 新建 / 编辑分类 ══════════ -->
     <div class="overlay" id="modal-category" aria-hidden="true">
       <div class="modal" style="max-width: 460px" role="dialog" aria-modal="true" aria-labelledby="cat-title">
@@ -515,6 +504,16 @@
                 <label class="lbi-label" for="cat-name"></label>
                 <input id="cat-name" class="lbi-field" type="text" autocomplete="off">
               </div>
+            </div>
+          </div>
+          <div class="field" style="margin-top: 12px">
+            <label>分类颜色</label>
+            <div class="cat-color-row">
+              <div class="cat-color-swatches" id="cat-color-swatches" role="listbox" aria-label="选择分类颜色"></div>
+              <label class="cat-color-custom">
+                <input type="color" id="cat-color-input" aria-label="自定义分类颜色">
+                <span>自定义</span>
+              </label>
             </div>
           </div>
           <div class="field" style="margin-top: 12px">
@@ -543,16 +542,6 @@ const sfx = () => {};
 let financeChangedTimer = 0;
 
   /* ══════════════ 颜色 ══════════════ */
-  const TAG_COLORS = {
-    green:  { bg: '#eaf8ee', fg: '#15803d' },
-    amber:  { bg: '#fdf4e3', fg: '#b45309' },
-    blue:   { bg: '#eaf2ff', fg: '#2563eb' },
-    purple: { bg: '#f1ebff', fg: '#7c3aed' },
-    rose:   { bg: '#fdecf1', fg: '#be185d' },
-    teal:   { bg: '#e6f7f5', fg: '#0f766e' },
-    red:    { bg: '#fdeceb', fg: '#b91c1c' },
-    slate:  { bg: '#f1f1f0', fg: '#5c5b56' }
-  };
   const CAT_COLORS = {
     '餐饮': '#ff9f0a', '购物': '#c168f5', '交通': '#ff7a1a', '住房': '#ffbe1a',
     '旅游': '#3d7bff', '娱乐': '#34c3d6', '医疗': '#34c759', '通讯': '#9a9a96',
@@ -639,14 +628,25 @@ let financeChangedTimer = 0;
     '订阅': '#14b8a6', '投资': '#7c3aed', '个人护理': '#ec4899', '转账': '#64748b',
     '余额校准': '#ca8a04', '资产折旧': '#e5484d'
   };
-  const categoryColor = name => {
-    const known = RING_COLORS[name] || CAT_COLORS[name];
+  const CATEGORY_COLOR_PALETTE = [
+    '#ff9f0a', '#ff7a1a', '#ffbe1a', '#c168f5', '#7c3aed', '#3d7bff',
+    '#34c3d6', '#14b8a6', '#34c759', '#8b8bf0', '#ff8fb3', '#ec4899',
+    '#ca8a04', '#e5484d', '#9a9a96', '#d0d0cc', '#84cc16', '#06b6d4'
+  ];
+  const categoryColor = (name, kind = 'expense') => {
+    const stored = state.categoryColors?.[kind]?.[name];
+    if (stored) return stored;
+    const known = RING_COLORS[name] || (kind === 'expense' ? CAT_COLORS[name] : '');
     if (known) return known;
     const text = String(name || '未分类');
     if (!name || text === '未分类') return '#b9b9b5';
     let hash = 0;
     for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
-    return `hsl(${hash % 360} 64% 56%)`;
+    return CATEGORY_COLOR_PALETTE[hash % CATEGORY_COLOR_PALETTE.length];
+  };
+  const categoryTextColor = (name, kind = 'expense') => {
+    const color = categoryColor(name, kind);
+    return `color-mix(in srgb, ${color} 72%, #17181a)`;
   };
   const SWATCHES = ['#0d99ff', '#3d7bff', '#6366f1', '#c168f5', '#34c759', '#ffbe1a', '#ff7a1a', '#17181a'];
 
@@ -666,14 +666,18 @@ let financeChangedTimer = 0;
     txType: 'all',
     filterAccount: 'all',
     filterCategory: 'all',
-    filterTag: 'all',
     dateFrom: '',
     dateTo: '',
     search: '',
     accounts: [],
-    tags: [],
     categories: { expense: [], income: [] },
     categoryIcons: { expense: {}, income: {} },
+    categoryColors: { expense: {}, income: {} },
+    categorySub: 'manage',
+    catStatsMode: 'month',
+    catStatsKind: 'expense',
+    catStatsMonth: TODAY_MONTH,
+    catStatsYear: TODAY_MONTH.slice(0, 4),
     transactions: []
   };
 
@@ -720,7 +724,6 @@ let financeChangedTimer = 0;
     const d = new Date(dateStr + 'T00:00:00');
     return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
   };
-  const tagById = id => state.tags.find(t => t.id === id);
   const accountById = id => state.accounts.find(a => a.id === id);
   const applyTxEffect = (tx, sign) => {
     const from = accountById(tx.accountId);
@@ -752,12 +755,15 @@ let financeChangedTimer = 0;
       expense: { ...((data.categoryIcons && data.categoryIcons.expense) || {}) },
       income: { ...((data.categoryIcons && data.categoryIcons.income) || {}) }
     };
-    state.tags = (data.tags || []).map(t => ({ id: String(t.id), name: t.name }));
+    state.categoryColors = {
+      expense: { ...((data.categoryColors && data.categoryColors.expense) || {}) },
+      income: { ...((data.categoryColors && data.categoryColors.income) || {}) }
+    };
     state.transactions = (data.transactions || []).map(t => ({
       id: Number(t.id), date: t.date, time: t.time || '', desc: t.desc || '', note: t.note || '',
       type: t.type, amount: Number(t.amount) || 0, category: t.category || '',
       accountId: String(t.accountId), toAccountId: t.toAccountId == null ? null : String(t.toAccountId),
-      tags: (t.tags || []).map(String), src: t.src || ''
+      src: t.src || ''
     }));
   }
 
@@ -865,11 +871,6 @@ let financeChangedTimer = 0;
     thumb.style.transform = `translateX(${active.offsetLeft}px)`;
   }
 
-  const tagChip = id => {
-    const t = tagById(id);
-    if (!t) return '';
-    return `<span class="tagchip">${esc(t.name)}</span>`;
-  };
   const acctGlyph = a => `<span class="g">${esc(a.glyph)}</span>`;
 
   const assetAccounts = () => state.accounts.filter(a => a.type !== 'credit');
@@ -915,7 +916,6 @@ let financeChangedTimer = 0;
     setTxt('#nav-tx-count', state.transactions.length);
     setTxt('#nav-acct-count', state.accounts.length);
     setTxt('#nav-cat-count', state.categories.expense.length + state.categories.income.length);
-    setTxt('#nav-tag-count', state.tags.length);
     const monthTx = state.transactions.filter(t => inMonth(t));
     const hint = $('#asset-hint');
     if (hint) hint.innerHTML = `较年初 <b>+15.8%</b> · ${assetAccounts().length} 个资产账户 · ${monthPrefix()}已记 ${monthTx.length} 笔`;
@@ -924,10 +924,6 @@ let financeChangedTimer = 0;
     const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
     const net = inc - exp;
     const expCount = monthTx.filter(t => t.type === 'expense').length;
-    setTxt('#sum-exp', money(exp));
-    setTxt('#sum-inc', money(inc));
-    const sumNet = $('#sum-net');
-    if (sumNet) { sumNet.textContent = (net >= 0 ? '+' : '−') + money(Math.abs(net)); sumNet.className = net >= 0 ? 'pos' : 'neg'; }
     const expEl = $('#ov-exp'), incEl = $('#ov-inc'), netEl2 = $('#ov-net'), netHint = $('#ov-net-hint');
     springSet(expEl, exp, v => money(v));
     springSet(incEl, inc, v => money(v));
@@ -980,7 +976,6 @@ let financeChangedTimer = 0;
         const id = btn.dataset.ovAcct;
         state.filterAccount = state.filterAccount === id ? 'all' : id;
         state.filterCategory = 'all';
-        state.filterTag = 'all';
         state.dateFrom = ''; state.dateTo = '';
         state.txType = 'all';
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
@@ -1106,7 +1101,7 @@ let financeChangedTimer = 0;
     const shortAmt = i => '¥' + Math.round(entries[i].amount).toLocaleString('zh-CN');
     let partsHtml = '';
     entries.forEach((e, i) => {
-      const color = categoryColor(e.name);
+      const color = categoryColor(e.name, 'expense');
       partsHtml += `
         <g class="fpr-part" data-ring-part="${i}" style="--c:${color};--k:${i};--thick:${SW}px">
           <path class="fpr-arc" pathLength="1" d=""></path>
@@ -1126,7 +1121,7 @@ let financeChangedTimer = 0;
     legend.innerHTML = entries.map((e, i) => {
       const share = e.amount / totalShare;
       return `<div class="ring-row" data-ring-row="${i}">
-        <span class="nm" style="color:${CAT_TEXT_COLORS[e.name] || 'var(--ink-2)'}">${esc(e.name)}</span>
+        <span class="nm" style="color:${categoryTextColor(e.name, 'expense')}">${esc(e.name)}</span>
         <span class="amt">¥${money(e.amount)}</span>
         <span class="pct">${(share * 100).toFixed(share < .1 ? 1 : 0)}%</span>
       </div>`;
@@ -1236,7 +1231,6 @@ let financeChangedTimer = 0;
       sfx('latch', { volume: .35 });
       state.filterCategory = entry.name === '其他' ? 'all' : entry.name;
       state.filterAccount = 'all';
-      state.filterTag = 'all';
       state.dateFrom = ''; state.dateTo = '';
       state.txType = entry.name === '其他' ? 'all' : 'expense';
       if (mode === 'year') {
@@ -1280,7 +1274,7 @@ let financeChangedTimer = 0;
       if (t.type === 'income') amt = `<span class="recent-amt pos">+${money(t.amount)}</span>`;
       else if (t.type === 'expense') amt = `<span class="recent-amt">−${money(t.amount)}</span>`;
       else amt = `<span class="recent-amt muted">${money(t.amount)}</span>`;
-      const color = t.type === 'transfer' ? '#9a9a96' : categoryColor(t.category);
+      const color = t.type === 'transfer' ? '#9a9a96' : categoryColor(t.category, t.type);
       const glyph = t.type === 'transfer' ? '转' : (t.category || '记').slice(0, 1);
       const meta = `${t.time || ''} · ${acct ? acct.name : ''} · ${t.type === 'transfer' ? '账户互转' : t.category}`;
       return `<div class="recent-row" data-ov-tx="${t.id}">
@@ -1291,31 +1285,6 @@ let financeChangedTimer = 0;
     }).join('');
     wrap.querySelectorAll('[data-ov-tx]').forEach(row => {
       row.addEventListener('click', () => openQuickModal(Number(row.dataset.ovTx)));
-    });
-  }
-
-  function renderSideTags() {
-    const wrapSide = $('#side-tags');
-    if (!wrapSide) return;
-    const counts = {};
-    state.transactions.forEach(t => (t.tags || []).forEach(id => { counts[id] = (counts[id] || 0) + 1; }));
-    $('#side-tags').innerHTML = state.tags.slice(0, 6).map(t => {
-      const c = TAG_COLORS[t.color] || TAG_COLORS.slate;
-      return `<button class="quick-tag" data-quick-tag="${t.id}">
-        <span>${esc(t.name)}</span><span class="n">${counts[t.id] || 0}</span>
-      </button>`;
-    }).join('');
-    $$('#side-tags [data-quick-tag]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.filterTag = btn.dataset.quickTag;
-        state.filterAccount = 'all';
-        state.filterCategory = 'all';
-        state.dateFrom = ''; state.dateTo = '';
-        state.txType = 'all';
-        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
-        setView('ledger');
-        renderAll();
-      });
     });
   }
 
@@ -1331,9 +1300,8 @@ let financeChangedTimer = 0;
         if (state.txType !== 'all' && t.type !== state.txType) return false;
         if (state.filterAccount !== 'all' && t.accountId !== state.filterAccount && t.toAccountId !== state.filterAccount) return false;
         if (state.filterCategory !== 'all' && t.category !== state.filterCategory) return false;
-        if (state.filterTag !== 'all' && !(t.tags || []).includes(state.filterTag)) return false;
         if (q) {
-          const hay = [t.desc, t.note, t.category, t.src, (t.tags || []).map(id => tagById(id)?.name || '').join(' '),
+          const hay = [t.desc, t.note, t.category, t.src,
             accountById(t.accountId)?.name || '', accountById(t.toAccountId)?.name || '', String(t.amount)].join(' ').toLowerCase();
           if (!hay.includes(q)) return false;
         }
@@ -1351,7 +1319,7 @@ let financeChangedTimer = 0;
     else { amtHtml = `<span>${money(t.amount)}</span>`; amtClass = 'transfer'; }
     const catHtml = t.type === 'transfer'
       ? `<span class="cat" style="color:var(--ink-4)">账户互转</span>`
-      : `<span class="cat" style="color:${CAT_TEXT_COLORS[t.category] || '#6b7280'}"><span class="cat-ic-sm">${categoryIconSvg(t.type, t.category)}</span>${esc(t.category)}</span>`;
+      : `<span class="cat" style="color:${categoryTextColor(t.category, t.type)}"><span class="cat-ic-sm">${categoryIconSvg(t.type, t.category)}</span>${esc(t.category)}</span>`;
     const acctHtml = t.type === 'transfer' && toAcct
       ? `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)} <span class="faint">→</span> ${esc(toAcct.name)}</span>`
       : `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)}</span>`;
@@ -1363,7 +1331,6 @@ let financeChangedTimer = 0;
           ${t.note ? `<span class="note">${esc(t.note)}</span>` : ''}
         </td>
         <td>${catHtml}</td>
-        <td><div class="tags-cell">${(t.tags || []).map(tagChip).join('') || '<span class="faint" style="font-size:10.5px">—</span>'}</div></td>
         <td>${acctHtml}</td>
         <td class="amt ${amtClass}">${amtHtml}</td>
         <td class="act">
@@ -1381,6 +1348,16 @@ let financeChangedTimer = 0;
 
   function renderLedger() {
     const list = filteredTransactions();
+    const sumExp = list.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const sumInc = list.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const sumNet = sumInc - sumExp;
+    const sumExpEl = $('#sum-exp'); if (sumExpEl) sumExpEl.textContent = money(sumExp);
+    const sumIncEl = $('#sum-inc'); if (sumIncEl) sumIncEl.textContent = money(sumInc);
+    const sumNetEl = $('#sum-net');
+    if (sumNetEl) {
+      sumNetEl.textContent = (sumNet >= 0 ? '+' : '−') + money(Math.abs(sumNet));
+      sumNetEl.className = sumNet > 0 ? 'pos' : sumNet < 0 ? 'neg' : '';
+    }
     const wrap = $('#ledger-wrap');
     if (!list.length) {
       wrap.innerHTML = `<div class="empty"><b>没有符合条件的流水</b>调整筛选条件，或点右上角「记一笔」新增一条。</div>`;
@@ -1399,14 +1376,14 @@ let financeChangedTimer = 0;
         if (inc) stats.push(`收入 ${money(inc)}`);
         const d = new Date(date + 'T00:00:00');
         const label = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${weekday(date)}`;
-        body += `<tr class="date-row"><td colspan="7">${label}<span class="stats">${stats.join(' · ')}</span></td></tr>`;
+        body += `<tr class="date-row"><td colspan="6">${label}<span class="stats">${stats.join(' · ')}</span></td></tr>`;
         body += items.map(rowHtml).join('');
       }
       wrap.innerHTML = `
         <table class="ledger">
           <thead>
             <tr>
-              <th>时间</th><th>说明</th><th>分类</th><th>标签</th><th>账户</th><th class="r">金额</th><th></th>
+              <th>时间</th><th>说明</th><th>分类</th><th>账户</th><th class="r">金额</th><th></th>
             </tr>
           </thead>
           <tbody>${body}</tbody>
@@ -2025,15 +2002,10 @@ let financeChangedTimer = 0;
     catSel.innerHTML = `<option value="all">全部分类</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     catSel.value = state.filterCategory;
 
-    const tagSel = $('#filter-tag');
-    tagSel.innerHTML = `<option value="all">全部标签</option>` + state.tags.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
-    tagSel.value = state.filterTag;
-
     // 已选筛选提示条
     const chips = [];
     if (state.filterAccount !== 'all') chips.push({ key: 'account', text: '账户：' + (accountById(state.filterAccount)?.name || '') });
     if (state.filterCategory !== 'all') chips.push({ key: 'category', text: '分类：' + state.filterCategory });
-    if (state.filterTag !== 'all') chips.push({ key: 'tag', text: '标签：' + (tagById(state.filterTag)?.name || '') });
     if (state.dateFrom) {
       const dateTxt = state.dateTo && state.dateTo !== state.dateFrom ? `${state.dateFrom} – ${state.dateTo}` : state.dateFrom;
       chips.push({ key: 'date', text: '日期：' + dateTxt });
@@ -2045,7 +2017,6 @@ let financeChangedTimer = 0;
         const k = btn.dataset.clear;
         if (k === 'account') state.filterAccount = 'all';
         if (k === 'category') state.filterCategory = 'all';
-        if (k === 'tag') state.filterTag = 'all';
         if (k === 'date') { state.dateFrom = ''; state.dateTo = ''; }
         if (k === 'search') { state.search = ''; $('#search-input').value = ''; }
         renderAll();
@@ -2103,7 +2074,6 @@ let financeChangedTimer = 0;
       btn.addEventListener('click', () => {
         state.filterAccount = btn.dataset.acctLedger;
         state.filterCategory = 'all';
-        state.filterTag = 'all';
         state.txType = 'all';
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
         setView('ledger');
@@ -2137,6 +2107,7 @@ let financeChangedTimer = 0;
   let catEditKind = 'expense';
   let catEditOldName = null;
   let catModalIcon = 'tag';
+  let catModalColor = '#ff9f0a';
 
   function renderCategoryIconGrid() {
     const grid = $('#cat-icon-grid');
@@ -2149,6 +2120,31 @@ let financeChangedTimer = 0;
       renderCategoryIconGrid();
       sfx('tick', { volume: .22 });
     }));
+  }
+
+  function renderCategoryColorPicker() {
+    const wrap = $('#cat-color-swatches');
+    if (wrap) {
+      const current = String(catModalColor || '').toLowerCase();
+      wrap.innerHTML = CATEGORY_COLOR_PALETTE.map(color =>
+        `<button type="button" class="cat-color-opt${color.toLowerCase() === current ? ' on' : ''}" style="--c:${color}" data-cat-color="${color}" role="option" aria-selected="${color.toLowerCase() === current}" title="${color}" aria-label="${color}"></button>`
+      ).join('');
+      wrap.querySelectorAll('[data-cat-color]').forEach(btn => btn.addEventListener('click', () => {
+        catModalColor = btn.dataset.catColor;
+        renderCategoryColorPicker();
+        sfx('tick', { volume: .22 });
+      }));
+    }
+    const input = $('#cat-color-input');
+    if (input && /^#[0-9a-f]{6}$/i.test(String(catModalColor))) input.value = catModalColor;
+  }
+
+  const catColorInput = $('#cat-color-input');
+  if (catColorInput) {
+    catColorInput.addEventListener('input', e => {
+      catModalColor = e.target.value;
+      renderCategoryColorPicker();
+    });
   }
 
   function openCategoryModal(kind = 'expense', editName = null, presetName = '') {
@@ -2174,6 +2170,14 @@ let financeChangedTimer = 0;
         ? preferred
         : (CATEGORY_ICON_KEYS.find(k => !used.has(k)) || 'tag');
     }
+    const colorName = isEdit ? editName : (presetName || '');
+    if (!colorName) {
+      const usedColors = new Set(Object.values(state.categoryColors?.[catEditKind] || {}).filter(Boolean));
+      catModalColor = CATEGORY_COLOR_PALETTE.find(c => !usedColors.has(c)) || CATEGORY_COLOR_PALETTE[0];
+    } else {
+      catModalColor = categoryColor(colorName, catEditKind);
+    }
+    renderCategoryColorPicker();
     renderCategoryIconGrid();
     openOverlay('#modal-category');
     setTimeout(() => input && input.focus(), 30);
@@ -2188,11 +2192,13 @@ let financeChangedTimer = 0;
           <div class="group-lbl">${title} <span>${list.length} 个</span></div>
           <div class="cat-list">
             ${list.map(c => {
-              const color = CAT_TEXT_COLORS[c] || '#6b7280';
+              const color = categoryColor(c, kind);
+              const textColor = categoryTextColor(c, kind);
               return `
               <div class="cat-item" data-cat-row="${kind}:${esc(c)}">
                 <span class="cat-ic" style="color:${color}">${categoryIconSvg(kind, c)}</span>
-                <span class="nm" style="color:${color}">${esc(c)}</span>
+                <span class="cat-color-dot" style="--c:${color}"></span>
+                <span class="nm" style="color:${textColor}">${esc(c)}</span>
                 <span class="cnt">${counts[c] || 0} 笔</span>
                 <span class="cat-actions">
                   <button class="act-btn" data-cat-edit="${kind}:${esc(c)}" title="编辑分类" aria-label="编辑分类">
@@ -2252,6 +2258,7 @@ let financeChangedTimer = 0;
           } else {
             state.categories[kind] = state.categories[kind].filter(c => c !== name);
             if (state.categoryIcons?.[kind]) delete state.categoryIcons[kind][name];
+            if (state.categoryColors?.[kind]) delete state.categoryColors[kind][name];
           }
           if (state.filterCategory === name) state.filterCategory = 'all';
           renderAll();
@@ -2259,74 +2266,133 @@ let financeChangedTimer = 0;
         } catch (err) { toast(err.message || '删除失败'); }
       });
     });
+    renderCategorySubtabs();
   }
 
-  /* ══════════════ 渲染：标签 ══════════════ */
-  function renderTags() {
-    const counts = {}, totals = {};
-    state.transactions.forEach(t => {
-      (t.tags || []).forEach(id => {
-        counts[id] = (counts[id] || 0) + 1;
-        if (inMonth(t)) totals[id] = (totals[id] || 0) + (t.type === 'expense' ? t.amount : 0);
-      });
+  /* ══════════════ 渲染：分类统计 ══════════════ */
+  function categoryStatsData() {
+    const mode = state.catStatsMode === 'year' ? 'year' : 'month';
+    const kind = state.catStatsKind === 'income' ? 'income' : 'expense';
+    const kindLabel = kind === 'income' ? '收入' : '支出';
+    const periodKey = mode === 'year' ? String(state.catStatsYear) : String(state.catStatsMonth);
+    const list = state.transactions.filter(t => {
+      if (t.type !== kind) return false;
+      const d = String(t.date || '');
+      return mode === 'year' ? d.startsWith(periodKey) : d.slice(0, 7) === periodKey;
     });
-    const cards = state.tags.map(t => {
-      const c = TAG_COLORS[t.color] || TAG_COLORS.slate;
+    const map = new Map();
+    let total = 0;
+    for (const t of list) {
+      const name = t.category || '未分类';
+      const amount = Number(t.amount) || 0;
+      const entry = map.get(name) || { name, amount: 0, count: 0 };
+      entry.amount += amount;
+      entry.count += 1;
+      total += amount;
+      map.set(name, entry);
+    }
+    const rows = [...map.values()]
+      .filter(r => r.amount > 0)
+      .sort((a, b) => b.amount - a.amount)
+      .map(r => ({ ...r, color: categoryColor(r.name, kind) }));
+    const periodLabel = mode === 'year'
+      ? `${periodKey} 年`
+      : (() => { const [y, m] = String(periodKey).split('-'); return `${y} 年 ${Number(m)} 月`; })();
+    return { mode, kind, kindLabel, rows, total, count: list.length, periodLabel, top: rows[0] || null };
+  }
+
+  function renderCategoryStats() {
+    const data = categoryStatsData();
+    const label = $('#catstats-period-label'); if (label) label.textContent = data.periodLabel;
+    const title = $('#catstats-title'); if (title) title.textContent = `${data.kindLabel}分类统计`;
+    const sub = $('#catstats-sub'); if (sub) sub.textContent = `${data.periodLabel} · 按分类汇总`;
+    const meta = $('#catstats-meta'); if (meta) meta.textContent = `${data.rows.length} 个分类 · ${data.count} 笔`;
+    const modeWrap = $('#catstats-mode');
+    if (modeWrap) {
+      modeWrap.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.catstatmode === data.mode));
+      updateSegThumb(modeWrap);
+    }
+    const kindWrap = $('#catstats-kind');
+    if (kindWrap) {
+      kindWrap.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.catstatkind === data.kind));
+      updateSegThumb(kindWrap);
+    }
+    const cards = $('#catstats-cards');
+    if (cards) {
+      const top = data.top;
+      let avg = 0;
+      if (data.mode === 'year') avg = data.total / 12;
+      else {
+        const [y, m] = String(state.catStatsMonth).split('-').map(Number);
+        avg = data.total / Math.max(1, new Date(y, m, 0).getDate());
+      }
+      cards.innerHTML = `
+        <div class="catstat-card" style="--i:0">
+          <span class="catstat-card-k">${data.kindLabel}合计</span>
+          <b class="catstat-card-v" data-stat-v="total">¥${money(data.total)}</b>
+          <small>${esc(data.periodLabel)}</small>
+        </div>
+        <div class="catstat-card" style="--i:1">
+          <span class="catstat-card-k">交易笔数</span>
+          <b class="catstat-card-v" data-stat-v="count">${fmt2(data.count)} 笔</b>
+          <small>${data.mode === 'year' ? '年度累计' : '当月合计'}</small>
+        </div>
+        <div class="catstat-card" style="--i:2">
+          <span class="catstat-card-k">使用分类</span>
+          <b class="catstat-card-v">${data.rows.length} 类</b>
+          <small>${top ? esc(top.name) + ' 最高' : '暂无记录'}</small>
+        </div>
+        <div class="catstat-card" style="--i:3">
+          <span class="catstat-card-k">${data.mode === 'year' ? '月均' : '日均'}</span>
+          <b class="catstat-card-v" data-stat-v="avg">¥${money(avg)}</b>
+          <small>${top ? `最高 ¥${money(top.amount)}` : '暂无记录'}</small>
+        </div>`;
+      const totalEl = cards.querySelector('[data-stat-v="total"]');
+      const countEl = cards.querySelector('[data-stat-v="count"]');
+      const avgEl = cards.querySelector('[data-stat-v="avg"]');
+      if (totalEl) { totalEl.textContent = '¥0.00'; springSet(totalEl, data.total, v => '¥' + money(v)); }
+      if (countEl) { countEl.textContent = '0 笔'; springSet(countEl, data.count, v => Math.round(v).toLocaleString('zh-CN') + ' 笔'); }
+      if (avgEl) { avgEl.textContent = '¥0.00'; springSet(avgEl, avg, v => '¥' + money(v)); }
+    }
+    const listEl = $('#catstats-list');
+    if (!listEl) return;
+    if (!data.rows.length) {
+      listEl.innerHTML = `<div class="catstats-empty"><b>该周期暂无${data.kindLabel}分类记录</b><span>切换周期或记一笔${data.kindLabel}后再查看统计</span></div>`;
+      return;
+    }
+    listEl.innerHTML = data.rows.map((row, i) => {
+      const pct = data.total > 0 ? (row.amount / data.total) * 100 : 0;
+      const pctTxt = pct >= 10 ? pct.toFixed(0) : pct.toFixed(1);
       return `
-        <div class="tag-card">
-          <div class="top">
-            <b>${esc(t.name)}</b>
-            <span class="more">
-              <button class="act-btn" data-tag-rename="${t.id}" title="重命名" aria-label="重命名">
-                <svg viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M13.5 6.5l3 3"/></svg>
-              </button>
-              <button class="act-btn del" data-tag-del="${t.id}" title="删除" aria-label="删除">
-                <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
-              </button>
-            </span>
+        <div class="catstat-row" style="--i:${i};--c:${row.color}">
+          <div class="catstat-main">
+            <span class="catstat-rank">${i + 1}</span>
+            <span class="catstat-ic" style="color:${categoryTextColor(row.name, data.kind)}">${categoryIconSvg(data.kind, row.name)}</span>
+            <span class="catstat-name">${esc(row.name)}</span>
+            <span class="catstat-count">${row.count} 笔</span>
+            <span class="catstat-amt">¥${money(row.amount)}</span>
+            <span class="catstat-pct">${pctTxt}%</span>
           </div>
-          <div class="counts">
-            <span>流水<b>${counts[t.id] || 0} 笔</b></span>
-            <span>本月支出<b>${state.privacy ? '****' : '¥ ' + money(totals[t.id] || 0)}</b></span>
-          </div>
-          <div class="foot"><button data-tag-view="${t.id}">查看相关流水 →</button></div>
+          <div class="catstat-bar"><i style="width:${pct.toFixed(2)}%"></i></div>
         </div>`;
     }).join('');
-    $('#tags-panel').innerHTML = cards
-      ? `<div class="tag-grid">${cards}</div>`
-      : `<div class="empty"><b>还没有标签</b>可以按需要添加「必要」「可省」等横向标记</div>`;
+  }
 
-    $$('[data-tag-view]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.filterTag = btn.dataset.tagView;
-        state.filterAccount = 'all';
-        state.filterCategory = 'all';
-        state.dateFrom = ''; state.dateTo = '';
-        state.txType = 'all';
-        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
-        setView('ledger');
-        renderAll();
+  function renderCategorySubtabs() {
+    const isStats = state.categorySub === 'stats';
+    $$('#cat-subtabs button').forEach(btn => btn.classList.toggle('on', btn.dataset.catsub === state.categorySub));
+    const manage = $('#cat-sub-manage');
+    const stats = $('#cat-sub-stats');
+    if (manage) manage.hidden = isStats;
+    if (stats) stats.hidden = !isStats;
+    updateSegThumb($('#cat-subtabs'));
+    if (isStats) {
+      renderCategoryStats();
+      requestAnimationFrame(() => {
+        updateSegThumb($('#catstats-mode'));
+        updateSegThumb($('#catstats-kind'));
       });
-    });
-    $$('[data-tag-rename]').forEach(btn => btn.addEventListener('click', () => openTagModal(btn.dataset.tagRename)));
-    $$('[data-tag-del]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const t = tagById(btn.dataset.tagDel);
-        if (!t) return;
-        try {
-          if (window.electronAPI?.deleteFinanceTag) {
-            await window.electronAPI.deleteFinanceTag(Number(t.id));
-            await refreshFromDb();
-          } else {
-            state.tags = state.tags.filter(x => x.id !== t.id);
-            state.transactions.forEach(tx => { tx.tags = (tx.tags || []).filter(id => id !== t.id); });
-          }
-          if (state.filterTag === t.id) state.filterTag = 'all';
-          renderAll();
-          toast(`已删除标签「${t.name}」`);
-        } catch (err) { toast(err.message || '删除失败'); }
-      });
-    });
+    }
   }
 
   /* ══════════════ 视图切换 ══════════════ */
@@ -2334,13 +2400,21 @@ let financeChangedTimer = 0;
     if (view !== 'overview') { stbState.at = null; updateStbScrub(null); }
     state.view = view;
     const topbar = $('.topbar');
-    if (topbar) topbar.classList.toggle('is-hidden', view === 'accounts' || view === 'categories' || view === 'tags');
+    if (topbar) topbar.classList.toggle('is-hidden', view === 'accounts' || view === 'categories');
     syncDockActive(view);
     $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + view));
-    const names = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类', tags: '标签' };
+    const names = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类' };
     const crumb = $('#crumb-view');
     if (crumb) crumb.textContent = names[view] || '总览';
-    requestAnimationFrame(() => { updateSegThumb($('#type-tabs')); if (view === 'overview') renderStackedBars(false); });
+    requestAnimationFrame(() => {
+      updateSegThumb($('#type-tabs'));
+      if (view === 'categories') {
+        updateSegThumb($('#cat-subtabs'));
+        updateSegThumb($('#catstats-mode'));
+        updateSegThumb($('#catstats-kind'));
+      }
+      if (view === 'overview') renderStackedBars(false);
+    });
   }
 
   function renderAll() {
@@ -2351,12 +2425,10 @@ let financeChangedTimer = 0;
     renderOverviewAccounts();
     renderRing();
     renderOverviewRecent();
-    renderSideTags();
     renderFilters();
     renderLedger();
     renderAccounts();
     renderCategories();
-    renderTags();
     updateSegThumb($('#type-tabs'));
     if (state.view === 'overview') renderStackedBars(false, true);
   }
@@ -2387,8 +2459,7 @@ let financeChangedTimer = 0;
   const quick = {
     editingId: null,
     type: 'expense',
-    category: '餐饮',
-    tags: new Set()
+    category: '餐饮'
   };
 
   function accountOptions(select, selectedId, excludeId) {
@@ -2402,38 +2473,15 @@ let financeChangedTimer = 0;
   function renderQuickCategories() {
     const wrap = $('#quick-categories');
     const list = state.categories[quick.type] || [];
-    wrap.innerHTML = list.map(c => `<button class="cat-chip ${quick.category === c ? 'on' : ''}" style="color:${CAT_TEXT_COLORS[c] || '#6b7280'}" data-qcat="${esc(c)}"><span class="cat-chip-ic">${categoryIconSvg(quick.type, c)}</span>${esc(c)}</button>`).join('');
+    wrap.innerHTML = list.map(c => `<button class="cat-chip ${quick.category === c ? 'on' : ''}" style="color:${categoryTextColor(c, quick.type)}" data-qcat="${esc(c)}"><span class="cat-chip-ic">${categoryIconSvg(quick.type, c)}</span>${esc(c)}</button>`).join('');
     wrap.querySelectorAll('[data-qcat]').forEach(btn => {
       btn.addEventListener('click', () => { quick.category = btn.dataset.qcat; renderQuickCategories(); });
-    });
-  }
-
-  function renderQuickTagOptions() {
-    const wrap = $('#quick-tags');
-    wrap.innerHTML = state.tags.map(t => {
-      const c = TAG_COLORS[t.color] || TAG_COLORS.slate;
-      const on = quick.tags.has(t.id);
-      return `<button class="tag-chip-btn ${on ? 'on' : ''}" data-qt="${t.id}">${esc(t.name)}</button>`;
-    }).join('') + `<button class="tag-chip-btn add" id="quick-newtag-toggle">＋ 新标签</button>`;
-    wrap.querySelectorAll('[data-qt]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const id = btn.dataset.qt;
-        if (quick.tags.has(id)) quick.tags.delete(id); else quick.tags.add(id);
-        renderQuickTagOptions();
-      });
-    });
-    const toggle = $('#quick-newtag-toggle');
-    toggle.addEventListener('click', () => {
-      const w = $('#quick-newtag-wrap');
-      w.hidden = !w.hidden;
-      if (!w.hidden) $('#quick-newtag-input').focus();
     });
   }
 
   function applyQuickTypeUI() {
     const isTransfer = quick.type === 'transfer';
     $('#field-category').hidden = isTransfer;
-    $('#field-tags').hidden = isTransfer;
     $('#field-to-account').hidden = !isTransfer;
     $('#label-account').textContent = isTransfer ? '转出账户' : '账户';
     // 转账：日期独占一行，转出 / 转入并排
@@ -2452,7 +2500,6 @@ let financeChangedTimer = 0;
       const toSel = $('#quick-to-account');
       accountOptions(toSel, toSel.value, from);
     }
-    renderQuickTagOptions();
   }
 
   function openQuickModal(editId = null, presetType = null) {
@@ -2464,11 +2511,8 @@ let financeChangedTimer = 0;
     $('#quick-date').value = tx ? tx.date : (state.month === TODAY_MONTH ? TODAY : `${state.month}-01`);
     $('#quick-desc').value = tx ? tx.desc : '';
     $('#quick-note').value = tx ? (tx.note || '') : '';
-    $('#quick-newtag-wrap').hidden = true;
-    $('#quick-newtag-input').value = '';
     quick.type = tx ? tx.type : (presetType || 'expense');
     quick.category = tx && tx.category ? tx.category : '餐饮';
-    quick.tags = new Set(tx ? (tx.tags || []) : []);
     $$('#quick-type button').forEach(b => b.classList.toggle('on', b.dataset.qtype === quick.type));
 
     accountOptions($('#quick-account'), tx ? tx.accountId : 'alipay');
@@ -2493,34 +2537,6 @@ let financeChangedTimer = 0;
   $('#quick-account').addEventListener('change', () => {
     if (quick.type === 'transfer') applyQuickTypeUI();
   });
-  $('#quick-newtag-save').addEventListener('click', async () => {
-    const input = $('#quick-newtag-input');
-    const name = input.value.trim();
-    if (!name) { input.focus(); return; }
-    if (state.tags.some(t => t.name === name)) { toast('已有同名标签'); return; }
-    try {
-      let id;
-      if (window.electronAPI?.createFinanceTag) {
-        await window.electronAPI.createFinanceTag({ name });
-        await refreshFromDb();
-        const created = state.tags.find(t => t.name === name);
-        id = created ? created.id : null;
-      } else {
-        id = 't' + Date.now();
-        state.tags.push({ id, name });
-      }
-      if (id) quick.tags.add(id);
-      input.value = '';
-      $('#quick-newtag-wrap').hidden = true;
-      renderQuickTagOptions();
-      renderSummary();
-      toast(`已新建标签「${name}」`);
-    } catch (err) { toast(err.message || '新建标签失败'); }
-  });
-  $('#quick-newtag-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); $('#quick-newtag-save').click(); }
-  });
-
   function pad(n) { return String(n).padStart(2, '0'); }
   $('#quick-save').addEventListener('click', async () => {
     const amount = parseFloat($('#quick-amount').value.replace(/,/g, ''));
@@ -2543,7 +2559,6 @@ let financeChangedTimer = 0;
       category: quick.type === 'transfer' ? '' : quick.category,
       accountId: Number(accountId),
       toAccountId: quick.type === 'transfer' ? Number(toAccountId) : null,
-      tags: quick.type === 'transfer' ? [] : [...quick.tags].map(Number),
       src: existing ? (existing.src || marker) : marker
     };
     try {
@@ -2557,9 +2572,9 @@ let financeChangedTimer = 0;
       } else if (quick.editingId) {
         const tx = state.transactions.find(t => t.id === quick.editingId);
         if (!tx) return;
-        Object.assign(tx, { date, desc, type: quick.type, amount, category: payload.category, accountId, toAccountId: quick.type === 'transfer' ? toAccountId : null, tags: quick.type === 'transfer' ? [] : [...quick.tags], note, src: tx.src || marker });
+        Object.assign(tx, { date, desc, type: quick.type, amount, category: payload.category, accountId, toAccountId: quick.type === 'transfer' ? toAccountId : null, note, src: tx.src || marker });
       } else {
-        state.transactions.push({ id: Date.now(), ...payload, accountId, toAccountId: quick.type === 'transfer' ? toAccountId : null, tags: quick.type === 'transfer' ? [] : [...quick.tags] });
+        state.transactions.push({ id: Date.now(), ...payload, accountId, toAccountId: quick.type === 'transfer' ? toAccountId : null });
       }
       state.month = monthKey(date);
       state.summaryYear = state.month.slice(0, 4);
@@ -2630,60 +2645,19 @@ let financeChangedTimer = 0;
     } catch (err) { toast(err.message || '保存失败'); }
   });
 
-  /* ══════════════ 新建 / 重命名标签 ══════════════ */
-  let tagEditId = null;
-  let tagColor = 'green';
-  function renderTagSwatches() {
-    if (!$('#tag-swatches')) return;
-    $('#tag-swatches').innerHTML = Object.entries(TAG_COLORS).map(([key, c]) =>
-      `<button class="swatch ${key === tagColor ? 'on' : ''}" style="--c:${c.fg}" data-tswatch="${key}" aria-label="选择颜色"></button>`).join('');
-    $$('#tag-swatches [data-tswatch]').forEach(b => {
-      b.addEventListener('click', () => { tagColor = b.dataset.tswatch; renderTagSwatches(); });
-    });
-  }
-  function openTagModal(editId = null) {
-    tagEditId = editId;
-    const t = editId ? state.tags.find(x => x.id === editId) : null;
-    $('#tag-title').textContent = t ? '重命名标签' : '新建标签';
-    $('#tag-name').value = t ? t.name : '';
-    tagColor = t ? t.color : 'green';
-    renderTagSwatches();
-    openOverlay('#modal-tag');
-    setTimeout(() => $('#tag-name').focus(), 30);
-  }
-  $('#open-tag').addEventListener('click', () => openTagModal());
-  $('#tag-save').addEventListener('click', async () => {
-    const name = $('#tag-name').value.trim();
-    if (!name) { toast('请填写标签名称'); return; }
-    if (state.tags.some(t => t.name === name && t.id !== tagEditId)) { toast('已有同名标签'); return; }
-    try {
-      if (window.electronAPI?.createFinanceTag) {
-        if (tagEditId) await window.electronAPI.updateFinanceTag(Number(tagEditId), { name });
-        else await window.electronAPI.createFinanceTag({ name });
-        await refreshFromDb();
-      } else if (tagEditId) {
-        const t = state.tags.find(x => x.id === tagEditId);
-        if (t) t.name = name;
-      } else state.tags.push({ id: 'tag' + Date.now(), name });
-      closeOverlays();
-      renderAll();
-      toast(tagEditId ? `已更新标签「${name}」` : `已新建标签「${name}」`);
-    } catch (err) { toast(err.message || '保存失败'); }
-  });
-  $('#tag-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('#tag-save').click(); });
-
   /* ══════════════ 分类编辑弹层 ══════════════ */
   $('#cat-save').addEventListener('click', async () => {
     const name = ($('#cat-name')?.value || '').trim();
     if (!name) { toast('请填写分类名称'); return; }
     const icon = catModalIcon || 'tag';
+    const color = catModalColor || categoryColor(name, catEditKind);
     try {
       if (window.electronAPI?.updateFinanceCategory) {
         if (catEditOldName !== null) {
-          await window.electronAPI.updateFinanceCategory(catEditKind, catEditOldName, { name, icon });
+          await window.electronAPI.updateFinanceCategory(catEditKind, catEditOldName, { name, icon, color });
           if (state.filterCategory === catEditOldName && name !== catEditOldName) state.filterCategory = name;
         } else {
-          await window.electronAPI.createFinanceCategory({ kind: catEditKind, name, icon });
+          await window.electronAPI.createFinanceCategory({ kind: catEditKind, name, icon, color });
         }
         await refreshFromDb();
       } else {
@@ -2695,10 +2669,15 @@ let financeChangedTimer = 0;
           state.transactions.forEach(t => { if (t.type === catEditKind && t.category === catEditOldName) t.category = name; });
           delete state.categoryIcons[catEditKind][catEditOldName];
           state.categoryIcons[catEditKind][name] = icon;
+          if (state.categoryColors?.[catEditKind]) {
+            delete state.categoryColors[catEditKind][catEditOldName];
+            state.categoryColors[catEditKind][name] = color;
+          }
         } else {
           if (list.includes(name)) throw new Error('这个分类已经存在');
           list.push(name);
           state.categoryIcons[catEditKind][name] = icon;
+          if (state.categoryColors?.[catEditKind]) state.categoryColors[catEditKind][name] = color;
         }
       }
       closeOverlays();
@@ -2708,13 +2687,43 @@ let financeChangedTimer = 0;
   });
   $('#cat-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('#cat-save').click(); });
 
+  /* ══════════════ 分类页 subtab / 统计交互 ══════════════ */
+  $$('#cat-subtabs button').forEach(btn => btn.addEventListener('click', () => {
+    if (state.categorySub === btn.dataset.catsub) return;
+    state.categorySub = btn.dataset.catsub;
+    sfx('tick', { volume: .26 });
+    renderCategorySubtabs();
+  }));
+  $$('#catstats-mode button').forEach(btn => btn.addEventListener('click', () => {
+    if (state.catStatsMode === btn.dataset.catstatmode) return;
+    state.catStatsMode = btn.dataset.catstatmode;
+    if (state.catStatsMode === 'year') state.catStatsYear = String(state.catStatsMonth).slice(0, 4);
+    else state.catStatsMonth = `${state.catStatsYear}-${String(state.catStatsMonth).slice(5, 7) || String(new Date().getMonth() + 1).padStart(2, '0')}`;
+    sfx('tick', { volume: .24 });
+    renderCategoryStats();
+  }));
+  $$('#catstats-kind button').forEach(btn => btn.addEventListener('click', () => {
+    if (state.catStatsKind === btn.dataset.catstatkind) return;
+    state.catStatsKind = btn.dataset.catstatkind;
+    sfx('tick', { volume: .24 });
+    renderCategoryStats();
+  }));
+  const shiftCatStatsPeriod = delta => {
+    if (state.catStatsMode === 'year') state.catStatsYear = String(Number(state.catStatsYear) + delta);
+    else state.catStatsMonth = shiftMonth(state.catStatsMonth, delta);
+    sfx('tick', { volume: .22 });
+    renderCategoryStats();
+  };
+  const catStatsPrev = $('#catstats-prev'); if (catStatsPrev) catStatsPrev.addEventListener('click', () => shiftCatStatsPeriod(-1));
+  const catStatsNext = $('#catstats-next'); if (catStatsNext) catStatsNext.addEventListener('click', () => shiftCatStatsPeriod(1));
+
   /* ══════════════ Dock（竖向，复现 GlassDock 距离放大 + 滑动标签） ══════════════ */
   function initDock() {
     const dock = $('#side-dock');
     if (!dock) return;
     const items = [...dock.querySelectorAll('.gdock-item')];
     const tip = $('#dock-tip'), tipText = $('#dock-tip-text');
-    const labels = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类', tags: '标签' };
+    const labels = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类' };
     let hover = null, down = false;
     const setHover = idx => {
       if (hover === idx) return;
@@ -2726,7 +2735,8 @@ let financeChangedTimer = 0;
         const f = d > 2 ? 0 : (1 + Math.cos(Math.PI * d / 3)) / 2;
         const scale = 1 + (1.32 - 1) * f;
         const lift = 8 * f;
-        el.querySelector('.gdock-glyph').style.transform = `translateX(${(lift * 0.7).toFixed(2)}px) scale(${scale.toFixed(3)})`;
+        el.style.setProperty('--dock-x', (lift * 0.7).toFixed(2) + 'px');
+        el.style.setProperty('--dock-s', scale.toFixed(3));
       });
       if (hover !== null && tip && tipText) {
         const item = items[hover];
@@ -3012,7 +3022,7 @@ let financeChangedTimer = 0;
     return [...totals.entries()]
       .filter(([, amount]) => amount > 0)
       .sort((a, b) => b[1] - a[1])
-      .map(([name]) => ({ name, color: categoryColor(name) }));
+      .map(([name]) => ({ name, color: categoryColor(name, 'expense') }));
   }
   function makeStbBars(mode, cats) {
     const [yy, mm] = state.month.split('-').map(Number);
@@ -3305,7 +3315,6 @@ let financeChangedTimer = 0;
       state.dateTo = to;
       state.filterAccount = 'all';
       state.filterCategory = 'all';
-      state.filterTag = 'all';
       state.txType = 'all';
       state.search = '';
       const searchInput = $('#search-input'); if (searchInput) searchInput.value = '';
@@ -3448,9 +3457,8 @@ let financeChangedTimer = 0;
   });
   $('#filter-account').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterAccount = e.target.value; renderAll(); });
   $('#filter-category').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterCategory = e.target.value; renderAll(); });
-  $('#filter-tag').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterTag = e.target.value; renderAll(); });
   $('#clear-filters').addEventListener('click', () => {
-    state.filterAccount = 'all'; state.filterCategory = 'all'; state.filterTag = 'all';
+    state.filterAccount = 'all'; state.filterCategory = 'all';
     state.dateFrom = ''; state.dateTo = '';
     state.search = ''; $('#search-input').value = '';
     renderAll();
@@ -3502,6 +3510,9 @@ let financeChangedTimer = 0;
   window.addEventListener('resize', () => {
     updateSegThumb($('#type-tabs'));
     updateSegThumb($('#quick-type'));
+    updateSegThumb($('#cat-subtabs'));
+    updateSegThumb($('#catstats-mode'));
+    updateSegThumb($('#catstats-kind'));
   });
 
   // 从本地 SQLite 加载账本数据
@@ -3983,6 +3994,10 @@ onBeforeUnmount(() => {
     overflow: hidden; box-shadow: 0 1px 2px rgba(23, 24, 26, .02);
   }
   .finance-root .panel-toolbar{ display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; }
+  .finance-root .ledger-toolbar{ flex-wrap: wrap; gap: 8px 10px; }
+  .finance-root .ledger-filters{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .finance-root #active-filter-tags{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .finance-root .ledger-toolbar .clear{ flex: none; }
   .finance-root .type-tabs{ display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); }
   .finance-root .type-tabs button{
     height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: none;
@@ -4099,6 +4114,88 @@ onBeforeUnmount(() => {
   .finance-root .add-inline input{ flex: 1; height: 32px; padding: 0 11px; border: 1px solid transparent; border-radius: 10px; background: var(--surface); font-size: 12px; outline: 0; }
   .finance-root .add-inline input:focus{ background: #fff; border-color: var(--ink); }
   .finance-root .add-inline input::placeholder{ color: var(--ink-5); }
+  .finance-root .cat-view-head{ align-items: flex-end; justify-content: space-between; }
+  .finance-root .cat-view-title{ min-width: 0; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .finance-root .cat-subtabs, .finance-root .catstats-seg{ position: relative; display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); flex: none; }
+  .finance-root .cat-subtabs button, .finance-root .catstats-seg button{
+    position: relative; z-index: 1; height: 28px; padding: 0 12px; border: 0; background: transparent;
+    border-radius: 999px; font-size: 11.5px; font-weight: 500; color: var(--ink-4); white-space: nowrap;
+    transition: color .18s ease;
+  }
+  .finance-root .cat-subtabs button:hover, .finance-root .catstats-seg button:hover{ color: var(--ink); }
+  .finance-root .cat-subtabs button.on, .finance-root .catstats-seg button.on{ color: var(--ink); }
+  .finance-root .cat-color-dot{ width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+  .finance-root .cat-color-row{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+  .finance-root .cat-color-swatches{ display: flex; flex-wrap: wrap; gap: 6px; flex: 1; min-width: 0; }
+  .finance-root .cat-color-opt{
+    width: 24px; height: 24px; padding: 0; border: 2px solid transparent; border-radius: 50%;
+    background: var(--c); transition: transform .18s cubic-bezier(.34,1.56,.64,1), box-shadow .18s ease;
+  }
+  .finance-root .cat-color-opt:hover{ transform: scale(1.12); }
+  .finance-root .cat-color-opt.on{ border-color: #fff; box-shadow: 0 0 0 2px var(--ink); }
+  .finance-root .cat-color-custom{
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px 0 4px;
+    border: 1px solid var(--pane-edge); border-radius: 999px; background: #fff; font-size: 11px; color: var(--ink-3); cursor: pointer;
+  }
+  .finance-root .cat-color-custom input{ width: 21px; height: 21px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .finance-root .catstats{ display: flex; flex-direction: column; gap: 12px; }
+  .finance-root .catstats-toolbar{ display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .finance-root .catstats-seg button{ height: 26px; padding: 0 12px; font-size: 11px; }
+  .finance-root .catstats-period{
+    margin-left: auto; display: inline-flex; align-items: center; gap: 2px; height: 32px; padding: 0 4px;
+    border: 1px solid var(--pane-edge); border-radius: 999px; background: #fff;
+  }
+  .finance-root .catstats-period button{
+    width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--ink-4);
+    font-size: 14px; display: grid; place-items: center; transition: background .15s, color .15s, transform .18s;
+  }
+  .finance-root .catstats-period button:hover{ background: var(--surface); color: var(--ink); transform: scale(1.06); }
+  .finance-root .catstats-period b{ min-width: 112px; text-align: center; font-size: 11.5px; font-weight: 500; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .finance-root .catstats-cards{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .finance-root .catstat-card{
+    padding: 12px 14px; border: 1px solid var(--pane-edge); border-radius: 16px; background: #fff;
+    box-shadow: 0 1px 2px rgba(23,24,26,.02);
+    animation: catstatCardIn .48s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i) * 55ms);
+  }
+  .finance-root .catstat-card-k{ display: block; font-size: 10.5px; color: var(--ink-5); }
+  .finance-root .catstat-card-v{ display: block; margin-top: 5px; font-size: 19px; line-height: 1.2; font-weight: 500; letter-spacing: -.03em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .catstat-card small{ display: block; margin-top: 4px; font-size: 10px; color: var(--ink-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .catstats-panel{ padding: 0; overflow: hidden; }
+  .finance-root .catstats-head{ display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 14px 18px 10px; }
+  .finance-root .catstats-head h3{ margin: 0; font-size: 13px; font-weight: 500; color: var(--ink); }
+  .finance-root .catstats-head p{ margin: 3px 0 0; font-size: 11px; color: var(--ink-5); }
+  .finance-root .catstats-head-meta{ font-size: 11px; color: var(--ink-5); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .finance-root .catstats-list{ padding: 2px 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+  .finance-root .catstat-row{
+    padding: 8px 8px 7px; border-radius: 10px; transition: background .15s;
+    animation: catstatRowIn .5s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i) * 32ms + 80ms);
+  }
+  .finance-root .catstat-row:hover{ background: var(--surface); }
+  .finance-root .catstat-main{ display: grid; grid-template-columns: 22px 24px minmax(0, 1fr) auto auto 46px; align-items: center; gap: 8px; }
+  .finance-root .catstat-rank{ font-size: 10px; color: var(--ink-5); font-variant-numeric: tabular-nums; text-align: center; }
+  .finance-root .catstat-ic{ width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 13%, transparent); }
+  .finance-root .catstat-ic svg{ width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .catstat-name{ font-size: 12px; color: var(--ink); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .catstat-count{ font-size: 10.5px; color: var(--ink-5); white-space: nowrap; }
+  .finance-root .catstat-amt{ font-size: 12px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .finance-root .catstat-pct{ font-size: 10.5px; color: var(--ink-4); font-variant-numeric: tabular-nums; text-align: right; }
+  .finance-root .catstat-bar{ height: 5px; margin: 7px 0 0 54px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .finance-root .catstat-bar i{
+    display: block; height: 100%; border-radius: inherit; background: var(--c); transform-origin: left center;
+    animation: catstatBarGrow .7s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i) * 38ms + 120ms);
+  }
+  .finance-root .catstats-empty{ padding: 34px 16px 38px; text-align: center; color: var(--ink-5); font-size: 11.5px; display: flex; flex-direction: column; gap: 5px; }
+  .finance-root .catstats-empty b{ font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
+  @keyframes catstatCardIn { from{ opacity: 0; transform: translateY(8px) scale(.985); } to{ opacity: 1; transform: none; } }
+  @keyframes catstatRowIn { from{ opacity: 0; transform: translateY(7px); } to{ opacity: 1; transform: none; } }
+  @keyframes catstatBarGrow { from{ transform: scaleX(0); } to{ transform: scaleX(1); } }
+  @media (max-width: 1180px){
+    .finance-root .catstats-cards{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 640px){
+    .finance-root .catstats-cards{ grid-template-columns: 1fr; }
+    .finance-root .catstats-period{ margin-left: 0; }
+  }
 
   /* 标签页 */
   .finance-root .tag-grid{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px 20px 20px; }
@@ -4287,12 +4384,14 @@ onBeforeUnmount(() => {
     touch-action: pan-y; z-index: 5;
   }
   .finance-root .gdock-item{
+    --dock-x: 0px; --dock-s: 1;
     position: relative; width: 44px; height: 44px; padding: 0; border: 0; background: none;
     color: var(--ink); opacity: .42; display: grid; place-items: center; cursor: pointer;
     transition: opacity 220ms ease;
   }
   .finance-root .gdock-glyph{
     display: grid; place-items: center; transform-origin: center center;
+    transform: translateX(var(--dock-x)) scale(var(--dock-s));
     transition: transform 420ms cubic-bezier(.24, 1.34, .38, 1);
   }
   .finance-root .gdock-glyph svg{ width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -4301,11 +4400,13 @@ onBeforeUnmount(() => {
   .finance-root .gdock-item[data-active="true"]{ opacity: 1; }
   .finance-root .gdock-item:focus-visible{ outline: 1.5px solid var(--ink); outline-offset: 3px; border-radius: 10px; }
   .finance-root .gdock-dot{
+    --dot-s: .4;
     position: absolute; left: 50%; bottom: 2px; width: 3px; height: 3px; margin-left: -1.5px;
-    border-radius: 50%; background: var(--ink); opacity: 0; transform: scale(.4);
+    border-radius: 50%; background: var(--ink); opacity: 0;
+    transform: translateX(var(--dock-x)) scale(calc(var(--dot-s) * var(--dock-s)));
     transition: opacity 220ms ease, transform 420ms cubic-bezier(.24, 1.34, .38, 1);
   }
-  .finance-root .gdock-dot[data-on="true"]{ opacity: .55; transform: scale(1); }
+  .finance-root .gdock-dot[data-on="true"]{ --dot-s: 1; opacity: .55; }
   .finance-root .gdock-tip{
     position: absolute; left: calc(100% + 12px); top: 0; height: 30px; padding: 0;
     display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
@@ -4719,13 +4820,12 @@ onBeforeUnmount(() => {
   .finance-root .recent-amt{ font-size: 11.5px; }
 
   .finance-root .panel{ border-radius: 15px; }
-  .finance-root .panel-toolbar{ padding: 10px 12px 7px; gap: 8px; }
+  .finance-root .panel-toolbar{ padding: 10px 12px; gap: 7px 8px; }
   .finance-root .type-tabs{ padding: 2px; }
   .finance-root .type-tabs button{ height: 24px; padding: 0 9px; font-size: 11px; }
   .finance-root .toolbar-right{ gap: 10px; }
   .finance-root .month-sum{ font-size: 10px; gap: 3px; }
   .finance-root .month-sum b{ font-size: 11px; }
-  .finance-root .filterbar{ padding: 0 12px 8px; gap: 6px; }
   .finance-root .select{ height: 26px; padding: 0 21px 0 8px; font-size: 10.5px; background-position: right 6px center; }
   .finance-root .active-tag{ padding: 2px 7px; font-size: 10.5px; }
   .finance-root .ledger thead th{ padding: 7px 9px; font-size: 9.5px; }
@@ -5212,5 +5312,11 @@ onBeforeUnmount(() => {
   .finance-root .spending-flip.is-flipping[data-side="front"] .spending-face-front .summary-shade{ animation: summaryShadeInB .62s linear both; }
   .finance-root .spending-flip.is-flipping .summary-flip-btn svg{ animation: summaryFlipIcon .62s cubic-bezier(.6, -.22, .3, 1.18) both; }
   .finance-root .spending-face .spending-body{ flex: 1; min-height: 0; }
+
+  /* ══════════════ 分类 subtab / 分类统计（覆盖通用 .seg 尺寸） ══════════════ */
+  .finance-root .cat-subtabs.seg, .finance-root .catstats-seg.seg{ margin-bottom: 0; padding: 3px; position: relative; background: var(--surface); }
+  .finance-root .cat-subtabs button{ height: 28px; padding: 0 13px; font-size: 11.5px; }
+  .finance-root .catstats-seg button{ height: 26px; padding: 0 12px; font-size: 11px; }
+  .finance-root .catstats-seg .seg-thumb{ top: 3px; bottom: 3px; }
 
 </style>

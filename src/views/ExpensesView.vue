@@ -35,6 +35,7 @@
           >
             <div class="sek-skin">
               <svg class="sek-lens" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5.4"/><path d="M11.6 11.6 15.4 15.4"/></svg>
+              <span class="sek-label" aria-hidden="true">搜索</span>
               <input
                 ref="searchInputRef"
                 v-model="searchQuery"
@@ -62,7 +63,7 @@
             <div class="crt-blobs" aria-hidden="true">
               <div class="crt-body" :style="{ '--w': createW + 'px', '--h': createH + 'px', '--r': createR + 'px' }"></div>
             </div>
-            <button class="crt-pill" type="button" title="记一笔" aria-label="记一笔" :aria-expanded="createOpen" @click="pressCreate">
+            <button class="crt-pill" type="button" :aria-expanded="createOpen" @click="pressCreate">
               <span class="crt-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
               <span class="crt-say"><span ref="createLabelRef">记一笔</span></span>
             </button>
@@ -320,23 +321,10 @@
                                 <span class="step-dot"></span><span class="step-name">{{ step }}</span>
                               </div>
                             </div>
-                            <button type="button" class="step-advance" :disabled="!canAdvance(row)" @click="advanceStatus(row)">{{ advanceLabel(row) }}</button>
-                          </div>
-                        </div>
-                        <div class="detail-block">
-                          <h4>凭证核对 <span>{{ checkCount(row) }}/{{ CHECK_LABELS.length }}</span></h4>
-                          <div class="checklist">
-                            <button
-                              v-for="(label, idx) in CHECK_LABELS"
-                              :key="label"
-                              type="button"
-                              class="check-item"
-                              :aria-pressed="checksFor(row)[idx] ? 'true' : 'false'"
-                              @click="toggleCheck(row, idx)"
-                            >
-                              <span class="check-box"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
-                              <span class="check-label">{{ label }}</span>
-                            </button>
+                            <div class="step-actions">
+                              <button type="button" class="step-retreat" :disabled="!canRetreat(row)" @click="retreatStatus(row)">{{ retreatLabel(row) }}</button>
+                              <button type="button" class="step-advance" :disabled="!canAdvance(row)" @click="advanceStatus(row)">{{ advanceLabel(row) }}</button>
+                            </div>
                           </div>
                         </div>
                         <div class="detail-block">
@@ -464,7 +452,6 @@ const store = useExpenseStore()
 const undoStore = useUndoStore()
 
 const STEPS = ['待凭证', '待提交', '审批中', '已到账']
-const CHECK_LABELS = ['发票信息已核对', '金额与审批单一致', '已上传报销凭证']
 const CHART_CATS = ['已到账', '审批中', '待提交', '已退回']
 const chartShades = ['#17181a', '#4d4c48', '#8a8983', '#cbcac5']
 const ICONS = {
@@ -558,7 +545,6 @@ const detailOpen = ref(false)
 const removingId = ref(null)
 let closeTimer = 0
 let pullSuppressUntil = 0
-const checks = reactive({})
 
 const tabs = computed(() => {
   const items = store.items
@@ -651,18 +637,8 @@ const advanceLabel = row => {
   if (row.status === '已到账') return '已完成'
   return `推进到「${STEPS[stepIndex(row.status) + 1]}」`
 }
-const checksFor = row => {
-  if (!checks[row.id]) {
-    checks[row.id] = [stepIndex(row.status) >= 1, ['审批中', '已到账'].includes(row.status), !!(row.receipts && row.receipts.length)]
-  }
-  return checks[row.id]
-}
-const checkCount = row => checksFor(row).filter(Boolean).length
-const toggleCheck = (row, idx) => {
-  const list = checksFor(row)
-  list[idx] = !list[idx]
-  playExpenseSound(list[idx] ? 'latch' : 'tick', { volume: 0.2 })
-}
+const canRetreat = row => ['待提交', '审批中', '已到账'].includes(row.status)
+const retreatLabel = row => canRetreat(row) ? `退回「${STEPS[stepIndex(row.status) - 1]}」` : '已是最初状态'
 const toggleExpand = row => {
   if (Date.now() < pullSuppressUntil) return
   clearTimeout(closeTimer)
@@ -674,7 +650,6 @@ const toggleExpand = row => {
   }
   expandedId.value = row.id
   detailOpen.value = false
-  checksFor(row)
   playExpenseSound('tick', { volume: 0.22 })
   nextTick(() => requestAnimationFrame(() => requestAnimationFrame(() => { detailOpen.value = true })))
 }
@@ -684,10 +659,20 @@ const advanceStatus = async row => {
   if (!nextStatus) return
   try {
     await store.update(row.id, { status: nextStatus })
-    const updated = store.items.find(it => it.id === row.id)
-    if (updated) checks[updated.id] = [stepIndex(updated.status) >= 1, ['审批中', '已到账'].includes(updated.status), !!(updated.receipts && updated.receipts.length)]
     playExpenseSound('landed', { volume: 0.35 })
     pushToast(`「${row.item}」已更新为 ${nextStatus}`)
+  } catch (err) {
+    store.error = err.message || '改状态失败'
+  }
+}
+const retreatStatus = async row => {
+  if (!canRetreat(row)) return
+  const prevStatus = STEPS[stepIndex(row.status) - 1]
+  if (!prevStatus) return
+  try {
+    await store.update(row.id, { status: prevStatus })
+    playExpenseSound('tick', { volume: 0.32 })
+    pushToast(`「${row.item}」已退回 ${prevStatus}`)
   } catch (err) {
     store.error = err.message || '改状态失败'
   }
@@ -795,7 +780,6 @@ const uploadTo = async row => {
     if (!files.length) return
     uploadingId.value = row.id
     for (const file of files) await store.addReceipt(row.id, file)
-    checksFor(row)[2] = true
     playExpenseSound('landed', { volume: 0.32 })
     pushToast(`已添加 ${files.length} 个凭证`, 'plus')
   } catch (err) {
@@ -859,7 +843,6 @@ const onDrop = async (event, row) => {
       const bufferBase64 = await readBase64(file)
       await store.addReceipt(row.id, { name: file.name, size: file.size, mime_type: file.type || 'application/octet-stream', bufferBase64 })
     }
-    checksFor(row)[2] = true
     playExpenseSound('landed', { volume: 0.32 })
     pushToast(`已添加 ${files.length} 个凭证`, 'plus')
   } catch (err) { store.error = err.message || '上传失败' } finally { uploadingId.value = null }
@@ -897,8 +880,8 @@ const onDocPointerDown = event => {
 }
 
 /* ── Seek 搜索 ── */
-const ACTION_CARD_SIZE = 36
-const SEEK_OPEN_W = 228
+const ACTION_CARD_SIZE = 84
+const SEEK_OPEN_W = 252
 const seekOpen = ref(false)
 const seekPress = ref(false)
 const seekBusy = ref(false)
@@ -973,7 +956,7 @@ const createSink = ref(false)
 const createPillW = ref(ACTION_CARD_SIZE)
 const createW = ref(ACTION_CARD_SIZE)
 const createH = ref(ACTION_CARD_SIZE)
-const createR = ref(18)
+const createR = ref(16)
 let createBeat = 0
 const measureCreate = () => {
   const size = createRef.value?.offsetHeight || ACTION_CARD_SIZE
@@ -981,7 +964,7 @@ const measureCreate = () => {
   if (!createOpen.value) {
     createW.value = size
     createH.value = size
-    createR.value = 18
+    createR.value = 16
   }
 }
 const closeCreate = () => {
@@ -989,7 +972,7 @@ const closeCreate = () => {
   createOpen.value = false
   createW.value = createPillW.value
   createH.value = createPillW.value
-  createR.value = 18
+  createR.value = 16
   playExpenseSound('hush', { volume: 0.3 })
 }
 const pressCreate = () => {
@@ -1361,7 +1344,7 @@ onBeforeUnmount(() => {
   .roll-wheel { display: inline-block; height: 1.15em; overflow: hidden; line-height: 1.15em; }
   .roll-digit { display: block; line-height: 1.15em; }
   .roll-digit.roll-in { animation: digitRoll .44s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--d,0) * 18ms); }
-  @keyframes digitRoll { 0% { opacity: 0; transform: translateY(72%); filter: blur(3.5px); } 60% { opacity: 1; filter: blur(1.12px); } 100% { opacity: 1; transform: none; filter: blur(0); } }
+  @keyframes digitRoll { 0% { opacity: 0; transform: translateY(72%); filter: blur(5px); } 60% { opacity: 1; filter: blur(1.6px); } 100% { opacity: 1; transform: none; filter: blur(0); } }
   .sum-hint { margin-top: 3px; font-size: 10.5px; line-height: 14px; color: var(--ink-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sum-card[data-tone="paid"] .sum-value { color: var(--ok); }
   .sum-card[data-tone="returned"] .sum-value { color: var(--ember); }
@@ -1495,7 +1478,7 @@ onBeforeUnmount(() => {
   .row-detail { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .46s cubic-bezier(.22,1,.36,1), opacity .3s ease; }
   .row-wrap.open .row-detail { grid-template-rows: 1fr; opacity: 1; }
   .row-detail-inner { overflow: hidden; }
-  .detail-box { margin: 0 14px 14px; padding: 14px 16px; border-radius: 16px; background: var(--surface); display: grid; grid-template-columns: 1fr 1fr 1.05fr; gap: 16px; }
+  .detail-box { margin: 0 14px 14px; padding: 14px 16px; border-radius: 16px; background: var(--surface); display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 16px; }
   .detail-block h4 { margin: 0 0 10px; font-size: 11.5px; font-weight: 500; color: var(--ink-4); display: flex; align-items: center; gap: 6px; }
   .detail-block h4 span { color: var(--ink-5); font-weight: 400; font-size: 11px; }
   .detail-wide { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--line-soft); padding-top: 12px; }
@@ -1518,10 +1501,12 @@ onBeforeUnmount(() => {
   .step-node.back .step-dot { border-color: var(--ember); background: var(--ember); }
   .step-name { font-size: 10.5px; color: var(--ink-5); white-space: nowrap; }
   .step-node.done .step-name, .step-node.current .step-name { color: var(--ink); font-weight: 500; }
-  .step-advance { margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px solid var(--pane-edge-strong); border-radius: 999px; background: #fff; font-size: 11.5px; color: var(--ink-2); transition: background .15s, transform .2s cubic-bezier(.34,1.56,.64,1); }
-  .step-advance:hover { background: #fff; border-color: var(--ink); color: var(--ink); }
-  .step-advance:active { transform: scale(.95); }
-  .step-advance:disabled { opacity: .45; cursor: default; }
+  .step-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .step-advance, .step-retreat { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 12px; border: 1px solid var(--pane-edge-strong); border-radius: 999px; background: #fff; font-size: 11.5px; color: var(--ink-2); transition: background .15s, border-color .15s, color .15s, transform .2s cubic-bezier(.34,1.56,.64,1); }
+  .step-advance:hover, .step-retreat:hover { background: #fff; border-color: var(--ink); color: var(--ink); }
+  .step-advance:active, .step-retreat:active { transform: scale(.95); }
+  .step-advance:disabled, .step-retreat:disabled { opacity: .38; cursor: default; }
+  .step-retreat:not(:disabled) { color: var(--ink-4); }
   .returned-note { display: flex; align-items: center; gap: 8px; padding: 8px 10px; margin-bottom: 8px; border-radius: 10px; background: #fdf1ee; color: var(--ember); font-size: 11.5px; }
 
   /* checklist */
@@ -1563,7 +1548,7 @@ onBeforeUnmount(() => {
   .chart-seg .seg-thumb { top: 2px; bottom: 2px; }
   .chart-seg button { position: relative; z-index: 1; height: 26px; padding: 0 11px; border: 0; background: none; border-radius: 999px; font-size: 11.5px; color: var(--ink-4); font-weight: 500; }
   .chart-seg button.on { color: var(--ink); }
-  .stb-plot2 { position: relative; height: 84px; margin-top: 8px; cursor: crosshair; touch-action: none; }
+  .stb-plot2 { position: relative; height: 96px; margin-top: 8px; cursor: crosshair; touch-action: none; }
   .stb-col2 { position: absolute; top: 0; bottom: 0; }
   .stb-bar2 { position: absolute; left: 0; right: 0; border-radius: 2.5px; background: var(--c); transition: height .62s cubic-bezier(.22,1,.36,1) calc(var(--i) * 6ms), bottom .62s cubic-bezier(.22,1,.36,1) calc(var(--i) * 6ms), background-color .16s ease; }
   .stb-base2 { position: absolute; left: 0; right: 0; height: 1px; background: rgba(23,24,26,.12); }
@@ -1652,7 +1637,7 @@ onBeforeUnmount(() => {
   }
   @media (max-width: 760px) {
     .page { padding: 16px 14px 80px; }
-    .summary-row { flex-wrap: wrap; padding-top: 44px; }
+    .summary-row { flex-wrap: wrap; }
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; }
     .sum-card { max-width: none; }
     .ledger-head { display: none; }
@@ -1675,20 +1660,22 @@ onBeforeUnmount(() => {
   .fund-edit-mini svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .detail-hold-slot { display: inline-flex; }
 
-  /* ── 汇总行右上角小图标：搜索 / 记一笔 ── */
-  .summary-actions { position: absolute; top: 0; right: 0; z-index: 40; display: flex; align-items: center; gap: 8px; height: 36px; }
-  .summary-actions .sek { position: relative; flex: none; width: var(--w, 36px); height: 36px; z-index: 2; }
-  .summary-actions .sek-skin { width: 100%; height: 36px; border-radius: 999px; background: var(--surface); transition: transform 220ms cubic-bezier(.22,1,.36,1), background 220ms ease, box-shadow 220ms ease; }
-  .summary-actions .sek:not([data-open="true"]) .sek-skin:hover { --sk: 1.045; background: var(--surface-2); }
-  .summary-actions .sek[data-open="true"] .sek-skin { background: #fff; box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 0 0 3px rgba(23,24,26,.05); }
-  .summary-actions .sek-lens { left: 50%; top: 50%; width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; transition: left .22s cubic-bezier(.22,1,.36,1), margin .22s cubic-bezier(.22,1,.36,1), stroke 220ms, stroke-width 220ms; }
-  .summary-actions .sek[data-open="true"] .sek-lens { left: 15px; margin-left: 0; stroke: var(--ink-4); }
-  .summary-actions .sek-field { left: 35px; right: 13px; font-size: 12.5px; }
-  .summary-actions .crt-stage { position: relative; flex: none; width: 36px; height: 36px; z-index: 1; }
+  /* ── 汇总行右侧动作卡：搜索 / 记一笔 ── */
+  .summary-actions { position: relative; flex: none; width: calc(var(--sum-h) * 2 + 10px); height: var(--sum-h); }
+  .summary-actions .sek { position: absolute; right: calc(var(--sum-h) + 10px); top: 0; width: var(--w, var(--sum-h)); height: var(--sum-h); z-index: 2; }
+  .summary-actions .sek-skin { height: var(--sum-h); border-radius: 16px; background: var(--surface); transition: transform 220ms cubic-bezier(.22,1,.36,1), background 220ms ease, box-shadow 220ms ease; }
+  .summary-actions .sek:not([data-open="true"]) .sek-skin:hover { --sk: 1.03; background: var(--surface-2); }
+  .summary-actions .sek[data-open="true"] .sek-skin { background: #fff; box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 8px 24px rgba(23,24,26,.10); }
+  .summary-actions .sek-lens { left: 50%; top: 28px; width: 18px; height: 18px; margin: -9px 0 0 -9px; transition: left .22s cubic-bezier(.22,1,.36,1), top .22s cubic-bezier(.22,1,.36,1), margin .22s cubic-bezier(.22,1,.36,1), stroke 220ms, stroke-width 220ms; }
+  .summary-actions .sek-label { position: absolute; left: 0; right: 0; bottom: 17px; text-align: center; font-size: 10.5px; font-weight: 500; line-height: 14px; color: var(--ink-4); pointer-events: none; transition: opacity .16s ease; }
+  .summary-actions .sek[data-open="true"] .sek-lens { left: 17px; top: 50%; margin: -8.5px 0 0 0; stroke: var(--ink-4); }
+  .summary-actions .sek[data-open="true"] .sek-label { opacity: 0; }
+  .summary-actions .sek-field { left: 40px; right: 14px; font-size: 12.5px; }
+  .summary-actions .crt-stage { position: absolute; right: 0; top: 0; width: var(--sum-h); height: var(--sum-h); z-index: 1; }
   .summary-actions .crt-stage[data-open="true"] { z-index: 5; }
-  .summary-actions .crt-pill { height: 36px; border-radius: 999px; }
-  .summary-actions .crt-say { display: none; }
-  .summary-actions .crt-glyph svg { width: 15px; height: 15px; }
+  .summary-actions .crt-pill { height: 100%; flex-direction: column; gap: 4px; border-radius: 16px; font-size: 10.5px; font-weight: 500; text-align: center; }
+  .summary-actions .crt-glyph svg { width: 18px; height: 18px; }
+  .summary-actions .crt-say { overflow: visible; }
   .summary-actions .crt-stage:not([data-open="true"]):hover .crt-body { background: #2e2f33; }
   .summary-actions .crt-stage[data-open="true"] .crt-body { background: #fff; box-shadow: 0 0 0 1px var(--pane-edge), 0 18px 42px rgba(23,24,26,.16); }
 

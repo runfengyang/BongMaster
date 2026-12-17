@@ -6048,6 +6048,7 @@ class DatabaseService {
           kind TEXT NOT NULL,
           name TEXT NOT NULL,
           icon TEXT DEFAULT '',
+          color TEXT DEFAULT '',
           sort_order INTEGER DEFAULT 0,
           UNIQUE(kind, name)
         );
@@ -6087,6 +6088,7 @@ class DatabaseService {
       this.ensureColumn('finance_accounts', 'created_at', 'DATETIME')
       this.ensureColumn('finance_accounts', 'updated_at', 'DATETIME')
       this.ensureColumn('finance_categories', 'icon', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_categories', 'color', "TEXT DEFAULT ''")
       this.ensureColumn('finance_categories', 'sort_order', 'INTEGER DEFAULT 0')
       this.ensureColumn('finance_tags', 'created_at', 'DATETIME')
       this.ensureColumn('finance_transactions', 'time', "TEXT DEFAULT ''")
@@ -6214,13 +6216,15 @@ class DatabaseService {
 
   listFinanceData() {
     const accounts = this.db.prepare('SELECT id, name, type, glyph, balance, note, month_change AS monthChange FROM finance_accounts ORDER BY sort_order, id').all()
-    const categoryRows = this.db.prepare('SELECT kind, name, icon FROM finance_categories ORDER BY sort_order, id').all()
+    const categoryRows = this.db.prepare('SELECT kind, name, icon, color FROM finance_categories ORDER BY sort_order, id').all()
     const categories = { expense: [], income: [] }
     const categoryIcons = { expense: {}, income: {} }
+    const categoryColors = { expense: {}, income: {} }
     for (const row of categoryRows) {
       if (row.kind === 'expense' || row.kind === 'income') {
         categories[row.kind].push(row.name)
         categoryIcons[row.kind][row.name] = row.icon || ''
+        categoryColors[row.kind][row.name] = row.color || ''
       }
     }
     const tags = this.db.prepare('SELECT id, name FROM finance_tags ORDER BY id').all()
@@ -6245,7 +6249,7 @@ class DatabaseService {
       tags: tagsByTx.get(r.id) || [],
       src: r.source || ''
     }))
-    return { accounts, categories, categoryIcons, tags, transactions }
+    return { accounts, categories, categoryIcons, categoryColors, tags, transactions }
   }
 
   _financeApplyTxEffect(tx, sign) {
@@ -6400,7 +6404,8 @@ class DatabaseService {
         ? preferred
         : (FINANCE_CATEGORY_ICON_POOL.find(k => !used.has(k)) || 'tag')
     }
-    this.db.prepare('INSERT INTO finance_categories (kind, name, icon, sort_order) VALUES (?, ?, ?, ?)').run(kind, name, icon, maxOrder + 1)
+    const color = String(data.color || '').trim()
+    this.db.prepare('INSERT INTO finance_categories (kind, name, icon, color, sort_order) VALUES (?, ?, ?, ?, ?)').run(kind, name, icon, color, maxOrder + 1)
     return this.listFinanceData()
   }
 
@@ -6408,7 +6413,7 @@ class DatabaseService {
     const kind = kindInput === 'income' ? 'income' : 'expense'
     const oldName = String(oldNameInput || '').trim()
     if (!oldName) throw new Error('分类不存在')
-    const current = this.db.prepare('SELECT id, name, icon FROM finance_categories WHERE kind = ? AND name = ?').get(kind, oldName)
+    const current = this.db.prepare('SELECT id, name, icon, color FROM finance_categories WHERE kind = ? AND name = ?').get(kind, oldName)
     if (!current) throw new Error('分类不存在')
     const name = data.name !== undefined ? String(data.name || '').trim() : current.name
     if (!name) throw new Error('请填写分类名称')
@@ -6416,11 +6421,12 @@ class DatabaseService {
       throw new Error('已有同名分类')
     }
     const icon = data.icon !== undefined ? (String(data.icon || '').trim() || current.icon || 'tag') : (current.icon || 'tag')
+    const color = data.color !== undefined ? String(data.color || '').trim() : (current.color || '')
     const run = this.db.transaction(() => {
       if (name !== oldName) {
         this.db.prepare('UPDATE finance_transactions SET category = ?, updated_at = CURRENT_TIMESTAMP WHERE type = ? AND category = ?').run(name, kind, oldName)
       }
-      this.db.prepare('UPDATE finance_categories SET name = ?, icon = ? WHERE id = ?').run(name, icon, current.id)
+      this.db.prepare('UPDATE finance_categories SET name = ?, icon = ?, color = ? WHERE id = ?').run(name, icon, color, current.id)
     })
     run()
     return this.listFinanceData()

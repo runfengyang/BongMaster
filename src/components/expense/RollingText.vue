@@ -65,8 +65,8 @@ watch(source, next => {
   will-change: filter, transform;
 }
 @keyframes expenseDigitRoll {
-  0% { opacity: 0; transform: translateY(72%); filter: blur(3.5px); }
-  60% { opacity: 1; filter: blur(1.12px); }
+  0% { opacity: 0; transform: translateY(72%); filter: blur(5px); }
+  60% { opacity: 1; filter: blur(1.6px); }
   100% { opacity: 1; transform: none; filter: blur(0); }
 }
 @media (prefers-reduced-motion: reduce) {
