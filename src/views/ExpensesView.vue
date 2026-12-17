@@ -35,7 +35,6 @@
           >
             <div class="sek-skin">
               <svg class="sek-lens" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5.4"/><path d="M11.6 11.6 15.4 15.4"/></svg>
-              <span class="sek-label" aria-hidden="true">搜索</span>
               <input
                 ref="searchInputRef"
                 v-model="searchQuery"
@@ -63,7 +62,7 @@
             <div class="crt-blobs" aria-hidden="true">
               <div class="crt-body" :style="{ '--w': createW + 'px', '--h': createH + 'px', '--r': createR + 'px' }"></div>
             </div>
-            <button class="crt-pill" type="button" :aria-expanded="createOpen" @click="pressCreate">
+            <button class="crt-pill" type="button" title="记一笔" aria-label="记一笔" :aria-expanded="createOpen" @click="pressCreate">
               <span class="crt-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
               <span class="crt-say"><span ref="createLabelRef">记一笔</span></span>
             </button>
@@ -880,8 +879,8 @@ const onDocPointerDown = event => {
 }
 
 /* ── Seek 搜索 ── */
-const ACTION_CARD_SIZE = 84
-const SEEK_OPEN_W = 252
+const ACTION_CARD_SIZE = 36
+const SEEK_OPEN_W = 228
 const seekOpen = ref(false)
 const seekPress = ref(false)
 const seekBusy = ref(false)
@@ -956,7 +955,7 @@ const createSink = ref(false)
 const createPillW = ref(ACTION_CARD_SIZE)
 const createW = ref(ACTION_CARD_SIZE)
 const createH = ref(ACTION_CARD_SIZE)
-const createR = ref(16)
+const createR = ref(18)
 let createBeat = 0
 const measureCreate = () => {
   const size = createRef.value?.offsetHeight || ACTION_CARD_SIZE
@@ -964,7 +963,7 @@ const measureCreate = () => {
   if (!createOpen.value) {
     createW.value = size
     createH.value = size
-    createR.value = 16
+    createR.value = 18
   }
 }
 const closeCreate = () => {
@@ -972,7 +971,7 @@ const closeCreate = () => {
   createOpen.value = false
   createW.value = createPillW.value
   createH.value = createPillW.value
-  createR.value = 16
+  createR.value = 18
   playExpenseSound('hush', { volume: 0.3 })
 }
 const pressCreate = () => {
@@ -1637,7 +1636,7 @@ onBeforeUnmount(() => {
   }
   @media (max-width: 760px) {
     .page { padding: 16px 14px 80px; }
-    .summary-row { flex-wrap: wrap; }
+    .summary-row { flex-wrap: wrap; padding-top: 44px; }
     .summary-grid { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 100%; }
     .sum-card { max-width: none; }
     .ledger-head { display: none; }
@@ -1660,22 +1659,20 @@ onBeforeUnmount(() => {
   .fund-edit-mini svg { width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   .detail-hold-slot { display: inline-flex; }
 
-  /* ── 汇总行右侧动作卡：搜索 / 记一笔 ── */
-  .summary-actions { position: relative; flex: none; width: calc(var(--sum-h) * 2 + 10px); height: var(--sum-h); }
-  .summary-actions .sek { position: absolute; right: calc(var(--sum-h) + 10px); top: 0; width: var(--w, var(--sum-h)); height: var(--sum-h); z-index: 2; }
-  .summary-actions .sek-skin { height: var(--sum-h); border-radius: 16px; background: var(--surface); transition: transform 220ms cubic-bezier(.22,1,.36,1), background 220ms ease, box-shadow 220ms ease; }
-  .summary-actions .sek:not([data-open="true"]) .sek-skin:hover { --sk: 1.03; background: var(--surface-2); }
-  .summary-actions .sek[data-open="true"] .sek-skin { background: #fff; box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 8px 24px rgba(23,24,26,.10); }
-  .summary-actions .sek-lens { left: 50%; top: 28px; width: 18px; height: 18px; margin: -9px 0 0 -9px; transition: left .22s cubic-bezier(.22,1,.36,1), top .22s cubic-bezier(.22,1,.36,1), margin .22s cubic-bezier(.22,1,.36,1), stroke 220ms, stroke-width 220ms; }
-  .summary-actions .sek-label { position: absolute; left: 0; right: 0; bottom: 17px; text-align: center; font-size: 10.5px; font-weight: 500; line-height: 14px; color: var(--ink-4); pointer-events: none; transition: opacity .16s ease; }
-  .summary-actions .sek[data-open="true"] .sek-lens { left: 17px; top: 50%; margin: -8.5px 0 0 0; stroke: var(--ink-4); }
-  .summary-actions .sek[data-open="true"] .sek-label { opacity: 0; }
-  .summary-actions .sek-field { left: 40px; right: 14px; font-size: 12.5px; }
-  .summary-actions .crt-stage { position: absolute; right: 0; top: 0; width: var(--sum-h); height: var(--sum-h); z-index: 1; }
+  /* ── 汇总行右上角小图标：搜索 / 记一笔 ── */
+  .summary-actions { position: absolute; top: 0; right: 0; z-index: 40; display: flex; align-items: center; gap: 8px; height: 36px; }
+  .summary-actions .sek { position: relative; flex: none; width: var(--w, 36px); height: 36px; z-index: 2; }
+  .summary-actions .sek-skin { width: 100%; height: 36px; border-radius: 999px; background: var(--surface); transition: transform 220ms cubic-bezier(.22,1,.36,1), background 220ms ease, box-shadow 220ms ease; }
+  .summary-actions .sek:not([data-open="true"]) .sek-skin:hover { --sk: 1.045; background: var(--surface-2); }
+  .summary-actions .sek[data-open="true"] .sek-skin { background: #fff; box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 0 0 3px rgba(23,24,26,.05); }
+  .summary-actions .sek-lens { left: 50%; top: 50%; width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; transition: left .22s cubic-bezier(.22,1,.36,1), margin .22s cubic-bezier(.22,1,.36,1), stroke 220ms, stroke-width 220ms; }
+  .summary-actions .sek[data-open="true"] .sek-lens { left: 15px; margin-left: 0; stroke: var(--ink-4); }
+  .summary-actions .sek-field { left: 35px; right: 13px; font-size: 12.5px; }
+  .summary-actions .crt-stage { position: relative; flex: none; width: 36px; height: 36px; z-index: 1; }
   .summary-actions .crt-stage[data-open="true"] { z-index: 5; }
-  .summary-actions .crt-pill { height: 100%; flex-direction: column; gap: 4px; border-radius: 16px; font-size: 10.5px; font-weight: 500; text-align: center; }
-  .summary-actions .crt-glyph svg { width: 18px; height: 18px; }
-  .summary-actions .crt-say { overflow: visible; }
+  .summary-actions .crt-pill { height: 36px; border-radius: 999px; }
+  .summary-actions .crt-say { display: none; }
+  .summary-actions .crt-glyph svg { width: 15px; height: 15px; }
   .summary-actions .crt-stage:not([data-open="true"]):hover .crt-body { background: #2e2f33; }
   .summary-actions .crt-stage[data-open="true"] .crt-body { background: #fff; box-shadow: 0 0 0 1px var(--pane-edge), 0 18px 42px rgba(23,24,26,.16); }
 
