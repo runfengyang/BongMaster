@@ -10,6 +10,10 @@ const fs = require('fs')
 const path = require('path')
 const { DatabaseService } = require('./database-service')
 const { grantBalatroReward } = require('./balatro-reward.cjs')
+const FIN_ACCOUNT_TYPE_LABELS = {
+  bank: '银行卡', payment: '支付账户', invest: '投资', cash: '现金', credit: '信用卡', other: '其他'
+}
+const FIN_TX_TYPE_LABELS = { expense: '支出', income: '收入', transfer: '转账' }
 
 // §19 Balatro 金币：MCP 路径（绕过渲染进程挂接点）的生产力事件在此补发奖励。
 // 静默兜底：发放失败绝不打断工具响应；发放成功在回复末尾附金币提示，方便业主感知。
@@ -1723,6 +1727,245 @@ class McpServerService {
             target_path: { type: 'string', description: 'zip 保存路径，省略则存到下载文件夹' }
           }
         }
+      },
+      {
+        name: 'list_finance_accounts',
+        description: '列出财务账户：ID、名称、类型、余额、备注',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_finance_account',
+        description: '新建一个财务账户（银行卡/支付账户/投资/现金/信用卡/其他）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: '账户名称，不能重复' },
+            type: { type: 'string', enum: ['bank', 'payment', 'invest', 'cash', 'credit', 'other'], description: '账户类型，默认 bank' },
+            balance: { type: 'number', description: '当前余额，信用卡正数会自动按欠款记为负数' },
+            note: { type: 'string', description: '备注，如尾号/用途' }
+          },
+          required: ['name']
+        }
+      },
+      {
+        name: 'update_finance_account',
+        description: '修改财务账户名称、类型、余额或备注，未传字段保持原值',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            account_id: { type: 'number', description: '账户ID' },
+            name: { type: 'string', description: '新名称' },
+            type: { type: 'string', enum: ['bank', 'payment', 'invest', 'cash', 'credit', 'other'], description: '新类型' },
+            balance: { type: 'number', description: '新余额' },
+            note: { type: 'string', description: '新备注' }
+          },
+          required: ['account_id']
+        }
+      },
+      {
+        name: 'delete_finance_account',
+        description: '删除财务账户；仍有流水关联时会被拒绝',
+        inputSchema: {
+          type: 'object',
+          properties: { account_id: { type: 'number', description: '账户ID' } },
+          required: ['account_id']
+        }
+      },
+      {
+        name: 'list_finance_categories',
+        description: '列出财务支出分类和收入分类',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_finance_category',
+        description: '新建财务支出或收入分类，可指定图标',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['expense', 'income'], description: '分类归属：expense 支出 / income 收入' },
+            name: { type: 'string', description: '分类名称' },
+            icon: { type: 'string', description: '图标键名（可选，如 utensils、bag、car、home、wallet 等）' }
+          },
+          required: ['kind', 'name']
+        }
+      },
+      {
+        name: 'update_finance_category',
+        description: '修改财务分类名称或图标，改名会同步更新关联流水的分类',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['expense', 'income'], description: '分类归属' },
+            name: { type: 'string', description: '当前分类名称' },
+            new_name: { type: 'string', description: '新名称（可选）' },
+            icon: { type: 'string', description: '新图标键名（可选）' }
+          },
+          required: ['kind', 'name']
+        }
+      },
+      {
+        name: 'delete_finance_category',
+        description: '删除财务分类；该分类下仍有流水时会被拒绝',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            kind: { type: 'string', enum: ['expense', 'income'], description: '分类归属' },
+            name: { type: 'string', description: '分类名称' }
+          },
+          required: ['kind', 'name']
+        }
+      },
+      {
+        name: 'list_finance_tags',
+        description: '列出财务标签及使用次数',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_finance_tag',
+        description: '新建财务标签',
+        inputSchema: {
+          type: 'object',
+          properties: { name: { type: 'string', description: '标签名称，不能重复' } },
+          required: ['name']
+        }
+      },
+      {
+        name: 'update_finance_tag',
+        description: '重命名财务标签',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            tag_id: { type: 'number', description: '标签ID' },
+            name: { type: 'string', description: '新名称' }
+          },
+          required: ['tag_id', 'name']
+        }
+      },
+      {
+        name: 'delete_finance_tag',
+        description: '删除财务标签，并解除它与流水的关联（不会删除流水）',
+        inputSchema: {
+          type: 'object',
+          properties: { tag_id: { type: 'number', description: '标签ID' } },
+          required: ['tag_id']
+        }
+      },
+      {
+        name: 'list_finance_transactions',
+        description: '查询财务流水，可按月份、日期范围、类型、分类、账户、关键词过滤；默认按日期倒序显示最近 100 笔',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            month: { type: 'string', description: '月份 YYYY-MM，如 2026-11' },
+            from: { type: 'string', description: '开始日期 YYYY-MM-DD' },
+            to: { type: 'string', description: '结束日期 YYYY-MM-DD' },
+            type: { type: 'string', enum: ['expense', 'income', 'transfer'], description: '流水类型' },
+            category: { type: 'string', description: '分类名称' },
+            account: { type: 'string', description: '账户名称或账户ID' },
+            keyword: { type: 'string', description: '在描述、备注、分类、账户名、标签中模糊搜索' },
+            limit: { type: 'number', description: '最多返回笔数，默认 100' }
+          }
+        }
+      },
+      {
+        name: 'create_finance_transaction',
+        description: '记一笔财务流水（支出/收入/转账）。转账必须提供转入账户',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['expense', 'income', 'transfer'], description: '类型，默认 expense' },
+            amount: { type: 'number', description: '金额，大于 0，单位元' },
+            date: { type: 'string', description: '日期 YYYY-MM-DD，省略为今天' },
+            time: { type: 'string', description: '时间 HH:mm，省略为当前时间' },
+            desc: { type: 'string', description: '描述/商户名称' },
+            note: { type: 'string', description: '备注' },
+            category: { type: 'string', description: '分类名称；省略时支出为「其他」、收入为「其他收入」' },
+            account: { type: 'string', description: '账户名称' },
+            account_id: { type: 'number', description: '账户ID，优先于 account' },
+            to_account: { type: 'string', description: '转入账户名称（转账必填）' },
+            to_account_id: { type: 'number', description: '转入账户ID，优先于 to_account' },
+            tags: { type: 'array', items: { type: 'string' }, description: '标签名称或ID列表' }
+          },
+          required: ['amount', 'account']
+        }
+      },
+      {
+        name: 'update_finance_transaction',
+        description: '修改一笔财务流水，未传字段保持原值',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            transaction_id: { type: 'number', description: '流水ID' },
+            type: { type: 'string', enum: ['expense', 'income', 'transfer'], description: '新类型' },
+            amount: { type: 'number', description: '新金额' },
+            date: { type: 'string', description: '新日期 YYYY-MM-DD' },
+            time: { type: 'string', description: '新时间 HH:mm' },
+            desc: { type: 'string', description: '新描述' },
+            note: { type: 'string', description: '新备注' },
+            category: { type: 'string', description: '新分类' },
+            account: { type: 'string', description: '新账户名称' },
+            account_id: { type: 'number', description: '新账户ID，优先于 account' },
+            to_account: { type: 'string', description: '新转入账户名称' },
+            to_account_id: { type: 'number', description: '新转入账户ID，优先于 to_account' },
+            tags: { type: 'array', items: { type: 'string' }, description: '新标签名称或ID列表；传空数组清空标签' }
+          },
+          required: ['transaction_id']
+        }
+      },
+      {
+        name: 'delete_finance_transaction',
+        description: '删除一笔财务流水，并回滚对应账户余额变动',
+        inputSchema: {
+          type: 'object',
+          properties: { transaction_id: { type: 'number', description: '流水ID' } },
+          required: ['transaction_id']
+        }
+      },
+      {
+        name: 'get_finance_summary',
+        description: '获取财务汇总：收入、支出合计、消费（按 stats 规则剔除一次性账面调整后）、结余、分类构成、按月明细和账户余额；默认当月',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            month: { type: 'string', description: '月份 YYYY-MM，如 2026-11' },
+            year: { type: 'string', description: '年份 YYYY，如 2026；传 month 时以 month 为准' }
+          }
+        }
+      },
+      {
+        name: 'list_finance_rules',
+        description: '查看 BongMaster 数据库中的财务映射与统计口径规则，可按 scope 过滤（stats / mapping / import_special）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            scope: { type: 'string', enum: ['stats', 'mapping', 'import_special'], description: '规则范围，省略则返回全部启用规则' }
+          }
+        }
+      },
+      {
+        name: 'resolve_finance_category',
+        description: '按 BongMaster 数据库中的映射规则推断分类。支付宝可同时传 source_category（原始交易分类）；微信/银行按关键词优先级匹配',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            text: { type: 'string', description: '商户名/商品说明/银行摘要等文本' },
+            source: { type: 'string', enum: ['alipay', 'wechat', 'bank', 'general'], description: '来源渠道，默认 general' },
+            source_category: { type: 'string', description: '支付宝原始交易分类，如「日用百货」' },
+            txn_type: { type: 'string', description: '交易类型，如 transfer / redpacket / expense / income' }
+          },
+          required: ['text']
+        }
+      },
+      {
+        name: 'resolve_finance_account',
+        description: '按 BongMaster 数据库中的账户映射规则，把支付方式/银行卡字符串解析为付款账户',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            payment: { type: 'string', description: '支付方式或银行卡字符串，如「工商银行信用卡(7300)」' }
+          },
+          required: ['payment']
+        }
       }
     ]
   }
@@ -1752,6 +1995,140 @@ class McpServerService {
       : ''
     const notes = item.notes ? ` | 备注: ${String(item.notes).replace(/\n/g, ' ').slice(0, 80)}` : ''
     return `[${item.is_completed ? 'x' : ' '}] ID:${item.id} | ${item.title} | ${due}${meta.length ? ` | ${meta.join(' | ')}` : ''}${notes}${recurrence}`
+  }
+
+  resolveFinanceAccount(data, id, name) {
+    if (id !== undefined && id !== null && String(id).trim() !== '') {
+      const acct = data.accounts.find(a => a.id === Number(id))
+      if (!acct) throw new Error(`账户ID ${id} 不存在`)
+      return acct
+    }
+    const label = String(name || '').trim()
+    if (!label) throw new Error('请提供账户名称或账户ID')
+    const acct = data.accounts.find(a => a.name === label)
+    if (!acct) throw new Error(`账户「${label}」不存在`)
+    return acct
+  }
+
+  resolveFinanceTagIds(data, tags) {
+    const arr = Array.isArray(tags)
+      ? tags
+      : String(tags === undefined || tags === null ? '' : tags).split(/[,，\n]/).map(x => x.trim()).filter(Boolean)
+    const ids = []
+    for (const raw of arr) {
+      if (raw === null || raw === undefined) continue
+      const text = String(raw).trim()
+      if (!text) continue
+      const tag = (/^\d+$/.test(text) && data.tags.find(t => t.id === Number(text))) || data.tags.find(t => t.name === text)
+      if (!tag) throw new Error(`标签「${text}」不存在`)
+      if (!ids.includes(tag.id)) ids.push(tag.id)
+    }
+    return ids
+  }
+
+  formatFinanceTransactionLine(t, data) {
+    const acct = id => data.accounts.find(a => a.id === id)?.name || `账户#${id}`
+    const tags = (t.tags || []).map(id => data.tags.find(tag => tag.id === id)?.name).filter(Boolean)
+    const parts = [
+      `ID:${t.id}`,
+      `${t.date}${t.time ? ` ${t.time}` : ''}`,
+      FIN_TX_TYPE_LABELS[t.type] || t.type,
+      t.category || '-',
+      `¥${(Number(t.amount) || 0).toFixed(2)}`,
+      t.desc || ''
+    ]
+    if (t.type === 'transfer') parts.push(`${acct(t.accountId)} → ${acct(t.toAccountId)}`)
+    else parts.push(`账户:${acct(t.accountId)}`)
+    if (tags.length) parts.push(`标签:${tags.join(',')}`)
+    if (t.note) parts.push(`备注:${t.note}`)
+    return parts.join(' | ')
+  }
+
+  buildFinanceSummary(data, args = {}) {
+    const now = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    const currentMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
+    const month = args.month ? String(args.month) : (!args.year ? currentMonth : null)
+    const year = args.year ? String(args.year) : null
+    let rows = data.transactions.slice()
+    if (month) rows = rows.filter(t => String(t.date || '').startsWith(month))
+    else if (year) rows = rows.filter(t => String(t.date || '').startsWith(year))
+
+    const aggregate = (list) => {
+      let income = 0, expense = 0, transfer = 0, incomeCount = 0, expenseCount = 0
+      const expByCat = new Map()
+      const incByCat = new Map()
+      for (const t of list) {
+        const amt = Number(t.amount) || 0
+        if (t.type === 'income') {
+          income += amt; incomeCount++
+          const k = t.category || '其他收入'
+          incByCat.set(k, (incByCat.get(k) || 0) + amt)
+        } else if (t.type === 'expense') {
+          expense += amt; expenseCount++
+          const k = t.category || '其他'
+          expByCat.set(k, (expByCat.get(k) || 0) + amt)
+        } else if (t.type === 'transfer') {
+          transfer += amt
+        }
+      }
+      const sortMap = m => [...m.entries()].sort((a, b) => b[1] - a[1])
+      return { income, expense, transfer, incomeCount, expenseCount, net: income - expense, expByCat: sortMap(expByCat), incByCat: sortMap(incByCat) }
+    }
+
+    const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+    let statsRules = []
+    try { statsRules = this.dbService.listFinanceRules({ scope: 'stats' }) } catch { statsRules = [] }
+    const consumedExcludes = new Set(statsRules.filter(r => r.action === 'exclude_from_consumption').map(r => r.pattern))
+    const consumptionOf = list => list
+      .filter(t => t.type === 'expense' && !consumedExcludes.has(t.category))
+      .reduce((sum, t) => sum + (Number(t.amount) || 0), 0)
+    const excludeLabel = consumedExcludes.size ? [...consumedExcludes].join('、') : '一次性调整'
+    const lines = []
+    if (month) {
+      const s = aggregate(rows)
+      const consumption = consumptionOf(rows)
+      lines.push(`${month} 财务汇总`)
+      lines.push(`收入合计: ${fmt(s.income)}（${s.incomeCount} 笔）`)
+      lines.push(`支出合计: ${fmt(s.expense)}（${s.expenseCount} 笔）`)
+      lines.push(`消费（不含${excludeLabel}）: ${fmt(consumption)}`)
+      lines.push(`账面调整: ${fmt(s.expense - consumption)}`)
+      lines.push(`结余: ${fmt(s.net)}`)
+      lines.push(`支出构成: ${s.expByCat.length ? s.expByCat.map(([k, v]) => `${k} ${fmt(v)}`).join('、') : '无'}`)
+      lines.push(`收入构成: ${s.incByCat.length ? s.incByCat.map(([k, v]) => `${k} ${fmt(v)}`).join('、') : '无'}`)
+    } else {
+      const s = aggregate(rows)
+      const consumption = consumptionOf(rows)
+      lines.push(`${year} 年度财务汇总`)
+      lines.push(`收入合计: ${fmt(s.income)}（${s.incomeCount} 笔）`)
+      lines.push(`支出合计: ${fmt(s.expense)}（${s.expenseCount} 笔）`)
+      lines.push(`消费（不含${excludeLabel}）: ${fmt(consumption)}`)
+      lines.push(`账面调整: ${fmt(s.expense - consumption)}`)
+      lines.push(`结余: ${fmt(s.net)}`)
+      const byMonth = new Map()
+      for (const t of rows) {
+        if (t.type !== 'income' && t.type !== 'expense') continue
+        const key = String(t.date || '').slice(0, 7)
+        if (!byMonth.has(key)) byMonth.set(key, { inc: 0, exp: 0 })
+        const m = byMonth.get(key)
+        if (t.type === 'income') m.inc += Number(t.amount) || 0
+        else m.exp += Number(t.amount) || 0
+      }
+      lines.push('按月明细:')
+      for (const key of [...byMonth.keys()].sort()) {
+        const m = byMonth.get(key)
+        lines.push(`  ${key} | 收入 ${fmt(m.inc)} | 支出 ${fmt(m.exp)} | 结余 ${fmt(m.inc - m.exp)}`)
+      }
+      lines.push(`支出构成: ${s.expByCat.length ? s.expByCat.map(([k, v]) => `${k} ${fmt(v)}`).join('、') : '无'}`)
+      lines.push(`收入构成: ${s.incByCat.length ? s.incByCat.map(([k, v]) => `${k} ${fmt(v)}`).join('、') : '无'}`)
+    }
+    lines.push('')
+    lines.push('账户余额:')
+    if (!data.accounts.length) lines.push('  暂无账户')
+    else for (const a of data.accounts) {
+      lines.push(`  ID:${a.id} | ${a.name} | ${FIN_ACCOUNT_TYPE_LABELS[a.type] || a.type} | ${fmt(a.balance)}${a.note ? ` | ${a.note}` : ''}`)
+    }
+    return lines.join('\n')
   }
 
   async executeTool(name, args) {
@@ -3035,6 +3412,261 @@ class McpServerService {
         const restored = this.dbService.restoreExpense(args.expense_id)
         if (!restored) throw new Error(`找不到已删除的报销ID ${args.expense_id}`)
         return `已恢复报销：${restored.item} ¥${(Number(restored.amount) || 0).toFixed(2)}`
+      }
+
+      case 'list_finance_accounts': {
+        const data = this.dbService.listFinanceData()
+        if (!data.accounts.length) return '暂无账户'
+        return data.accounts.map(a =>
+          `ID: ${a.id} | ${a.name} | ${FIN_ACCOUNT_TYPE_LABELS[a.type] || a.type} | 余额: ¥${(Number(a.balance) || 0).toFixed(2)}${a.note ? ` | 备注: ${a.note}` : ''}`
+        ).join('\n')
+      }
+
+      case 'create_finance_account': {
+        const next = this.dbService.createFinanceAccount({
+          name: args.name, type: args.type, balance: args.balance, note: args.note
+        })
+        const acct = next.accounts.find(a => a.name === String(args.name || '').trim())
+        return `已创建账户：${acct ? acct.name : args.name}（ID: ${acct ? acct.id : '?'}，余额 ¥${(Number(acct?.balance) || 0).toFixed(2)}）`
+      }
+
+      case 'update_finance_account': {
+        const data = this.dbService.listFinanceData()
+        const current = data.accounts.find(a => a.id === Number(args.account_id))
+        if (!current) throw new Error(`账户ID ${args.account_id} 不存在`)
+        const next = this.dbService.updateFinanceAccount(current.id, {
+          name: args.name !== undefined ? args.name : current.name,
+          type: args.type !== undefined ? args.type : current.type,
+          balance: args.balance !== undefined ? args.balance : current.balance,
+          note: args.note !== undefined ? args.note : current.note
+        })
+        const acct = next.accounts.find(a => a.id === current.id)
+        return `已更新账户：${acct.name}（ID: ${acct.id}，余额 ¥${(Number(acct.balance) || 0).toFixed(2)}）`
+      }
+
+      case 'delete_finance_account': {
+        const data = this.dbService.listFinanceData()
+        const current = data.accounts.find(a => a.id === Number(args.account_id))
+        if (!current) throw new Error(`账户ID ${args.account_id} 不存在`)
+        this.dbService.deleteFinanceAccount(current.id)
+        return `已删除账户：${current.name}（ID: ${current.id}）`
+      }
+
+      case 'list_finance_categories': {
+        const data = this.dbService.listFinanceData()
+        const fmt = kind => data.categories[kind].length
+          ? data.categories[kind].map(n => `${n}(${data.categoryIcons?.[kind]?.[n] || '-'})`).join('、')
+          : '无'
+        return `支出分类: ${fmt('expense')}\n收入分类: ${fmt('income')}`
+      }
+
+      case 'create_finance_category': {
+        const next = this.dbService.createFinanceCategory({ kind: args.kind, name: args.name, icon: args.icon })
+        const kind = args.kind === 'income' ? 'income' : 'expense'
+        const name = String(args.name || '').trim()
+        if (!next.categories[kind].includes(name)) throw new Error('分类创建失败')
+        return `已创建${kind === 'income' ? '收入' : '支出'}分类：${name}（图标 ${next.categoryIcons?.[kind]?.[name] || '-'}）`
+      }
+
+      case 'update_finance_category': {
+        const kind = args.kind === 'income' ? 'income' : 'expense'
+        const oldName = String(args.name || '').trim()
+        const data = this.dbService.listFinanceData()
+        if (!data.categories[kind].includes(oldName)) throw new Error(`分类「${oldName}」不存在`)
+        const next = this.dbService.updateFinanceCategory(kind, oldName, {
+          name: args.new_name !== undefined ? args.new_name : oldName,
+          icon: args.icon !== undefined ? args.icon : data.categoryIcons?.[kind]?.[oldName]
+        })
+        const finalName = args.new_name !== undefined ? String(args.new_name || '').trim() : oldName
+        return `已更新${kind === 'income' ? '收入' : '支出'}分类：${oldName}${finalName !== oldName ? ` → ${finalName}` : ''}（图标 ${next.categoryIcons?.[kind]?.[finalName] || '-'}）`
+      }
+
+      case 'delete_finance_category': {
+        const kind = args.kind === 'income' ? 'income' : 'expense'
+        const name = String(args.name || '').trim()
+        const data = this.dbService.listFinanceData()
+        if (!data.categories[kind].includes(name)) throw new Error(`分类「${name}」不存在`)
+        this.dbService.deleteFinanceCategory({ kind, name })
+        return `已删除${kind === 'income' ? '收入' : '支出'}分类：${name}`
+      }
+
+      case 'list_finance_tags': {
+        const data = this.dbService.listFinanceData()
+        if (!data.tags.length) return '暂无财务标签'
+        const counts = new Map()
+        for (const t of data.transactions) for (const id of t.tags || []) counts.set(id, (counts.get(id) || 0) + 1)
+        return data.tags.map(t => `ID: ${t.id} | ${t.name} | 使用 ${counts.get(t.id) || 0} 笔`).join('\n')
+      }
+
+      case 'create_finance_tag': {
+        const next = this.dbService.createFinanceTag({ name: args.name })
+        const tag = next.tags.find(t => t.name === String(args.name || '').trim())
+        return `已创建标签：${tag ? tag.name : args.name}（ID: ${tag ? tag.id : '?'}）`
+      }
+
+      case 'update_finance_tag': {
+        const data = this.dbService.listFinanceData()
+        const current = data.tags.find(t => t.id === Number(args.tag_id))
+        if (!current) throw new Error(`标签ID ${args.tag_id} 不存在`)
+        const next = this.dbService.updateFinanceTag(current.id, { name: args.name })
+        const tag = next.tags.find(t => t.id === current.id)
+        return `已重命名标签：${current.name} → ${tag ? tag.name : args.name}（ID: ${current.id}）`
+      }
+
+      case 'delete_finance_tag': {
+        const data = this.dbService.listFinanceData()
+        const current = data.tags.find(t => t.id === Number(args.tag_id))
+        if (!current) throw new Error(`标签ID ${args.tag_id} 不存在`)
+        this.dbService.deleteFinanceTag(current.id)
+        return `已删除标签：${current.name}（ID: ${current.id}）`
+      }
+
+      case 'list_finance_transactions': {
+        const data = this.dbService.listFinanceData()
+        const acctName = new Map(data.accounts.map(a => [a.id, a.name]))
+        const tagName = new Map(data.tags.map(t => [t.id, t.name]))
+        let rows = data.transactions.slice()
+        if (args.month) rows = rows.filter(t => String(t.date || '').startsWith(String(args.month)))
+        if (args.from) rows = rows.filter(t => String(t.date || '') >= String(args.from))
+        if (args.to) rows = rows.filter(t => String(t.date || '') <= String(args.to))
+        if (args.type) rows = rows.filter(t => t.type === args.type)
+        if (args.category) rows = rows.filter(t => t.category === String(args.category))
+        if (args.account !== undefined && args.account !== null && String(args.account).trim() !== '') {
+          const q = String(args.account).trim()
+          rows = rows.filter(t => String(t.accountId) === q || String(t.toAccountId) === q || acctName.get(t.accountId) === q || acctName.get(t.toAccountId) === q)
+        }
+        if (args.keyword !== undefined && args.keyword !== null && String(args.keyword).trim() !== '') {
+          const q = String(args.keyword).trim().toLowerCase()
+          rows = rows.filter(t => {
+            const hay = [
+              t.desc, t.note, t.category, acctName.get(t.accountId), acctName.get(t.toAccountId),
+              ...(t.tags || []).map(id => tagName.get(id))
+            ].filter(Boolean).join(' ').toLowerCase()
+            return hay.includes(q)
+          })
+        }
+        const total = rows.length
+        const limitRaw = Number(args.limit)
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(500, Math.floor(limitRaw)) : 100
+        const shown = rows.slice(0, limit)
+        if (!total) return '没有符合条件的流水'
+        const head = total > shown.length ? `共 ${total} 笔，显示最近 ${shown.length} 笔` : `共 ${total} 笔`
+        return head + '\n' + shown.map(t => this.formatFinanceTransactionLine(t, data)).join('\n')
+      }
+
+      case 'create_finance_transaction': {
+        const data = this.dbService.listFinanceData()
+        const account = this.resolveFinanceAccount(data, args.account_id, args.account)
+        const type = args.type || 'expense'
+        if (!['expense', 'income', 'transfer'].includes(type)) throw new Error('type 必须是 expense/income/transfer')
+        let toAccount = null
+        if (type === 'transfer') {
+          toAccount = this.resolveFinanceAccount(data, args.to_account_id, args.to_account)
+          if (toAccount.id === account.id) throw new Error('转出和转入账户不能相同')
+        }
+        const tagIds = args.tags !== undefined ? this.resolveFinanceTagIds(data, args.tags) : []
+        const next = this.dbService.createFinanceTransaction({
+          date: args.date,
+          time: args.time,
+          desc: args.desc,
+          note: args.note,
+          type,
+          amount: args.amount,
+          category: args.category || (type === 'income' ? '其他收入' : type === 'transfer' ? '' : '其他'),
+          accountId: account.id,
+          toAccountId: toAccount ? toAccount.id : null,
+          tags: tagIds,
+          src: '[mcp]'
+        })
+        const created = next.transactions.reduce((m, t) => (!m || t.id > m.id ? t : m), null)
+        return `已记录流水：${this.formatFinanceTransactionLine(created, next)}`
+      }
+
+      case 'update_finance_transaction': {
+        const data = this.dbService.listFinanceData()
+        const existing = data.transactions.find(t => t.id === Number(args.transaction_id))
+        if (!existing) throw new Error(`流水ID ${args.transaction_id} 不存在`)
+        const type = args.type !== undefined ? args.type : existing.type
+        if (!['expense', 'income', 'transfer'].includes(type)) throw new Error('type 必须是 expense/income/transfer')
+        const accountId = (args.account !== undefined || args.account_id !== undefined)
+          ? this.resolveFinanceAccount(data, args.account_id, args.account).id
+          : existing.accountId
+        let toAccountId = existing.toAccountId
+        if (type === 'transfer') {
+          if (args.to_account !== undefined || args.to_account_id !== undefined || existing.type !== 'transfer') {
+            toAccountId = this.resolveFinanceAccount(data, args.to_account_id, args.to_account).id
+          }
+          if (!toAccountId || toAccountId === accountId) throw new Error('转出和转入账户不能相同')
+        } else {
+          toAccountId = null
+        }
+        const tags = args.tags !== undefined ? this.resolveFinanceTagIds(data, args.tags) : existing.tags
+        const next = this.dbService.updateFinanceTransaction(existing.id, {
+          date: args.date !== undefined ? args.date : existing.date,
+          time: args.time !== undefined ? args.time : existing.time,
+          desc: args.desc !== undefined ? args.desc : existing.desc,
+          note: args.note !== undefined ? args.note : existing.note,
+          type,
+          amount: args.amount !== undefined ? args.amount : existing.amount,
+          category: args.category !== undefined ? args.category : (type === 'transfer' ? '' : existing.category),
+          accountId,
+          toAccountId,
+          tags,
+          src: existing.src
+        })
+        const updated = next.transactions.find(t => t.id === existing.id)
+        return `已更新流水：${this.formatFinanceTransactionLine(updated, next)}`
+      }
+
+      case 'delete_finance_transaction': {
+        const data = this.dbService.listFinanceData()
+        const existing = data.transactions.find(t => t.id === Number(args.transaction_id))
+        if (!existing) throw new Error(`流水ID ${args.transaction_id} 不存在`)
+        this.dbService.deleteFinanceTransaction(existing.id)
+        return `已删除流水：ID: ${existing.id} | ${existing.date} | ${FIN_TX_TYPE_LABELS[existing.type] || existing.type} | ${existing.category || '-'} | ¥${(Number(existing.amount) || 0).toFixed(2)} | ${existing.desc || ''}`
+      }
+
+      case 'get_finance_summary': {
+        const data = this.dbService.listFinanceData()
+        return this.buildFinanceSummary(data, args)
+      }
+
+      case 'list_finance_rules': {
+        const rows = this.dbService.listFinanceRules({ scope: args.scope })
+        if (!rows.length) return '暂无匹配的财务规则'
+        return rows.map(r => {
+          const exclude = r.excludePattern ? `（排除 ${r.excludePattern}）` : ''
+          const target = r.target ? ` → ${r.target}` : ''
+          return `ID:${r.id} | ${r.scope} | 来源:${r.source || '*'} | ${r.matchType}:${r.pattern}${exclude} | ${r.action}${target} | 优先级:${r.priority}${r.note ? ` | ${r.note}` : ''}`
+        }).join('\n')
+      }
+
+      case 'resolve_finance_category': {
+        const result = this.dbService.resolveFinanceCategory({
+          text: args.text,
+          source: args.source,
+          sourceCategory: args.source_category,
+          txnType: args.txn_type
+        })
+        const rule = result.matchedRule
+        const lines = []
+        if (result.action === 'map_category' || result.action === 'map_income_category') {
+          lines.push(`分类: ${result.category}`)
+        } else {
+          lines.push(`动作: ${result.action}${result.category ? ` | 目标: ${result.category}` : ''}`)
+        }
+        lines.push(`命中规则: ${rule
+          ? `ID:${rule.id} | ${rule.scope} | 来源:${rule.source || '*'} | ${rule.matchType}:${rule.pattern}${rule.excludePattern ? `（排除 ${rule.excludePattern}）` : ''} | ${rule.action}${rule.target ? ` → ${rule.target}` : ''}`
+          : '无（使用默认分类）'}`)
+        if (result.note) lines.push(`说明: ${result.note}`)
+        return lines.join('\n')
+      }
+
+      case 'resolve_finance_account': {
+        const result = this.dbService.resolveFinanceAccount(args.payment)
+        if (!result.account) return `未命中账户映射：${result.note}`
+        const rule = result.matchedRule
+        return `账户: ${result.account} | 命中规则: ID:${rule.id} | ${rule.matchType}:${rule.pattern} → ${rule.target}${result.note ? ` | ${result.note}` : ''}`
       }
 
       default:

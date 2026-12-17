@@ -1,0 +1,169 @@
+/* Shared context-menu skin, modeled on the ChatGPT / Kimi desktop context menu:
+   near-white card, 14px radius, soft elevation, compact 32px rows, 13.5px labels,
+   hairline separators and muted right-aligned shortcut hints. */
+
+body .bp-cmenu.bp-cmenu {
+  width: max-content;
+  max-width: min(300px, calc(100vw - 16px));
+  min-width: 172px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--bm-text-primary) 7%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bm-bg-card) 93%, transparent);
+  color: var(--bm-text-primary);
+  font-family: var(--bm-font-ui);
+  box-shadow:
+    0 0 0 .5px rgb(0 0 0 / .04),
+    0 2px 8px rgb(0 0 0 / .05),
+    0 14px 34px rgb(0 0 0 / .13),
+    0 34px 68px -26px rgb(0 0 0 / .2);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+  animation: bp-cmenu-in 140ms cubic-bezier(.22, 1, .36, 1);
+  transform-origin: top left;
+}
+
+body .bp-cmenu.bp-cmenu button,
+body .bp-cmenu.bp-cmenu [role="menuitem"],
+body .bp-cmenu.bp-cmenu [role="menuitemradio"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 29px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--bm-text-primary);
+  font-family: var(--bm-font-ui);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: -.004em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+body .bp-cmenu.bp-cmenu button:hover:not(:disabled),
+body .bp-cmenu.bp-cmenu button:focus-visible,
+body .bp-cmenu.bp-cmenu [role="menuitem"]:hover:not(:disabled),
+body .bp-cmenu.bp-cmenu [role="menuitem"]:focus-visible {
+  background: color-mix(in srgb, var(--bm-text-primary) 6%, transparent);
+  outline: none;
+}
+
+body .bp-cmenu.bp-cmenu button > svg,
+body .bp-cmenu.bp-cmenu [role="menuitem"] > svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: color-mix(in srgb, var(--bm-text-primary) 48%, transparent);
+  stroke-width: 1.7;
+}
+
+body .bp-cmenu.bp-cmenu button:disabled,
+body .bp-cmenu.bp-cmenu .is-disabled {
+  opacity: .38;
+  pointer-events: none;
+}
+
+body .bp-cmenu.bp-cmenu button.danger,
+body .bp-cmenu.bp-cmenu button.is-danger,
+body .bp-cmenu.bp-cmenu .bp-danger-text,
+body .bp-cmenu.bp-cmenu button.danger > svg {
+  color: #c8362b;
+}
+
+body .bp-cmenu.bp-cmenu button.danger:hover:not(:disabled),
+body .bp-cmenu.bp-cmenu button.is-danger:hover:not(:disabled) {
+  background: rgb(200 54 43 / .09);
+}
+
+body .bp-cmenu.bp-cmenu kbd,
+body .bp-cmenu.bp-cmenu .bp-kimi-shortcut,
+body .bp-cmenu.bp-cmenu [class$="-menu-key"] {
+  margin-left: auto;
+  padding-left: 16px;
+  flex: none;
+  color: color-mix(in srgb, var(--bm-text-primary) 34%, transparent);
+  font-family: var(--bm-font-ui);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: .04em;
+}
+
+body .bp-cmenu.bp-cmenu [role="separator"],
+body .bp-cmenu.bp-cmenu .bp-overview-menu-divider,
+body .bp-cmenu.bp-cmenu .bp-notes2-menu-divider,
+body .bp-cmenu.bp-cmenu .bp-explore-menu-divider,
+body .bp-cmenu.bp-cmenu .bp-finder-menu-divider,
+body .bp-cmenu.bp-cmenu .bp-kimi-context-sep,
+body .bp-cmenu.bp-cmenu .wb-address-menu-sep,
+body .bp-cmenu.bp-cmenu .sep {
+  display: block;
+  height: 1px;
+  margin: 3px 5px;
+  border: 0;
+  background: color-mix(in srgb, var(--bm-text-primary) 9%, transparent);
+}
+
+body .bp-cmenu.bp-cmenu .bp-chat-menu-count,
+body .bp-cmenu.bp-cmenu .bp-lit-menu-caption {
+  margin: 3px 9px 5px;
+  color: color-mix(in srgb, var(--bm-text-primary) 45%, transparent);
+  font-family: var(--bm-font-ui);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: .01em;
+}
+
+/* Submenus inherit the same card and rows. */
+body .bp-cmenu.bp-cmenu .has-sub {
+  position: relative;
+}
+
+body .bp-cmenu.bp-cmenu .has-sub > button {
+  justify-content: space-between;
+}
+
+body .bp-cmenu.bp-cmenu .has-sub > button > span {
+  margin-left: auto;
+  padding-left: 16px;
+  color: color-mix(in srgb, var(--bm-text-primary) 34%, transparent);
+  font-size: 13px;
+  line-height: 1;
+}
+
+body .bp-cmenu.bp-cmenu .submenu {
+  display: none;
+  position: absolute;
+  left: calc(100% - 4px);
+  top: -6px;
+  width: 168px;
+  padding: 4px;
+  border: 1px solid color-mix(in srgb, var(--bm-text-primary) 7%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--bm-bg-card) 93%, transparent);
+  box-shadow:
+    0 0 0 .5px rgb(0 0 0 / .04),
+    0 2px 8px rgb(0 0 0 / .05),
+    0 14px 34px rgb(0 0 0 / .13),
+    0 34px 68px -26px rgb(0 0 0 / .2);
+  backdrop-filter: blur(24px) saturate(1.5);
+  -webkit-backdrop-filter: blur(24px) saturate(1.5);
+}
+
+body .bp-cmenu.bp-cmenu .has-sub:hover > .submenu {
+  display: block;
+}
+
+@keyframes bp-cmenu-in {
+  from { opacity: 0; transform: scale(.97) translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .bp-cmenu.bp-cmenu { animation: none; }
+}

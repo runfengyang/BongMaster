@@ -22,13 +22,13 @@
         <template #item="{ element: habit }">
           <button
             type="button"
-            class="habit-row"
+            class="habit-row habit-glyph-host"
             :class="{ active: selectedId === habit.id }"
             :style="{ '--hc': habit.color || '#10b981' }"
             @click="$emit('select', habit.id)"
             @contextmenu.prevent="openMenu(habit, $event)"
           >
-            <span class="habit-row-icon"><i :class="habit.icon || 'fas fa-fire'"></i></span>
+            <span class="habit-row-icon"><HabitGlyph :icon="habit.icon || 'fas fa-fire'" :size="13" /></span>
             <span class="habit-row-name">{{ habit.name }}</span>
             <span class="habit-row-state" :class="{ done: isCheckedToday(habit.id) }">
               <i class="fas fa-check" v-if="isCheckedToday(habit.id)"></i>
@@ -67,6 +67,7 @@
 <script setup>
 import { computed, onUnmounted, reactive } from 'vue'
 import draggable from 'vuedraggable'
+import HabitGlyph from '@components/HabitGlyph.vue'
 
 const props = defineProps({
   habits: { type: Array, default: () => [] },

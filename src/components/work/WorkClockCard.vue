@@ -60,12 +60,12 @@
               v-for="habit in visibleHabits"
               :key="habit.id"
               type="button"
-              class="work-habit"
+              class="work-habit habit-glyph-host"
               :class="{ 'is-done': isHabitChecked(habit.id) }"
               :title="`${habit.name} · ${isHabitChecked(habit.id) ? '今日已打卡' : '今日未打卡'}`"
               @click="toggleHabit(habit)"
             >
-              <span class="work-habit-icon" :style="{ background: habit.color || '#4f66a8' }"><i :class="habit.icon || 'fas fa-circle'" aria-hidden="true"></i></span>
+              <span class="work-habit-icon" :style="{ background: habit.color || '#4f66a8' }"><HabitGlyph :icon="habit.icon || 'fas fa-circle'" :size="10" /></span>
               <span class="work-habit-name">{{ habit.name }}</span>
               <span class="work-habit-chart" :title="habitChartTitle(habit)" :aria-label="habitChartTitle(habit)">
                 <i
@@ -161,12 +161,12 @@
                 v-for="habit in visibleHabits"
                 :key="habit.id"
                 type="button"
-                class="work-back-habit"
+                class="work-back-habit habit-glyph-host"
                 :class="{ 'is-done': isHabitChecked(habit.id) }"
                 :title="`${habit.name} · ${isHabitChecked(habit.id) ? '今日已打卡' : '今日未打卡'}`"
                 @click="toggleHabit(habit)"
               >
-                <i :class="habit.icon || 'fas fa-circle'" :style="{ color: habit.color || '#4f66a8' }" aria-hidden="true"></i>
+                <HabitGlyph :icon="habit.icon || 'fas fa-circle'" :size="13" :style="{ color: habit.color || '#4f66a8' }" />
                 <span>{{ habit.name }}</span>
                 <i class="fas fa-check work-back-habit-check" aria-hidden="true"></i>
               </button>
@@ -223,6 +223,7 @@ import { elapsedWorkSeconds, formatWorkClock, formatWorkHours } from '@utils/wor
 import WorkHoursTrend from './WorkHoursTrend.vue'
 import WorkPressButton from './WorkPressButton.vue'
 import WorkTimeTrend from './WorkTimeTrend.vue'
+import HabitGlyph from '@components/HabitGlyph.vue'
 import { getCalendarProDay } from '@utils/calendar-pro.js'
 import { fetchWeather, fetchWeatherForecast, searchWeatherCities } from '../../services/calendar-weather.js'
 

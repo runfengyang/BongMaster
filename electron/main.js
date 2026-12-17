@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, dialog, Menu, shell, session, powerMonitor } = require('electron')
+const { app, BrowserWindow, ipcMain, dialog, Menu, shell, session, powerMonitor, protocol, clipboard, nativeImage } = require('electron')
+const { Readable } = require('node:stream')
 
 // 不落地到系统钥匙串：避免每次重新签名后 macOS 反复询问“访问 BongMaster Safe Storage”
 app.commandLine.appendSwitch('use-mock-keychain')
@@ -6,6 +7,8 @@ const path = require('path')
 const fs = require('fs')
 const { DatabaseService } = require('./services/database-service')
 const { AiService } = require('./services/ai-service')
+const { OpenCodeKernelService } = require('./services/opencode-kernel-service')
+const { OpenCodeUpdater } = require('./services/opencode-updater')
 const { ImageService } = require('./services/image-service')
 const { AppleNotesService } = require('./services/apple-notes-service')
 const { fetchSiteFavicon } = require('./services/favicon-service')
@@ -19,6 +22,8 @@ const { initSyncService } = require('./services/sync-service')
 let mainWindow = null
 let dbService = null
 let aiService = null
+let opencodeKernel = null
+let opencodeUpdater = null
 let imageService = null
 let appleNotesService = null
 let reminderNotificationService = null
@@ -30,6 +35,11 @@ const isMcpServerMode = process.argv.includes('--mcp-server')
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.bongmaster.app')
 }
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'bongmaster-media',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true }
+}])
 const SYNC_SERVER_URL = process.env.BONGMASTER_SYNC_URL || 'http://localhost:3000'
 const SPELLCHECK_SETTINGS_FILE = 'editor-settings.json'
 const SPELLCHECK_LANGUAGES = [
@@ -57,6 +67,10 @@ const MIME_BY_EXT = {
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
   '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.mp4': 'video/mp4',
+  '.mov': 'video/quicktime',
+  '.webm': 'video/webm',
   '.heic': 'image/heic',
   '.pdf': 'application/pdf',
   '.txt': 'text/plain',
@@ -76,6 +90,180 @@ const mimeForFile = filePath => MIME_BY_EXT[path.extname(filePath).toLowerCase()
 
 // 获取数据目录
 const getUserDataPath = () => app.getPath('userData')
+
+function resolveChatMediaFile(fileId) {
+  const value = String(fileId || '')
+  if (!/^[A-Za-z0-9_.-]{1,200}$/.test(value)) return ''
+  const root = path.join(getUserDataPath(), 'opencode-media')
+  const direct = path.join(root, value)
+  if (fs.existsSync(direct) && fs.statSync(direct).isFile()) return direct
+  try {
+    for (const name of fs.readdirSync(root)) {
+      if (name === value || path.parse(name).name === value || name.startsWith(`${value}.`)) {
+        const candidate = path.join(root, name)
+        if (fs.statSync(candidate).isFile()) return candidate
+      }
+    }
+  } catch { /* missing media directory */ }
+  return ''
+}
+
+function registerChatMediaProtocol() {
+  protocol.handle('bongmaster-media', async request => {
+    try {
+      const url = new URL(request.url)
+      const fileId = decodeURIComponent(url.pathname.replace(/^\/+/, ''))
+      const target = resolveChatMediaFile(fileId)
+      if (!target) return new Response('Not found', { status: 404 })
+      const stream = Readable.toWeb(fs.createReadStream(target))
+      return new Response(stream, {
+        status: 200,
+        headers: {
+          'content-type': mimeForFile(target),
+          'cache-control': 'private, max-age=300'
+        }
+      })
+    } catch (error) {
+      return new Response(String(error?.message || 'media error'), { status: 500 })
+    }
+  })
+}
+
+function decorateKernelStatus(status) {
+  return { ...(status || {}), project_root: getUserDataPath(), chat_root: getUserDataPath() }
+}
+
+function initOpenCode() {
+  opencodeUpdater = new OpenCodeUpdater({ root: path.join(getUserDataPath(), 'opencode-runtime') })
+  opencodeKernel = new OpenCodeKernelService({
+    profileDir: path.join(getUserDataPath(), 'opencode-kernel'),
+    mediaDir: path.join(getUserDataPath(), 'opencode-media'),
+    chatRoot: getUserDataPath(),
+    mcpServers: [{
+      name: 'bongmaster',
+      command: [process.execPath, app.getAppPath(), '--mcp-server'],
+      cwd: getUserDataPath(),
+      environment: { BONGMASTER_AI: '1' }
+    }],
+    resolveBinary: () => opencodeUpdater.binaryPath(),
+    loadDbSkills: () => (dbService && typeof dbService.listAiSkills === 'function' ? dbService.listAiSkills() : []),
+    onEvent: (sessionId, frame) => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('ai:event', { sessionId, frame })
+      }
+    }
+  })
+}
+
+async function dispatchAiCall(method, args) {
+  if (!opencodeKernel) throw new Error('OpenCode 内核尚未初始化')
+  const kernel = opencodeKernel
+  const table = {
+    'kimi.status': async () => decorateKernelStatus(await kernel.status(Boolean(args[0]))),
+    'kimi.restartServer': async () => decorateKernelStatus(await kernel.restartServer()),
+    'kimi.setMode': async () => 'opencode',
+    'kimi.connect': () => kernel.connect(),
+    'kimi.sessions': () => kernel.listSessions(),
+    'kimi.syncSessions': async () => true,
+    'kimi.projectForSource': async () => null,
+    'kimi.models': () => kernel.listModels(),
+    'kimi.providers': () => kernel.listProviders(),
+    'kimi.authStatus': () => kernel.authStatus(),
+    'kimi.ensureWorkspace': root => kernel.ensureWorkspace(root),
+    'kimi.workspaceSkills': workspaceId => kernel.listWorkspaceSkills(workspaceId),
+    'kimi.getSession': sessionId => kernel.getSession(sessionId),
+    'kimi.createSession': input => kernel.createSession(input || {}),
+    'kimi.updateProfile': (sessionId, input) => kernel.updateSession(sessionId, input || {}),
+    'kimi.forkSession': (sessionId, input) => kernel.forkSession(sessionId, input || {}),
+    'kimi.skills': sessionId => kernel.listSkills(sessionId),
+    'kimi.activateSkill': (sessionId, input) => kernel.activateSkill(sessionId, input || {}),
+    'kimi.turns': (sessionId, options) => kernel.getTurns(sessionId, options || {}),
+    'kimi.compact': sessionId => kernel.compactSession(sessionId),
+    'kimi.contextSummary': (sessionId, agentId) => kernel.getContextSummary(sessionId, agentId),
+    'kimi.contextItems': (sessionId, options) => kernel.getContextItems(sessionId, options || {}),
+    'kimi.undo': (sessionId, input) => kernel.undoSession(sessionId, input || {}),
+    'kimi.generateTitle': sessionId => kernel.generateTitle(sessionId),
+    'kimi.cancel': (sessionId, agentId) => kernel.cancelSession(sessionId, agentId),
+    'kimi.continueTurn': sessionId => kernel.continueSession(sessionId),
+    'kimi.startSideChat': sessionId => kernel.startSideChat(sessionId),
+    'kimi.closeAgent': (sessionId, agentId) => kernel.closeAgent(sessionId, agentId),
+    'kimi.deleteSession': sessionId => kernel.deleteSession(sessionId),
+    'kimi.archiveSession': sessionId => kernel.archiveSession(sessionId),
+    'kimi.restoreSession': sessionId => kernel.restoreSession(sessionId),
+    'kimi.submitPrompt': (sessionId, input) => kernel.submitPrompt(sessionId, input || {}),
+    'kimi.steerPrompt': (sessionId, input) => kernel.steerPrompt(sessionId, input || {}),
+    'kimi.abortPrompt': (sessionId, promptId) => kernel.abortPrompt(sessionId, promptId),
+    'kimi.prompts': sessionId => kernel.listPrompts(sessionId),
+    'kimi.steerPrompts': (sessionId, promptIds) => kernel.steerPrompts(sessionId, promptIds || []),
+    'kimi.interactions': sessionId => kernel.listInteractions(sessionId),
+    'kimi.resolveInteraction': (sessionId, interactionId, body) => kernel.resolveInteraction(sessionId, interactionId, body || {}),
+    'kimi.taskCommand': (type, input) => kernel.taskCommand(type, input || {}),
+    'kimi.uploadFile': input => {
+      const payload = { ...(input || {}) }
+      const buffer = payload.buffer
+      if (buffer instanceof Uint8Array) payload.buffer = Buffer.from(buffer)
+      else if (buffer instanceof ArrayBuffer) payload.buffer = Buffer.from(new Uint8Array(buffer))
+      else if (Array.isArray(buffer)) payload.buffer = Buffer.from(buffer)
+      return kernel.uploadFile(payload)
+    },
+    'kimi.subscribe': (sessionId, agentIds) => kernel.subscribe(sessionId, agentIds || ['main']),
+    'kimi.unsubscribe': sessionId => kernel.unsubscribe(sessionId),
+    'kimi.suggestFiles': input => kernel.suggestFiles(input || {}),
+    'kimi.providerDetail': id => kernel.providerDetail(id),
+    'kimi.providerSave': input => {
+      const id = String(input?.id || '').trim()
+      const editing = Boolean(input?.editing)
+      const body = { ...input }
+      delete body.id
+      delete body.editing
+      return editing && id ? kernel.updateProvider(id, body) : kernel.createProvider({ ...body, id })
+    },
+    'kimi.providerDelete': id => kernel.deleteProvider(id),
+    'opencode.info': async () => ({ ...opencodeUpdater.info(), kernel: await kernel.status().catch(() => null) }),
+    'opencode.checkUpdate': async () => {
+      await opencodeUpdater.checkLatest({ force: true })
+      return opencodeUpdater.info()
+    },
+    'opencode.update': async version => {
+      await opencodeUpdater.update(version || undefined)
+      await kernel.restartServer().catch(() => {})
+      return opencodeUpdater.info()
+    },
+    'opencode.rollback': async () => {
+      opencodeUpdater.rollback()
+      await kernel.restartServer().catch(() => {})
+      return opencodeUpdater.info()
+    },
+    'opencode.integrations': () => kernel.listIntegrations(),
+    'opencode.credentials': () => kernel.listCredentials(),
+    'opencode.connectKey': (id, key, options) => kernel.connectIntegrationKey(String(id || ''), String(key || ''), options || {}),
+    'opencode.removeCredential': id => kernel.removeCredential(String(id || '')),
+    'opencode.activateCredential': id => kernel.activateCredential(String(id || '')),
+    'opencode.openSkillsFolder': async () => {
+      const dir = path.join(getUserDataPath(), 'opencode-kernel', 'config', 'opencode', 'skill')
+      fs.mkdirSync(dir, { recursive: true })
+      const error = await shell.openPath(dir)
+      if (error) throw new Error(error)
+      return dir
+    },
+    'opencode.skillSources': () => kernel.skillSources(),
+    'opencode.customProviders': () => kernel.listCustomProviders(),
+    'opencode.saveCustomProvider': async input => {
+      const result = kernel.saveCustomProvider(input || {})
+      await kernel.restartServer().catch(() => {})
+      return result
+    },
+    'opencode.removeCustomProvider': async id => {
+      const result = kernel.removeCustomProvider(String(id || ''))
+      await kernel.restartServer().catch(() => {})
+      return result
+    },
+    'opencode.fetchModels': input => kernel.fetchRemoteModels(input || {})
+  }
+  const handler = table[String(method || '')]
+  if (!handler) throw new Error(`不支持的 AI 方法：${method}`)
+  return handler(...args)
+}
 
 const ensureDir = (dirPath) => {
   if (!fs.existsSync(dirPath)) {
@@ -815,6 +1003,21 @@ const registerIpcHandlers = () => {
   ipcMain.handle('expenseTag:update', (event, id, data) => dbService.updateExpenseTag(id, data))
   ipcMain.handle('expenseTag:delete', (event, id) => dbService.deleteExpenseTag(id))
 
+  // ===== 财务（本地账本） =====
+  ipcMain.handle('finance:getData', () => dbService.listFinanceData())
+  ipcMain.handle('finance:createTransaction', (event, data) => dbService.createFinanceTransaction(data))
+  ipcMain.handle('finance:updateTransaction', (event, id, data) => dbService.updateFinanceTransaction(id, data))
+  ipcMain.handle('finance:deleteTransaction', (event, id) => dbService.deleteFinanceTransaction(id))
+  ipcMain.handle('finance:createAccount', (event, data) => dbService.createFinanceAccount(data))
+  ipcMain.handle('finance:updateAccount', (event, id, data) => dbService.updateFinanceAccount(id, data))
+  ipcMain.handle('finance:deleteAccount', (event, id) => dbService.deleteFinanceAccount(id))
+  ipcMain.handle('finance:createCategory', (event, data) => dbService.createFinanceCategory(data))
+  ipcMain.handle('finance:updateCategory', (event, kind, oldName, data) => dbService.updateFinanceCategory(kind, oldName, data))
+  ipcMain.handle('finance:deleteCategory', (event, data) => dbService.deleteFinanceCategory(data))
+  ipcMain.handle('finance:createTag', (event, data) => dbService.createFinanceTag(data))
+  ipcMain.handle('finance:updateTag', (event, id, data) => dbService.updateFinanceTag(id, data))
+  ipcMain.handle('finance:deleteTag', (event, id) => dbService.deleteFinanceTag(id))
+
   // ===== 附件管理 =====
   ipcMain.handle('document:getByProjectId', (event, projectId) => dbService.getDocumentsByProjectId(projectId))
   ipcMain.handle('document:upload', async (event, projectId, fileData) => dbService.uploadDocument(projectId, fileData))
@@ -909,6 +1112,43 @@ const registerIpcHandlers = () => {
     const target = new URL(String(url))
     if (!['http:', 'https:'].includes(target.protocol)) throw new Error('仅支持打开网页链接')
     return shell.openExternal(target.toString())
+  })
+  ipcMain.handle('app:openPath', async (event, filePath) => {
+    const target = path.resolve(String(filePath || ''))
+    if (!filePath || !fs.existsSync(target)) throw new Error('文件不存在')
+    const error = await shell.openPath(target)
+    if (error) throw new Error(error)
+    return { path: target }
+  })
+  ipcMain.handle('clipboard:writeText', (event, text) => { clipboard.writeText(String(text ?? '')); return true })
+  ipcMain.handle('clipboard:readText', () => clipboard.readText())
+  ipcMain.handle('ai:copyChatImage', async (event, fileId) => {
+    const target = resolveChatMediaFile(fileId)
+    if (!target) throw new Error('图片不存在或已过期')
+    const image = nativeImage.createFromPath(target)
+    if (image.isEmpty()) throw new Error('无法读取图片')
+    clipboard.writeImage(image)
+    return true
+  })
+  ipcMain.handle('ai:saveChatImage', async (event, fileId, name) => {
+    const target = resolveChatMediaFile(fileId)
+    if (!target) throw new Error('图片不存在或已过期')
+    const safeName = String(name || path.basename(target)).replace(/[\\/:*?"<>|]/g, ' ').trim() || path.basename(target)
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, { defaultPath: path.join(app.getPath('downloads'), safeName) })
+    if (canceled || !filePath) return { canceled: true }
+    await fs.promises.copyFile(target, filePath)
+    return { canceled: false, path: filePath }
+  })
+  ipcMain.handle('ai:call', async (event, method, args) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) {
+      return { ok: false, error: { message: '请求来源无效' } }
+    }
+    try {
+      const value = await dispatchAiCall(String(method || ''), Array.isArray(args) ? args : [])
+      return { ok: true, value }
+    } catch (error) {
+      return { ok: false, error: { message: String(error?.message || error), code: Number(error?.code) || 0, status: Number(error?.status) || 0 } }
+    }
   })
   ipcMain.handle('spellcheck:getLanguage', () => spellcheckLanguage)
 
@@ -1143,6 +1383,8 @@ app.whenReady().then(async () => {
     applySpellcheckLanguage(session.defaultSession)
     await initializeDatabase()
     registerIpcHandlers()
+    registerChatMediaProtocol()
+    initOpenCode()
     initSyncService(dbService, SYNC_SERVER_URL)
     createAppMenu()
     await createMainWindow()
@@ -1159,6 +1401,10 @@ app.whenReady().then(async () => {
       createMainWindow()
     }
   })
+})
+
+app.on('before-quit', () => {
+  try { opencodeKernel?.dispose() } catch { /* ignore */ }
 })
 
 app.on('window-all-closed', () => {

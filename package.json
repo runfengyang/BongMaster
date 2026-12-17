@@ -1,6 +1,6 @@
 {
   "name": "bongmaster-vue",
-  "version": "5.3.4",
+  "version": "6.0.1",
   "description": "BongMaster - 项目管理桌面应用 with MCP Server support (Electron + Vue 3)",
   "main": "electron/main.js",
   "scripts": {
@@ -12,9 +12,10 @@
     "build": "npm run build:vite && npm run build:electron",
     "build:vite": "vite build",
     "build:electron": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder",
-    "build:win": "npm run build:vite && electron-builder --win nsis --x64",
     "preview": "vite preview",
-    "release": "bash scripts/release.sh"
+    "release": "bash scripts/release.sh",
+    "check:opencode-kernel": "node scripts/check-opencode-kernel.js",
+    "check:opencode-updater": "node scripts/check-opencode-updater.js"
   },
   "keywords": [
     "electron",
@@ -35,8 +36,10 @@
     "date-fns": "^4.1.0",
     "dompurify": "^3.4.11",
     "extract-zip": "^2.0.1",
+    "highlight.js": "^11.13.0",
     "katex": "^0.17.0",
     "marked": "^18.0.5",
+    "marked-katex-extension": "^5.1.13",
     "pinia": "^3.0.4",
     "quill": "^2.0.3",
     "tyme4ts": "^1.5.5",
@@ -84,25 +87,11 @@
         "NSRemindersFullAccessUsageDescription": "BongMaster 需要读取和写入你的提醒事项。"
       }
     },
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "icon": "build/icon.ico",
-      "artifactName": "BongMaster-${version}-win-${arch}.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "shortcutName": "BongMaster"
-    }
+    "extraResources": [
+      {
+        "from": "vendor/opencode-runtime",
+        "to": "opencode-runtime"
+      }
+    ]
   }
 }

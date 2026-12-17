@@ -1,0 +1,127 @@
+:root {
+  --kimi-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --kimi-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --kimi-duration-fast: 120ms;
+  --kimi-duration-base: 160ms;
+  --kimi-duration-slow: 260ms;
+}
+
+@keyframes kimi-card-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes kimi-msg-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes kimi-check-in {
+  from { opacity: 0; transform: scale(0.4); }
+  60% { opacity: 1; transform: scale(1.15); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes kimi-breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.45; }
+}
+@keyframes kimi-menu-in {
+  from { opacity: 0; transform: translateY(5px) scale(0.985); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes kimi-dot-pulse {
+  0% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(2.7); opacity: 0; }
+}
+@keyframes kimi-chip-in {
+  from { opacity: 0; transform: translateY(3px) scale(0.96); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes kimi-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes kimi-row-flash {
+  from { background: color-mix(in srgb, var(--bm-accent-blue) 10%, transparent); }
+  to { background: transparent; }
+}
+
+/* Message entrance: Kimi's kimi-card-in, shortened for transcript rows. */
+.bp-chat-msg { animation: kimi-msg-in var(--kimi-duration-slow) var(--kimi-ease-out); }
+
+/* Tool / reasoning disclosures open natively. Animating ::details-content
+   height with content-visibility can leave the thread's scroll overflow stale,
+   which makes the transcript stop scrolling after expanding a group. */
+.bp-chat-msg details::details-content {
+  animation: kimi-details-in var(--kimi-duration-base) var(--kimi-ease-out);
+}
+@keyframes kimi-details-in { from { opacity: 0; } to { opacity: 1; } }
+.bp-chat-activity-chevron { transition: transform var(--kimi-duration-base) var(--kimi-ease-out); }
+details[open] > summary .bp-chat-activity-chevron { transform: rotate(90deg); }
+
+/* Menus pop out of the composer like Kimi's overlay menus. */
+.bp-kimi-menu {
+  transform-origin: bottom left;
+  animation: kimi-menu-in var(--kimi-duration-base) var(--kimi-ease-out);
+}
+
+/* Composer rests quietly and warms on focus. */
+.bp-kimi-card {
+  transition: border-color var(--kimi-duration-base) var(--kimi-ease-out), box-shadow var(--kimi-duration-base) var(--kimi-ease-out), background var(--kimi-duration-base) var(--kimi-ease-out);
+}
+.bp-kimi-card:focus-within {
+  border-color: color-mix(in srgb, var(--bm-accent-blue) 42%, var(--bm-border-default));
+  box-shadow: 0 8px 28px rgb(0 0 0 / .07), 0 0 0 3px color-mix(in srgb, var(--bm-accent-blue) 7%, transparent);
+}
+.bp-kimi-send svg { transition: transform var(--kimi-duration-fast) var(--kimi-ease-out); }
+.bp-kimi-send:hover:not(:disabled) svg { transform: translateY(-1px); }
+.bp-kimi-send:active:not(:disabled) { transform: scale(0.9); }
+.bp-kimi-send:active:not(:disabled) svg { transform: scale(0.92); }
+.bp-kimi-tool { transition: background var(--kimi-duration-fast) var(--kimi-ease-out), color var(--kimi-duration-fast) var(--kimi-ease-out); }
+.bp-kimi-tool:active:not(:disabled) { transform: scale(0.97); }
+.bp-kimi-attachment { animation: kimi-chip-in var(--kimi-duration-base) var(--kimi-ease-out); transition: border-color var(--kimi-duration-fast) var(--kimi-ease-out); }
+.bp-kimi-attachment:hover { border-color: var(--bm-border-default); }
+.bp-kimi-mode-check { animation: kimi-check-in var(--kimi-duration-base) var(--kimi-ease-out); }
+.bp-kimi-mode-row, .bp-kimi-model-row, .bp-kimi-slash-row, .bp-kimi-mention-row, .bp-kimi-option { transition: background var(--kimi-duration-fast) var(--kimi-ease-out), border-color var(--kimi-duration-fast) var(--kimi-ease-out), color var(--kimi-duration-fast) var(--kimi-ease-out); }
+
+/* Interaction cards arrive like Kimi's question / approval cards. */
+.bp-kimi-interaction { animation: kimi-card-in var(--kimi-duration-slow) var(--kimi-ease-out); }
+.bp-kimi-interaction .bm-btn { transition: transform var(--kimi-duration-fast) var(--kimi-ease-out), background var(--kimi-duration-fast) var(--kimi-ease-out); }
+.bp-kimi-interaction .bm-btn:active:not(:disabled) { transform: scale(0.96); }
+
+/* Rail: new chat button and jump-to-bottom pill. */
+.bp-chat-new-session { transition: background var(--kimi-duration-fast) var(--kimi-ease-out), color var(--kimi-duration-fast) var(--kimi-ease-out), transform var(--kimi-duration-fast) var(--kimi-ease-out); }
+.bp-chat-new-session:hover:not(:disabled) { transform: translateY(-1px) scale(1.04); }
+.bp-chat-new-session:active:not(:disabled) { transform: scale(0.92); }
+.bp-chat-rail-actions .bp-chat-refresh svg { transition: transform var(--kimi-duration-slow) var(--kimi-ease-out); }
+.bp-chat-rail-actions .bp-chat-refresh:hover:not(:disabled) svg { transform: rotate(18deg); }
+.bp-chat-latest { animation: kimi-card-in var(--kimi-duration-base) var(--kimi-ease-out); transition: opacity var(--kimi-duration-base) var(--kimi-ease-out), transform var(--kimi-duration-base) var(--kimi-ease-out); }
+.bp-chat-latest:active { transform: translateX(-50%) scale(0.95); }
+.bp-chat-row { transition: background var(--kimi-duration-fast) var(--kimi-ease-out); }
+.bp-chat-card { transition: background var(--kimi-duration-fast) var(--kimi-ease-out), color var(--kimi-duration-fast) var(--kimi-ease-out); }
+
+/* Dialogs use Kimi's card entrance. */
+.bp-chat-rename[open] { animation: kimi-card-in var(--kimi-duration-slow) var(--kimi-ease-out); }
+
+/* Working indicator row. */
+.bp-kimi-working-row { display: flex; align-items: center; padding: 2px 18px 4px; animation: kimi-card-in var(--kimi-duration-slow) var(--kimi-ease-out); }
+
+@media (prefers-reduced-motion: reduce) {
+  .bp-chat-msg,
+  .bp-kimi-menu,
+  .bp-kimi-attachment,
+  .bp-kimi-interaction,
+  .bp-chat-latest,
+  .bp-chat-rename[open],
+  .bp-kimi-working-row,
+  .bp-chat-msg details::details-content {
+    animation: none;
+  }
+  .bp-kimi-send svg,
+  .bp-kimi-send,
+  .bp-kimi-tool,
+  .bp-chat-new-session,
+  .bp-chat-rail-actions .bp-chat-refresh svg,
+  .bp-chat-latest,
+  .bp-chat-activity-chevron,
+  .bp-kimi-card {
+    transition: none !important;
+  }
+}

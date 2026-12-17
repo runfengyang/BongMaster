@@ -40,7 +40,7 @@
           class="bm-nav-link"
           :class="{ active: isActive(item.path) }"
         >
-          <i :class="item.icon"></i>
+          <NavGlyph :name="item.glyph" />
           <span>{{ item.name }}</span>
         </router-link>
       </div>
@@ -156,6 +156,7 @@ import UndoToast from '@components/UndoToast.vue'
 import SalaryWidget from '@components/SalaryWidget.vue'
 import UpdateButton from '@components/UpdateButton.vue'
 import NavCustomizer from '@components/NavCustomizer.vue'
+import NavGlyph from '@components/NavGlyph.vue'
 
 const themeStore = useThemeStore()
 const projectStore = useProjectStore()
@@ -360,32 +361,19 @@ watch(navItems, () => scheduleNavGliderUpdate())
   box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(55, 53, 47, 0.035);
   backdrop-filter: blur(14px) saturate(1.06);
   overflow: visible;
-}
-
-.bm-navbar::before,
-.bm-navbar::after {
-  content: '';
-  position: absolute;
-  pointer-events: none;
+  --nav-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .bm-navbar::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
   inset: 0;
   background:
     linear-gradient(90deg, transparent 0 18%, rgba(255, 255, 255, 0.34) 38%, transparent 58%),
     repeating-linear-gradient(90deg, rgba(55, 53, 47, 0.035) 0 1px, transparent 1px 18px);
   opacity: 0.4;
   mix-blend-mode: soft-light;
-}
-
-.bm-navbar::after {
-  right: var(--bm-space-xl);
-  bottom: -1px;
-  left: var(--bm-space-xl);
-  height: 1px;
-  background:
-    linear-gradient(90deg, transparent, color-mix(in srgb, var(--bm-accent-blue) 42%, transparent), transparent);
-  animation: navFineScan 5200ms steps(12, end) infinite;
 }
 
 .bm-navbar-brand {
@@ -633,14 +621,14 @@ watch(navItems, () => scheduleNavGliderUpdate())
   left: 0;
   z-index: 0;
   height: 30px;
-  background: color-mix(in srgb, var(--bm-bg-hover) 72%, transparent);
-  border: 1px solid transparent;
+  background: color-mix(in srgb, var(--bm-accent-blue) 8%, var(--bm-bg-hover));
+  border: 1px solid color-mix(in srgb, var(--bm-accent-blue) 16%, transparent);
   border-radius: var(--bm-radius-md);
   box-shadow: none;
   transform: translateY(-50%);
   transition:
-    transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 280ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 320ms var(--nav-spring),
+    width 320ms var(--nav-spring);
   pointer-events: none;
 }
 
@@ -671,18 +659,234 @@ watch(navItems, () => scheduleNavGliderUpdate())
   color: var(--bm-text-primary);
 }
 
-.bm-nav-link i {
-  font-size: 0.8125rem;
-  transition:
-    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    color 180ms ease;
+/* 墨线图标：一个轮廓 + 一个强调件；静止压暗，交互升为主题色 */
+.bm-glyph {
+  display: block;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
 }
 
-.bm-nav-link.active i {
-  transform: translateX(2px) scale(1.08);
-  color: var(--bm-accent-blue);
+.bm-glyph-ghost {
+  opacity: 0.18;
+  transform: translate(1px, 1.1px);
 }
 
+.bg-fill {
+  fill: color-mix(in srgb, var(--bm-accent-blue) 66%, var(--bm-text-primary));
+  stroke: none;
+  transition: fill 180ms ease, transform 320ms var(--nav-spring);
+}
+
+.bg-line {
+  fill: none;
+  stroke: color-mix(in srgb, var(--bm-accent-blue) 66%, var(--bm-text-primary));
+  stroke-width: 1.9;
+  transition: stroke 180ms ease;
+}
+
+.bm-nav-link:hover .bg-fill,
+.bm-nav-link:focus-visible .bg-fill,
+.bm-nav-link.active .bg-fill {
+  fill: var(--bm-accent-blue);
+}
+
+.bm-nav-link:hover .bg-line,
+.bm-nav-link:focus-visible .bg-line,
+.bm-nav-link.active .bg-line {
+  stroke: var(--bm-accent-blue);
+}
+
+.bm-g-tile,
+.bm-g-dot,
+.bm-g-pip {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.bm-g-token {
+  fill: currentColor;
+  stroke: none;
+  opacity: 0.48;
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 280ms var(--nav-spring), opacity 180ms ease;
+}
+
+.bm-g-token-2 {
+  transition-delay: 40ms;
+}
+
+.bm-g-spark {
+  transform-box: view-box;
+  transform-origin: 15.9px 11.5px;
+  transition: transform 320ms var(--nav-spring);
+}
+
+.bm-g-bar-rise {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+}
+
+.bm-g-bar {
+  transform-box: fill-box;
+  transform-origin: left center;
+}
+
+.bm-g-bell {
+  transform-box: view-box;
+  transform-origin: 12px 3.8px;
+}
+
+.bm-g-page {
+  transform-box: view-box;
+  transform-origin: 6px 21px;
+  transition: transform 360ms var(--nav-spring);
+}
+
+.bm-g-fold {
+  transform-box: view-box;
+  transform-origin: 16.8px 6.2px;
+}
+
+.bm-g-die {
+  transform-box: view-box;
+  transform-origin: 12px 12px;
+  transition: transform 380ms var(--nav-spring);
+}
+
+.bm-g-check {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+.bm-glyph-finance {
+  stroke-width: 1.85;
+}
+.bm-g-wallet-body,
+.bm-g-wallet-flap,
+.bm-g-wallet-card,
+.bm-g-wallet-dot {
+  transition: transform 380ms var(--nav-spring);
+}
+.bm-g-wallet-body { transform-box: view-box; transform-origin: 12px 15.5px; }
+.bm-g-wallet-flap { transform-box: view-box; transform-origin: 19.6px 14.5px; }
+.bm-g-wallet-card { transform-box: fill-box; transform-origin: center bottom; }
+.bm-g-wallet-dot { transform-box: fill-box; transform-origin: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .bm-nav-link:hover .bm-g-tile,
+  .bm-nav-link:focus-visible .bm-g-tile { transform: translate(0.7px, 0.7px) scale(1.12); }
+
+  .bm-nav-link:hover .bm-g-tab,
+  .bm-nav-link:focus-visible .bm-g-tab { transform: translateY(-1.1px); }
+
+  .bm-nav-link:hover .bm-g-dot,
+  .bm-nav-link:focus-visible .bm-g-dot { transform: scale(1.3); }
+
+  .bm-nav-link:hover .bm-g-bar,
+  .bm-nav-link:focus-visible .bm-g-bar { animation: navGlyphDrawBar 360ms ease-out; }
+
+  .bm-nav-link:hover .bm-g-check,
+  .bm-nav-link:focus-visible .bm-g-check { animation: navGlyphDrawCheck 360ms ease-out; }
+
+  .bm-nav-link:hover .bm-g-bell,
+  .bm-nav-link:focus-visible .bm-g-bell { animation: navGlyphBell 380ms ease-out; }
+
+  .bm-nav-link:hover .bm-g-token,
+  .bm-nav-link:focus-visible .bm-g-token { transform: translateY(-1.4px) scale(1.18); opacity: 0.7; }
+
+  .bm-nav-link:hover .bm-g-spark,
+  .bm-nav-link:focus-visible .bm-g-spark { transform: rotate(90deg) scale(1.16); }
+
+  .bm-nav-link:hover .bm-g-bar-rise-1,
+  .bm-nav-link:focus-visible .bm-g-bar-rise-1 { animation: navGlyphBar1 460ms var(--nav-spring); }
+
+  .bm-nav-link:hover .bm-g-bar-rise-2,
+  .bm-nav-link:focus-visible .bm-g-bar-rise-2 { animation: navGlyphBar2 480ms 55ms var(--nav-spring) both; }
+
+  .bm-nav-link:hover .bm-g-bar-rise-3,
+  .bm-nav-link:focus-visible .bm-g-bar-rise-3 { animation: navGlyphBar3 520ms 110ms var(--nav-spring) both; }
+
+  .bm-nav-link:hover .bm-g-page,
+  .bm-nav-link:focus-visible .bm-g-page { transform: rotate(-7deg); }
+
+  .bm-nav-link:hover .bm-g-fold,
+  .bm-nav-link:focus-visible .bm-g-fold { transform: rotate(-14deg); }
+
+  .bm-nav-link:hover .bm-g-die,
+  .bm-nav-link:focus-visible .bm-g-die { transform: translateY(-1.2px) rotate(-11deg); }
+
+  .bm-nav-link:hover .bm-g-pip,
+  .bm-nav-link:focus-visible .bm-g-pip { transform: translate(-0.5px, -1.8px) scale(1.3); }
+
+  .bm-nav-link:hover .bm-g-wallet-body,
+  .bm-nav-link:focus-visible .bm-g-wallet-body { transform: rotate(-4.5deg) scale(1.04); }
+
+  .bm-nav-link:hover .bm-g-wallet-flap,
+  .bm-nav-link:focus-visible .bm-g-wallet-flap { transform: translateX(1px); }
+
+  .bm-nav-link:hover .bm-g-wallet-card,
+  .bm-nav-link:focus-visible .bm-g-wallet-card { transform: translateY(-2.7px) scaleY(1.12); }
+
+  .bm-nav-link:hover .bm-g-wallet-dot,
+  .bm-nav-link:focus-visible .bm-g-wallet-dot { transform: scale(1.4); }
+}
+
+@keyframes navGlyphDrawBar {
+  from { transform: scaleX(0.12); }
+}
+
+@keyframes navGlyphDrawCheck {
+  from { stroke-dashoffset: 1; }
+}
+
+@keyframes navGlyphBell {
+  0%, 100% { transform: rotate(0deg); }
+  22% { transform: rotate(-8deg); }
+  46% { transform: rotate(7deg); }
+  70% { transform: rotate(-4deg); }
+}
+
+@keyframes navGlyphBar1 {
+  0%, 100% { transform: scaleY(1); }
+  42% { transform: scaleY(1.22); }
+  72% { transform: scaleY(0.94); }
+}
+
+@keyframes navGlyphBar2 {
+  0%, 100% { transform: scaleY(1); }
+  42% { transform: scaleY(1.38); }
+  72% { transform: scaleY(0.93); }
+}
+
+@keyframes navGlyphBar3 {
+  0%, 100% { transform: scaleY(1); }
+  40% { transform: scaleY(1.5); }
+  70% { transform: scaleY(0.92); }
+  88% { transform: scaleY(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-nav-glider,
+  .bm-nav-link,
+  .bg-fill,
+  .bg-line,
+  .bm-g-page,
+  .bm-g-die,
+  .bm-g-spark,
+  .bm-g-token {
+    transition: none;
+  }
+
+  .bm-nav-link:hover {
+    transform: none;
+  }
+}
 /* Actions */
 .bm-navbar-actions {
   position: relative;
@@ -957,11 +1161,6 @@ watch(navItems, () => scheduleNavGliderUpdate())
   .bm-nav-link span {
     display: none;
   }
-}
-
-@keyframes navFineScan {
-  0%, 100% { opacity: 0.2; transform: translateX(-2%); }
-  50% { opacity: 0.78; transform: translateX(2%); }
 }
 
 /* BongMaster 彩蛋 */

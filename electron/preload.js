@@ -138,6 +138,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updateExpenseTag: (id, data) => ipcRenderer.invoke('expenseTag:update', id, data),
   deleteExpenseTag: (id) => ipcRenderer.invoke('expenseTag:delete', id),
 
+  // ===== 财务（本地账本） =====
+  getFinanceData: () => ipcRenderer.invoke('finance:getData'),
+  createFinanceTransaction: (data) => ipcRenderer.invoke('finance:createTransaction', data),
+  updateFinanceTransaction: (id, data) => ipcRenderer.invoke('finance:updateTransaction', id, data),
+  deleteFinanceTransaction: (id) => ipcRenderer.invoke('finance:deleteTransaction', id),
+  createFinanceAccount: (data) => ipcRenderer.invoke('finance:createAccount', data),
+  updateFinanceAccount: (id, data) => ipcRenderer.invoke('finance:updateAccount', id, data),
+  deleteFinanceAccount: (id) => ipcRenderer.invoke('finance:deleteAccount', id),
+  createFinanceCategory: (data) => ipcRenderer.invoke('finance:createCategory', data),
+  updateFinanceCategory: (kind, oldName, data) => ipcRenderer.invoke('finance:updateCategory', kind, oldName, data),
+  deleteFinanceCategory: (data) => ipcRenderer.invoke('finance:deleteCategory', data),
+  createFinanceTag: (data) => ipcRenderer.invoke('finance:createTag', data),
+  updateFinanceTag: (id, data) => ipcRenderer.invoke('finance:updateTag', id, data),
+  deleteFinanceTag: (id) => ipcRenderer.invoke('finance:deleteTag', id),
+
   // ===== 应用更新 =====
   getAppVersion: () => ipcRenderer.invoke('update:version'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
@@ -173,6 +188,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
   getDataDir: () => ipcRenderer.invoke('app:getDataDir'),
   openDataDir: () => ipcRenderer.invoke('app:openDataDir'),
   openExternal: (url) => ipcRenderer.invoke('app:openExternal', url),
+  openPath: (filePath) => ipcRenderer.invoke('app:openPath', filePath),
+  readClipboardText: () => ipcRenderer.invoke('clipboard:readText'),
+  writeClipboardText: (text) => ipcRenderer.invoke('clipboard:writeText', text),
+  copyChatImage: (fileId) => ipcRenderer.invoke('ai:copyChatImage', fileId),
+  saveChatImage: (fileId, name) => ipcRenderer.invoke('ai:saveChatImage', fileId, name),
+  aiCall: (method, args) => ipcRenderer.invoke('ai:call', method, Array.isArray(args) ? args : []),
+  aiOnEvent: (callback) => {
+    const listener = (event, payload) => callback(payload)
+    ipcRenderer.on('ai:event', listener)
+    return () => ipcRenderer.removeListener('ai:event', listener)
+  },
   getSpellcheckLanguage: () => ipcRenderer.invoke('spellcheck:getLanguage'),
   onSpellcheckLanguageChanged: (callback) => {
     const listener = (event, language) => callback(language)

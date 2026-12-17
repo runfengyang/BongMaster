@@ -1,0 +1,5014 @@
+<template>
+  <div class="finance-root">
+    <div class="app">
+      <aside class="sidebar">
+        <nav class="side-dock" id="side-dock" aria-label="导航">
+          <button class="gdock-item" data-view="overview" data-active="true" aria-label="总览" aria-current="page">
+            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20H4v-9.5Z"/><path d="M9.5 20v-6h5v6"/></svg></span>
+            <span class="gdock-dot" data-on="true"></span>
+          </button>
+          <button class="gdock-item" data-view="ledger" aria-label="流水">
+            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
+            <span class="gdock-dot"></span>
+          </button>
+          <button class="gdock-item" data-view="accounts" aria-label="账户">
+            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg></span>
+            <span class="gdock-dot"></span>
+          </button>
+          <button class="gdock-item" data-view="categories" aria-label="分类">
+            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></span>
+            <span class="gdock-dot"></span>
+          </button>
+          <button class="gdock-item" data-view="tags" aria-label="标签">
+            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><path d="M3.5 11.2V4.5h6.7l9.8 9.8-6.7 6.7-9.8-9.8Z"/><circle cx="7.6" cy="7.6" r="1.1"/></svg></span>
+            <span class="gdock-dot"></span>
+          </button>
+          <span class="gdock-tip" id="dock-tip" aria-hidden="true"><span id="dock-tip-text">总览</span></span>
+        </nav>
+      </aside>
+
+      <main class="main">
+        <header class="topbar">
+          <div class="crumb">
+            <span id="crumb-view">总览</span><i>/</i><span id="crumb-month">2026 年 12 月</span>
+          </div>
+          <div class="top-actions">
+            <div class="month-pill">
+              <button type="button" id="month-prev" aria-label="上个月">‹</button>
+              <b id="month-label">2026 年 12 月</b>
+              <button type="button" id="month-next" aria-label="下个月">›</button>
+            </div>
+
+            <div class="sek" id="seek" data-open="false" data-press="false" data-busy="false" style="--w:40px;--p:0;--say:0;--lx:0px;--ly:0px">
+              <div class="sek-skin">
+                <svg class="sek-lens" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5.4"/><path d="M11.6 11.6 15.4 15.4"/></svg>
+                <input class="sek-field" id="search-input" type="text" placeholder="搜索流水…" aria-label="搜索流水" tabindex="-1" autocomplete="off">
+                <button class="sek-hit" type="button" aria-label="打开搜索"></button>
+              </div>
+            </div>
+
+            <button class="icon-btn" id="privacy-btn" title="隐私模式：隐藏账户总金额" aria-pressed="false" aria-label="切换隐私模式">
+              <svg id="eye-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+
+
+            <div class="crt-stage" id="create-widget">
+              <div class="crt-blobs" aria-hidden="true"><div class="crt-body" id="crt-body"></div></div>
+              <button class="crt-pill" id="create-btn" type="button" aria-expanded="false">
+                <span class="crt-glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+                <span class="crt-say" id="crt-say"><span>记一笔</span></span>
+              </button>
+              <div class="crt-panel">
+                <ul class="crt-menu">
+                  <li class="crt-item"><button type="button" data-create="expense"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>记支出</button></li>
+                  <li class="crt-item"><button type="button" data-create="income"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>记收入</button></li>
+                  <li class="crt-item"><button type="button" data-create="transfer"><svg viewBox="0 0 24 24"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>转账</button></li>
+                  <li class="crt-item"><button type="button" data-create="account"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg>新建账户</button></li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </header>
+
+        <!-- 总览 -->
+        <section class="view on" id="view-overview">
+          <div class="pull-goo" id="pull-goo" aria-hidden="true">
+            <span class="drop"></span><span class="drop"></span><span class="drop"></span>
+            <span class="drop"></span><span class="drop"></span><span class="drop"></span>
+          </div>
+          <div class="pull-sheet" id="pull-sheet">
+          <div class="kpi-grid">
+            <div class="kpi-card">
+              <div class="kpi-head">
+                <span>账户总资产</span>
+              </div>
+              <div class="kpi-value" id="total-assets">¥ —</div>
+              <div class="kpi-hint" id="asset-hint">—</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-head"><span id="ov-exp-label">本月支出</span><span class="kpi-sub" id="ov-exp-count">—</span></div>
+              <div class="kpi-value" id="ov-exp">—</div>
+              <div class="kpi-hint">不含转账 · 已剔除投资调整</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-head"><span id="ov-inc-label">本月收入</span></div>
+              <div class="kpi-value" id="ov-inc">—</div>
+              <div class="kpi-hint">含非常规收入（他行汇入）</div>
+            </div>
+            <div class="kpi-card">
+              <div class="kpi-head"><span id="ov-net-label">本月结余</span></div>
+              <div class="kpi-value" id="ov-net">—</div>
+              <div class="kpi-hint" id="ov-net-hint">—</div>
+            </div>
+          </div>
+
+          <div class="overview-grid top-grid">
+            <div class="card spending-card flip-card" id="spending-card" data-side="front">
+            <div class="spending-flip" id="spending-flip" data-side="front">
+            <div class="spending-lift">
+            <div class="spending-face spending-face-front">
+            <div class="card-head">
+            <div>
+            <h3 id="ov-ring-title">本月支出</h3>
+            <p class="card-sub" id="ov-ring-sub">按分类 · 2026 年 12 月</p>
+            </div>
+            <div class="spending-head-actions">
+            <button class="text-btn" data-goto="ledger">明细 →</button>
+            <button type="button" class="summary-flip-btn" id="spending-flip-btn" title="翻转到年度支出" aria-label="翻转支出卡片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
+            </div>
+            </div>
+            <div class="spending-body">
+            <div class="ring-wrap" id="ring-wrap"></div>
+            <div class="ring-legend" id="ring-legend"></div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+            <div class="spending-face spending-face-back">
+            <div class="card-head">
+            <div>
+            <h3>年度支出</h3>
+            <p class="card-sub" id="ov-ring-year-sub">2026 年 · 按分类</p>
+            </div>
+            <div class="spending-head-actions">
+            <button type="button" class="summary-flip-btn summary-flip-btn-back" id="spending-flip-btn-back" title="翻回本月支出" aria-label="翻回本月支出卡片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
+            </div>
+            </div>
+            <div class="spending-body">
+            <div class="ring-wrap" id="ring-wrap-year"></div>
+            <div class="ring-legend" id="ring-legend-year"></div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+            </div>
+            </div>
+            </div>
+
+            <div class="stb" id="stb" data-colour="on" aria-label="支出节奏">
+            <div class="stb-head">
+            <div class="stb-titles">
+            <div class="stb-title">支出节奏</div>
+            </div>
+            <div class="stb-seg-ctl" id="stb-ctl" data-mode="Day" role="tablist">
+            <span class="stb-thumb" aria-hidden="true"></span>
+            <button class="stb-tab" type="button" role="tab" data-stbmode="Day" data-on>日</button>
+            <button class="stb-tab" type="button" role="tab" data-stbmode="Week">周</button>
+            </div>
+            </div>
+            <div class="stb-figure">
+            <span class="stb-num" id="stb-num"></span>
+            <span class="stb-unit">元 · 支出</span>
+            </div>
+            <div class="stb-plot" id="stb-plot"></div>
+            <div class="stb-axis"><span id="stb-axis-a"></span><span id="stb-axis-b"></span></div>
+            </div>
+
+            <div class="card accounts-card">
+            <div class="card-head">
+            <div>
+            <h3>账户</h3>
+            <p class="card-sub" id="ov-acct-sub">6 个资产账户 · 1 个负债</p>
+            </div>
+            <div class="accounts-head-actions">
+            <button class="text-btn" id="open-account-top">＋ 新建</button>
+            <button class="text-btn" data-goto="accounts">管理</button>
+            </div>
+            </div>
+            <div class="mini-acct-list" id="overview-accounts"></div>
+            <div class="card-foot">
+            <span>本月净变动 <b id="ov-net-change">+42,452.09</b></span>
+            <button class="text-btn" data-goto="accounts">全部账户 →</button>
+            </div>
+            </div>
+          </div>
+
+          <div class="overview-grid bottom-grid">
+            <div class="card summary-card flip-card" id="summary-card" data-side="front">
+            <div class="summary-flip" id="summary-flip" data-side="front">
+            <div class="summary-lift" id="summary-lift">
+            <div class="summary-face summary-front">
+            <div class="card-head summary-head">
+            <div class="summary-title-area">
+            <h3>年度汇总</h3>
+            <p class="card-sub summary-sub" id="summary-sub">2026 年 1 月 – 12 月 · 按月汇总</p>
+            </div>
+            <div class="summary-head-actions">
+            <div class="seg summary-range" id="summary-range" role="tablist" aria-label="汇总时间范围">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button type="button" class="on" data-range="ytd" title="今年到现在">今年</button>
+            <button type="button" data-range="3m" title="过去三个月">3 个月</button>
+            <button type="button" data-range="6m" title="过去 6 个月">6 个月</button>
+            </div>
+            <button type="button" class="summary-flip-btn" id="summary-flip-btn" title="翻转到年度结余" aria-label="翻转年度汇总卡片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
+            </div>
+            </div>
+            <div class="summary-body">
+            <div class="summary-meter">
+            <div class="summary-meter-top"><span>结余率</span><b id="summary-meter-val">0%</b></div>
+            <div class="summary-meter-track"><i id="summary-meter-bar"></i></div>
+            <div class="summary-meter-foot"><span id="summary-meter-range">—</span><span id="summary-meter-count">共 0 笔</span></div>
+            </div>
+            <div class="summary-table-wrap" id="summary-table-wrap"></div>
+            <div class="summary-total" id="summary-total"></div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+
+            <div class="summary-face summary-back">
+            <div class="bal" id="bal-card" data-phase="idle" style="--at:0px;--grow:8px;--p:0;--rpm:2400ms">
+            <div class="bal-goo" id="bal-goo" aria-hidden="true">
+            <span class="bal-drop"></span><span class="bal-drop"></span><span class="bal-drop"></span>
+            <span class="bal-drop"></span><span class="bal-drop"></span><span class="bal-drop"></span>
+            </div>
+            <div class="bal-scroll" id="bal-scroll" tabindex="0" role="group" aria-label="年度结余。按回车刷新。">
+            <div class="bal-sheet">
+            <div class="bal-top">
+            <span class="bal-title">年度结余</span>
+            <button type="button" class="summary-flip-btn summary-flip-btn-back" id="summary-flip-btn-back" title="翻回年度汇总" aria-label="翻回年度汇总">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
+            </div>
+            <p class="bal-sum"><span class="bal-cur">¥</span><span id="bal-whole">0</span><span class="bal-dec" id="bal-cents">.00</span></p>
+            <p class="bal-move" id="bal-move" data-up="true"><span id="bal-change">+0.00</span><span class="bal-when" id="bal-when">今年以来</span></p>
+            <div class="bal-legend" id="bal-legend">
+            <span class="bal-leg inc"><i></i>收入 <b id="bal-inc-total">¥0.00</b></span>
+            <span class="bal-leg exp"><i></i>支出 <b id="bal-exp-total">¥0.00</b></span>
+            </div>
+            <span class="bal-plot" id="bal-plot">
+            <svg class="bal-line" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true">
+            <path class="bal-area bal-area-pos" id="bal-area-pos" d=""></path>
+            <path class="bal-area bal-area-neg" id="bal-area-neg" d=""></path>
+            <path class="bal-curve bal-curve-inc" id="bal-curve-inc" d=""></path>
+            <path class="bal-curve bal-curve-exp" id="bal-curve-exp" d=""></path>
+            </svg>
+            <i class="bal-guide" id="bal-guide"></i>
+            <i class="bal-tip bal-tip-inc" id="bal-tip-inc"></i>
+            <i class="bal-tip bal-tip-exp" id="bal-tip-exp"></i>
+            </span>
+            <div class="bal-win" id="bal-win" role="group" aria-label="时间窗口" style="--win:2;--win-n:3">
+            <span class="bal-win-pill" aria-hidden="true"></span>
+            <button type="button" class="bal-win-btn" data-balwin="3m">3 个月</button>
+            <button type="button" class="bal-win-btn" data-balwin="6m">6 个月</button>
+            <button type="button" class="bal-win-btn" data-balwin="ytd" data-on>今年</button>
+            </div>
+            </div>
+            </div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+            </div>
+            </div>
+            </div>
+
+            <div class="card recent-card">
+            <div class="card-head">
+            <div>
+            <h3>最近流水</h3>
+            <p class="card-sub" id="ov-recent-sub">共 17 笔 · 数据截至 12 月 17 日</p>
+            </div>
+            <button class="text-btn" data-goto="ledger">全部流水 →</button>
+            </div>
+            <div class="recent-list" id="overview-recent"></div>
+            </div>
+          </div>
+          </div>
+        </section>
+
+        <!-- 流水 -->
+        <section class="view" id="view-ledger">
+          <div class="panel">
+            <div class="panel-toolbar">
+              <div class="type-tabs" id="type-tabs">
+                <span class="seg-thumb" aria-hidden="true"></span>
+                <button class="on" data-type="all">全部</button>
+                <button data-type="expense">支出</button>
+                <button data-type="income">收入</button>
+                <button data-type="transfer">转账</button>
+              </div>
+              <div class="toolbar-right">
+                <div class="month-sum">支出 <b class="neg" id="sum-exp">3,549.80</b></div>
+                <div class="month-sum">收入 <b class="pos" id="sum-inc">54,207.67</b></div>
+                <div class="month-sum">结余 <b id="sum-net">+50,657.87</b></div>
+              </div>
+            </div>
+            <div class="filterbar">
+              <select class="select" id="filter-account" aria-label="按账户筛选"></select>
+              <select class="select" id="filter-category" aria-label="按分类筛选"></select>
+              <select class="select" id="filter-tag" aria-label="按标签筛选"></select>
+              <span id="active-filter-tags" style="display:flex;gap:6px;flex-wrap:wrap"></span>
+              <button class="btn sm subtle clear" id="clear-filters" hidden>清除筛选</button>
+            </div>
+            <div id="ledger-wrap"></div>
+          </div>
+        </section>
+
+        <!-- 账户 -->
+        <section class="view" id="view-accounts">
+          <div class="view-head">
+            <h2>账户</h2>
+            <p>管理银行、支付平台、投资、现金与信用卡</p>
+            <div class="right">
+              <button class="btn primary sm" id="open-account">＋ 新建账户</button>
+            </div>
+          </div>
+          <div class="acct-summary" id="acct-summary"></div>
+          <div class="panel" id="accounts-panel"></div>
+        </section>
+
+        <!-- 分类 -->
+        <section class="view" id="view-categories">
+          <div class="view-head">
+            <h2>分类</h2>
+            <p>支出与收入各自的归属分类，记账时可选</p>
+          </div>
+          <div class="cat-cols" id="cat-cols"></div>
+        </section>
+
+        <!-- 标签 -->
+        <section class="view" id="view-tags">
+          <div class="view-head">
+            <h2>标签</h2>
+            <p>跨分类的横向标记，例如「必要」「可省」「家庭」</p>
+            <div class="right">
+              <button class="btn primary sm" id="open-tag">＋ 新建标签</button>
+            </div>
+          </div>
+          <div class="panel" id="tags-panel"></div>
+        </section>
+      </main>
+    </div>
+
+    <!-- ══════════ 记一笔 / 编辑流水 ══════════ -->
+    <div class="overlay" id="modal-quick" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="quick-title">
+        <div class="m-head">
+          <h3 id="quick-title">记一笔</h3>
+          <span class="sub" id="quick-sub">手动记录会写入 [src:manual:…] 标记</span>
+          <button class="close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="m-body">
+          <div class="seg" id="quick-type">
+            <span class="seg-thumb" aria-hidden="true"></span>
+            <button class="on" data-qtype="expense">支出</button>
+            <button data-qtype="income">收入</button>
+            <button data-qtype="transfer">转账</button>
+          </div>
+          <div class="q-amount">
+            <span>¥</span>
+            <input id="quick-amount" type="text" inputmode="decimal" placeholder="0.00" aria-label="金额">
+          </div>
+          <div class="q-grid">
+            <div class="field" id="field-date">
+              <label for="quick-date">日期</label>
+              <input id="quick-date" type="date" value="2026-12-17">
+            </div>
+            <div class="field" id="field-account">
+              <label for="quick-account" id="label-account">账户</label>
+              <select id="quick-account"></select>
+            </div>
+            <div class="field" id="field-to-account" hidden>
+              <label for="quick-to-account">转入账户</label>
+              <select id="quick-to-account"></select>
+            </div>
+            <div class="field full" id="field-category">
+              <label>分类</label>
+              <div class="chip-row" id="quick-categories"></div>
+            </div>
+            <div class="field full" id="field-tags">
+              <label>标签 <span class="faint" style="font-weight:400">（可多选）</span></label>
+              <div class="chip-row" id="quick-tags"></div>
+              <div class="inline-add" id="quick-newtag-wrap" hidden>
+                <input id="quick-newtag-input" type="text" placeholder="新标签名，例如：装修">
+                <button class="btn sm" id="quick-newtag-save">添加并选用</button>
+              </div>
+            </div>
+            <div class="field full">
+              <div class="lbi" data-lbi data-label="说明">
+                <div class="lbi-box">
+                  <svg class="lbi-ring" aria-hidden="true"></svg>
+                  <label class="lbi-label" for="quick-desc"></label>
+                  <input id="quick-desc" class="lbi-field" type="text" autocomplete="off" spellcheck="false">
+                </div>
+              </div>
+            </div>
+            <div class="field full">
+              <div class="lbi" data-lbi data-label="备注（可选）">
+                <div class="lbi-box">
+                  <svg class="lbi-ring" aria-hidden="true"></svg>
+                  <label class="lbi-label" for="quick-note"></label>
+                  <input id="quick-note" class="lbi-field" type="text" autocomplete="off" spellcheck="false">
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="form-hint">「转账」不计入收支统计，只在两个账户之间移动余额。</div>
+        </div>
+        <div class="m-foot">
+          <span class="left" id="quick-marker"></span>
+          <button class="btn" data-close>取消</button>
+          <button class="btn primary" id="quick-save">保存这笔</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ 新建账户 ══════════ -->
+    <div class="overlay" id="modal-account" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="acct-title">
+        <div class="m-head">
+          <h3 id="acct-title">新建账户</h3>
+          <span class="sub" id="acct-sub">资产账户会计入总资产，信用卡计入总负债</span>
+          <button class="close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="m-body">
+          <div class="q-grid">
+            <div class="field full">
+              <div class="lbi" data-lbi data-label="账户名称">
+                <div class="lbi-box">
+                  <svg class="lbi-ring" aria-hidden="true"></svg>
+                  <label class="lbi-label" for="acct-name"></label>
+                  <input id="acct-name" class="lbi-field" type="text" autocomplete="off">
+                </div>
+              </div>
+            </div>
+            <div class="field">
+              <label for="acct-type">账户类型</label>
+              <select id="acct-type">
+                <option value="bank">储蓄卡 / 银行账户</option>
+                <option value="payment">支付平台</option>
+                <option value="invest">投资账户</option>
+                <option value="cash">现金</option>
+                <option value="credit">信用卡（负债）</option>
+                <option value="other">其他</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="acct-balance">当前余额</label>
+              <input id="acct-balance" type="text" inputmode="decimal" placeholder="0.00">
+            </div>
+            <div class="field full">
+              <div class="lbi" data-lbi data-label="备注（可选）">
+                <div class="lbi-box">
+                  <svg class="lbi-ring" aria-hidden="true"></svg>
+                  <label class="lbi-label" for="acct-note"></label>
+                  <input id="acct-note" class="lbi-field" type="text" autocomplete="off">
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="m-foot">
+          <button class="btn" data-close>取消</button>
+          <button class="btn primary" id="acct-save">创建账户</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ 新建 / 重命名标签 ══════════ -->
+    <div class="overlay" id="modal-tag" aria-hidden="true">
+      <div class="modal" style="max-width: 420px" role="dialog" aria-modal="true" aria-labelledby="tag-title">
+        <div class="m-head">
+          <h3 id="tag-title">新建标签</h3>
+          <button class="close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="m-body">
+          <div class="field">
+            <div class="lbi" data-lbi data-label="标签名称">
+              <div class="lbi-box">
+                <svg class="lbi-ring" aria-hidden="true"></svg>
+                <label class="lbi-label" for="tag-name"></label>
+                <input id="tag-name" class="lbi-field" type="text" autocomplete="off">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="m-foot">
+          <button class="btn" data-close>取消</button>
+          <button class="btn primary" id="tag-save">保存标签</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ 新建 / 编辑分类 ══════════ -->
+    <div class="overlay" id="modal-category" aria-hidden="true">
+      <div class="modal" style="max-width: 460px" role="dialog" aria-modal="true" aria-labelledby="cat-title">
+        <div class="m-head">
+          <h3 id="cat-title">编辑分类</h3>
+          <button class="close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="m-body">
+          <div class="field">
+            <div class="lbi" data-lbi data-label="分类名称">
+              <div class="lbi-box">
+                <svg class="lbi-ring" aria-hidden="true"></svg>
+                <label class="lbi-label" for="cat-name"></label>
+                <input id="cat-name" class="lbi-field" type="text" autocomplete="off">
+              </div>
+            </div>
+          </div>
+          <div class="field" style="margin-top: 12px">
+            <label>分类图标</label>
+            <div class="cat-icon-grid" id="cat-icon-grid" role="listbox" aria-label="选择分类图标"></div>
+          </div>
+        </div>
+        <div class="m-foot">
+          <button class="btn" data-close>取消</button>
+          <button class="btn primary" id="cat-save">保存分类</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast-wrap" id="toast-wrap"></div>
+  </div>
+</template>
+
+<script setup>
+import { onMounted } from 'vue'
+
+onMounted(async () => {
+const sfx = () => {};
+
+  /* ══════════════ 颜色 ══════════════ */
+  const TAG_COLORS = {
+    green:  { bg: '#eaf8ee', fg: '#15803d' },
+    amber:  { bg: '#fdf4e3', fg: '#b45309' },
+    blue:   { bg: '#eaf2ff', fg: '#2563eb' },
+    purple: { bg: '#f1ebff', fg: '#7c3aed' },
+    rose:   { bg: '#fdecf1', fg: '#be185d' },
+    teal:   { bg: '#e6f7f5', fg: '#0f766e' },
+    red:    { bg: '#fdeceb', fg: '#b91c1c' },
+    slate:  { bg: '#f1f1f0', fg: '#5c5b56' }
+  };
+  const CAT_COLORS = {
+    '餐饮': '#ff9f0a', '购物': '#c168f5', '交通': '#ff7a1a', '住房': '#ffbe1a',
+    '旅游': '#3d7bff', '娱乐': '#34c3d6', '医疗': '#34c759', '通讯': '#9a9a96',
+    '教育': '#34c759', '办公': '#8b8bf0', '人情': '#ff8fb3', '其他': '#b9b9b5',
+    '订阅': '#0f766e', '投资': '#7c3aed', '个人护理': '#ec4899', '转账': '#64748b',
+    '余额校准': '#a16207', '资产折旧': '#ea580c',
+    '工资收入': '#15803d', '利息收入': '#15803d', '投资收入': '#15803d',
+    '退款收入': '#15803d', '其他收入': '#15803d', '兼职收入': '#15803d'
+  };
+  const CAT_TEXT_COLORS = {
+    '餐饮': '#b45309', '购物': '#7c3aed', '交通': '#c2410c', '住房': '#a16207',
+    '旅游': '#1d4ed8', '娱乐': '#0e7490', '医疗': '#15803d', '通讯': '#57534e',
+    '教育': '#2563eb', '办公': '#4f46e5', '人情': '#be185d', '其他': '#6b7280',
+    '订阅': '#0f766e', '投资': '#7c3aed', '个人护理': '#be185d', '转账': '#475569',
+    '余额校准': '#92400e', '资产折旧': '#9a3412',
+    '工资收入': '#15803d', '利息收入': '#15803d', '投资收入': '#15803d',
+    '退款收入': '#15803d', '其他收入': '#15803d', '兼职收入': '#15803d'
+  };
+  const CATEGORY_ICONS = {
+    'utensils': '<svg viewBox="0 0 24 24"><path d="M5 3v7a2 2 0 0 0 2 2V3M7 12v9M17 3c-1.6 1-2.5 2.6-2.5 4.5S15.4 10 17 10v11"/></svg>',
+    'bag': '<svg viewBox="0 0 24 24"><path d="M6 7h12l1 13H5L6 7Z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>',
+    'car': '<svg viewBox="0 0 24 24"><path d="M5 16V9l2-4h10l2 4v7"/><path d="M5 12h14M7 16v3M17 16v3"/><circle cx="8" cy="16" r="1"/><circle cx="16" cy="16" r="1"/></svg>',
+    'home': '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7"/><path d="M6 10v10h12V10"/><path d="M10 20v-5h4v5"/></svg>',
+    'music': '<svg viewBox="0 0 24 24"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg>',
+    'plane': '<svg viewBox="0 0 24 24"><path d="M3 14l18-7-4 12-5-4-4 4 1-5-6 0Z"/></svg>',
+    'graduation': '<svg viewBox="0 0 24 24"><path d="M3 9l9-4 9 4-9 4-9-4Z"/><path d="M7 11v5c0 1.5 2.2 3 5 3s5-1.5 5-3v-5"/></svg>',
+    'medical': '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+    'phone': '<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></svg>',
+    'repeat': '<svg viewBox="0 0 24 24"><path d="M4 11a6 6 0 0 1 10-4l2 2"/><path d="M16 4v5h-5"/><path d="M20 13a6 6 0 0 1-10 4l-2-2"/><path d="M8 20v-5h5"/></svg>',
+    'trend-up': '<svg viewBox="0 0 24 24"><path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/></svg>',
+    'gift': '<svg viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8v12M4 12h16M12 8c-2-4-6-2-4 0M12 8c2-4 6-2 4 0"/></svg>',
+    'briefcase': '<svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="12" rx="2"/><path d="M9 7V5h6v2M3 12h18"/></svg>',
+    'sparkles': '<svg viewBox="0 0 24 24"><path d="M12 4l1.6 4.4L18 10l-4.4 1.6L12 16l-1.6-4.4L6 10l4.4-1.6L12 4Z"/><path d="M18.5 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z"/></svg>',
+    'dots': '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/></svg>',
+    'transfer': '<svg viewBox="0 0 24 24"><path d="M4 8h15"/><path d="M15 4l4 4-4 4"/><path d="M20 16H5"/><path d="M9 12l-4 4 4 4"/></svg>',
+    'scale': '<svg viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M6 20h12"/><path d="M5 8h14"/><path d="M5 8l-2.5 5a3 3 0 0 0 5 0L5 8Z"/><path d="M19 8l-2.5 5a3 3 0 0 0 5 0L19 8Z"/></svg>',
+    'trend-down': '<svg viewBox="0 0 24 24"><path d="M4 7l5 5 4-3 7 8"/><path d="M15 17h5v-5"/></svg>',
+    'wallet': '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18"/><circle cx="16.5" cy="14.5" r="1"/></svg>',
+    'coins': '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg>',
+    'clock': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
+    'plus-circle': '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v8M8 12h8"/></svg>',
+    'transfer-in': '<svg viewBox="0 0 24 24"><path d="M4 7h10a4 4 0 0 1 4 4v6"/><path d="M14 13l4 4 4-4"/><path d="M4 17h6"/></svg>',
+    'heart': '<svg viewBox="0 0 24 24"><path d="M12 20s-7-4.3-7-9.3A4.2 4.2 0 0 1 12 8a4.2 4.2 0 0 1 7 2.7C19 15.7 12 20 12 20Z"/></svg>',
+    'refresh': '<svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>',
+    'percent': '<svg viewBox="0 0 24 24"><path d="M6 18L18 6"/><circle cx="7.5" cy="7.5" r="2"/><circle cx="16.5" cy="16.5" r="2"/></svg>',
+    'refund': '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg>',
+    'tag': '<svg viewBox="0 0 24 24"><path d="M3.5 11.2V4.5h6.7l9.8 9.8-6.7 6.7-9.8-9.8Z"/><circle cx="7.6" cy="7.6" r="1.1"/></svg>',
+    'star': '<svg viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.9-2.6-4.9 2.6.9-5.5-4-3.9 5.6-.8L12 4Z"/></svg>',
+    'shield': '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z"/></svg>',
+    'book': '<svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5v-15Z"/><path d="M4 20.5A2.5 2.5 0 0 1 6.5 18H20"/></svg>',
+    'leaf': '<svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14 1 9-4 14-12 14"/><path d="M5 19l7-7"/></svg>'
+  };
+  const DEFAULT_CATEGORY_ICONS = {
+    expense: {
+      '餐饮': 'utensils', '购物': 'bag', '交通': 'car', '住房': 'home', '娱乐': 'music',
+      '旅游': 'plane', '教育': 'graduation', '医疗': 'medical', '通讯': 'phone', '订阅': 'repeat',
+      '投资': 'trend-up', '人情': 'gift', '办公': 'briefcase', '个人护理': 'sparkles', '其他': 'dots',
+      '转账': 'transfer', '余额校准': 'scale', '资产折旧': 'trend-down'
+    },
+    income: {
+      '工资收入': 'wallet', '投资收入': 'coins', '兼职收入': 'clock', '其他收入': 'plus-circle',
+      '转账': 'transfer-in', '人情': 'heart', '余额校准': 'refresh', '利息收入': 'percent', '退款收入': 'refund'
+    }
+  };
+  const CATEGORY_ICON_KEYS = Object.keys(CATEGORY_ICONS);
+  const categoryIconKey = (kind, name) =>
+    ((state.categoryIcons && state.categoryIcons[kind] && state.categoryIcons[kind][name]) ||
+      (DEFAULT_CATEGORY_ICONS[kind] && DEFAULT_CATEGORY_ICONS[kind][name]) ||
+      (kind === 'income' ? 'wallet' : 'tag'));
+  const iconSvgByKey = key => CATEGORY_ICONS[key] || CATEGORY_ICONS.tag;
+  const categoryIconSvg = (kind, name) => iconSvgByKey(categoryIconKey(kind, name));
+  const ACCOUNT_TYPES = {
+    bank:    { label: '储蓄卡', color: '#4f6ef7' },
+    payment: { label: '支付平台', color: '#2b9bf4' },
+    invest:  { label: '投资', color: '#b56df2' },
+    cash:    { label: '现金', color: '#f0b429' },
+    credit:  { label: '信用卡', color: '#f08a4b' },
+    other:   { label: '其他', color: '#8b8f96' }
+  };
+  const RING_COLORS = {
+    '餐饮': '#ff9f0a', '购物': '#c168f5', '交通': '#ff7a1a', '住房': '#ffbe1a',
+    '旅游': '#3d7bff', '娱乐': '#34c3d6', '医疗': '#34c759', '通讯': '#9a9a96',
+    '教育': '#4f46e5', '办公': '#8b8bf0', '人情': '#ff8fb3', '其他': '#d0d0cc',
+    '订阅': '#14b8a6', '投资': '#7c3aed', '个人护理': '#ec4899', '转账': '#64748b',
+    '余额校准': '#ca8a04', '资产折旧': '#e5484d'
+  };
+  const SWATCHES = ['#0d99ff', '#3d7bff', '#6366f1', '#c168f5', '#34c759', '#ffbe1a', '#ff7a1a', '#17181a'];
+
+  /* ══════════════ 数据 ══════════════ */
+  const PRIVACY_KEY = 'bm-finance-privacy';
+  const readPrivacy = () => { try { return localStorage.getItem(PRIVACY_KEY) === '1'; } catch { return false; } };
+  const savePrivacy = value => { try { localStorage.setItem(PRIVACY_KEY, value ? '1' : '0'); } catch { /* noop */ } };
+  const _now = new Date();
+  const TODAY = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
+  const TODAY_MONTH = TODAY.slice(0, 7);
+  const state = {
+    privacy: readPrivacy(),
+    month: TODAY_MONTH,
+    range: 'ytd',
+    view: 'overview',
+    txType: 'all',
+    filterAccount: 'all',
+    filterCategory: 'all',
+    filterTag: 'all',
+    search: '',
+    accounts: [],
+    tags: [],
+    categories: { expense: [], income: [] },
+    categoryIcons: { expense: {}, income: {} },
+    transactions: []
+  };
+
+  /* ══════════════ 工具 ══════════════ */
+  const $ = sel => document.querySelector(sel);
+  const $$ = sel => [...document.querySelectorAll(sel)];
+  const money = n => Number(n).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const signed = n => (n < 0 ? '−' : '+') + money(Math.abs(n));
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const masked = txt => state.privacy ? '****' : txt;
+  const toast = msg => {
+    const el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    $('#toast-wrap').appendChild(el);
+    setTimeout(() => el.remove(), 2400);
+  };
+  const monthKey = date => String(date || '').slice(0, 7);
+  const monthLabel = key => {
+    const [y, m] = String(key || TODAY_MONTH).split('-');
+    return `${y} 年 ${Number(m)} 月`;
+  };
+  const monthShort = key => `${Number(String(key || TODAY_MONTH).split('-')[1])} 月`;
+  const shiftMonth = (key, delta) => {
+    const [y, m] = String(key).split('-').map(Number);
+    const d = new Date(Date.UTC(y, m - 1 + delta, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  };
+  const inMonth = (t, key = state.month) => monthKey(t.date) === key;
+  const monthPrefix = () => state.month === TODAY_MONTH ? '本月' : monthShort(state.month);
+  const weekday = dateStr => {
+    const d = new Date(dateStr + 'T00:00:00');
+    return ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][d.getDay()];
+  };
+  const tagById = id => state.tags.find(t => t.id === id);
+  const accountById = id => state.accounts.find(a => a.id === id);
+  const applyTxEffect = (tx, sign) => {
+    const from = accountById(tx.accountId);
+    if (from) {
+      const delta = tx.type === 'expense' ? -tx.amount : tx.amount;
+      from.balance += sign * delta;
+      from.monthChange += sign * delta;
+    }
+    if (tx.type === 'transfer') {
+      const to = accountById(tx.toAccountId);
+      if (to) {
+        to.balance += sign * tx.amount;
+        to.monthChange += sign * tx.amount;
+      }
+    }
+  };
+  async function refreshFromDb() {
+    if (!window.electronAPI?.getFinanceData) return;
+    const data = await window.electronAPI.getFinanceData();
+    state.accounts = (data.accounts || []).map(a => ({
+      id: String(a.id), name: a.name, type: a.type, glyph: a.glyph || String(a.name || '').slice(0, 1),
+      balance: Number(a.balance) || 0, note: a.note || '', monthChange: Number(a.monthChange) || 0
+    }));
+    state.categories = {
+      expense: [...((data.categories && data.categories.expense) || [])],
+      income: [...((data.categories && data.categories.income) || [])]
+    };
+    state.categoryIcons = {
+      expense: { ...((data.categoryIcons && data.categoryIcons.expense) || {}) },
+      income: { ...((data.categoryIcons && data.categoryIcons.income) || {}) }
+    };
+    state.tags = (data.tags || []).map(t => ({ id: String(t.id), name: t.name }));
+    state.transactions = (data.transactions || []).map(t => ({
+      id: Number(t.id), date: t.date, time: t.time || '', desc: t.desc || '', note: t.note || '',
+      type: t.type, amount: Number(t.amount) || 0, category: t.category || '',
+      accountId: String(t.accountId), toAccountId: t.toAccountId == null ? null : String(t.toAccountId),
+      tags: (t.tags || []).map(String), src: t.src || ''
+    }));
+  }
+
+  const REDUCE_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* Bencho 的 frame-based spring（见 seek/useSpring）：tune 0..100 → k/d */
+  function animateTune(from, to, tune, onUpdate, onDone) {
+    if (REDUCE_MOTION) { onUpdate(to); if (onDone) onDone(); return () => {}; }
+    let cur = from, vel = 0, raf = 0, prev = 0, cancelled = false;
+    const k = 0.08 + (tune / 100) * 0.16;
+    const d = 0.62 + (tune / 100) * 0.2;
+    const tick = t => {
+      if (cancelled) return;
+      const dt = prev ? Math.min(2.5, Math.max(0, (t - prev) / 16.67)) : 1;
+      prev = t;
+      vel += (to - cur) * k * dt;
+      vel *= Math.pow(d, dt);
+      cur += vel * dt;
+      if (Math.abs(to - cur) < 0.02 && Math.abs(vel) < 0.02) {
+        onUpdate(to); raf = 0; if (onDone) onDone(); return;
+      }
+      onUpdate(cur);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelled = true; if (raf) cancelAnimationFrame(raf); };
+  }
+
+  /* 通用 css spring：用于 Stacked bars 的 ring/tooltip 与 liq-create 形变 */
+  function createSpringValue(initial, cfg, onUpdate) {
+    const stiffness = cfg.stiffness ?? 380, damping = cfg.damping ?? 34, mass = cfg.mass ?? 1;
+    let value = initial, velocity = 0, target = initial, raf = 0, last = 0;
+    const step = ts => {
+      if (!last) last = ts;
+      const elapsed = Math.min(64, ts - last) / 1000; last = ts;
+      const steps = Math.max(1, Math.ceil(elapsed / (1 / 120)));
+      const h = elapsed / steps;
+      for (let i = 0; i < steps; i++) {
+        const a = (-stiffness * (value - target) - damping * velocity) / mass;
+        velocity += a * h; value += velocity * h;
+      }
+      if (Math.abs(value - target) < 0.08 && Math.abs(velocity) < 0.8) {
+        value = target; velocity = 0; raf = 0; onUpdate(value, true); return;
+      }
+      onUpdate(value, false);
+      raf = requestAnimationFrame(step);
+    };
+    return {
+      current: () => value,
+      set(to, instant = false) {
+        target = to;
+        if (instant || REDUCE_MOTION) { value = to; velocity = 0; if (raf) { cancelAnimationFrame(raf); raf = 0; } onUpdate(value, true); return; }
+        if (!raf) { last = 0; raf = requestAnimationFrame(step); }
+      }
+    };
+  }
+
+  /* 数字顺滑过渡：easeOutQuart，避免弹簧过冲把金额短暂显示成错误值 */
+  const springStates = new WeakMap();
+  const blurFilter = px => px > 0.05 ? `blur(${px.toFixed(2)}px)` : '';
+  function cancelSpring(el) {
+    const st = el && springStates.get(el);
+    if (st && st.raf) cancelAnimationFrame(st.raf);
+    if (st) { st.raf = 0; st.last = 0; }
+    if (el && el.style) el.style.filter = '';
+  }
+  function springSet(el, target, format) {
+    if (!el) return;
+    if (REDUCE_MOTION) { el.textContent = format(target); return; }
+    let st = springStates.get(el);
+    if (!st) { st = { value: 0, raf: 0, last: 0 }; springStates.set(el, st); }
+    if (st.raf) cancelAnimationFrame(st.raf);
+    st.raf = 0;
+    const from = st.value;
+    const eps = Math.max(0.004, Math.abs(target) * 0.00001);
+    if (Math.abs(target - from) < eps) { st.value = target; el.textContent = format(target); el.style.filter = ''; return; }
+    const duration = 720;
+    const startTs = performance.now();
+    const tick = now => {
+      const t = Math.min(1, Math.max(0, (now - startTs) / duration));
+      const ease = 1 - Math.pow(1 - t, 4);
+      st.value = from + (target - from) * ease;
+      if (t >= 1) { st.value = target; st.raf = 0; el.textContent = format(target); el.style.filter = ''; return; }
+      el.textContent = format(st.value);
+      const blur = Math.pow(1 - t, 1.45) * 3.64;
+      el.style.filter = blurFilter(blur);
+      st.raf = requestAnimationFrame(tick);
+    };
+    st.raf = requestAnimationFrame(tick);
+  }
+
+  function updateNavGlider() {
+    const glider = $('#nav-glider');
+    const active = $('#side-nav .side-btn.on');
+    if (!glider || !active) return;
+    glider.style.height = active.offsetHeight + 'px';
+    glider.style.transform = `translateY(${active.offsetTop}px)`;
+  }
+  function updateSegThumb(container) {
+    if (!container) return;
+    const thumb = container.querySelector('.seg-thumb');
+    const active = container.querySelector('button.on');
+    if (!thumb || !active) return;
+    thumb.style.width = active.offsetWidth + 'px';
+    thumb.style.transform = `translateX(${active.offsetLeft}px)`;
+  }
+
+  const tagChip = id => {
+    const t = tagById(id);
+    if (!t) return '';
+    return `<span class="tagchip">${esc(t.name)}</span>`;
+  };
+  const acctGlyph = a => `<span class="g">${esc(a.glyph)}</span>`;
+
+  const assetAccounts = () => state.accounts.filter(a => a.type !== 'credit');
+  const totalAssets = () => state.accounts.reduce((s, a) => s + (a.type === 'credit' ? Math.max(0, a.balance) : a.balance), 0);
+  const creditAccounts = () => state.accounts.filter(a => a.type === 'credit');
+  const totalLiab = () => Math.abs(creditAccounts().reduce((s, a) => s + Math.min(0, a.balance), 0));
+
+  /* ══════════════ 渲染：总览与侧栏 ══════════════ */
+  function renderMonthUI() {
+    const label = monthLabel(state.month);
+    const crumbMonth = $('#crumb-month'); if (crumbMonth) crumbMonth.textContent = label;
+    const monthEl = $('#month-label'); if (monthEl) monthEl.textContent = label;
+    const prefix = monthPrefix();
+    const expLbl = $('#ov-exp-label'); if (expLbl) expLbl.textContent = `${prefix}支出`;
+    const incLbl = $('#ov-inc-label'); if (incLbl) incLbl.textContent = `${prefix}收入`;
+    const netLbl = $('#ov-net-label'); if (netLbl) netLbl.textContent = `${prefix}结余`;
+    const ringTitle = $('#ov-ring-title'); if (ringTitle) ringTitle.textContent = `${prefix}支出`;
+    const ringSub = $('#ov-ring-sub'); if (ringSub) ringSub.textContent = `按分类 · ${label}`;
+    const ringYearSub = $('#ov-ring-year-sub'); if (ringYearSub) ringYearSub.textContent = `${String(state.month || TODAY_MONTH).slice(0, 4)} 年 · 按分类`;
+  }
+
+  function renderSummary() {
+    const ta = totalAssets(), tl = totalLiab(), tn = ta - tl;
+    const setTxt = (sel, val) => { const el = $(sel); if (el) el.textContent = val; };
+    const totalEl = $('#total-assets');
+    if (totalEl) {
+      totalEl.classList.toggle('masked', state.privacy);
+      if (state.privacy) { cancelSpring(totalEl); totalEl.textContent = '¥ ****'; }
+      else springSet(totalEl, ta, v => '¥ ' + money(v));
+    }
+    setTxt('#total-net', state.privacy ? '****' : '¥ ' + money(tn));
+    setTxt('#total-liab', state.privacy ? '****' : '¥ ' + money(tl));
+    const pbtn = $('#privacy-btn');
+    if (pbtn) {
+      pbtn.classList.toggle('on', state.privacy);
+      pbtn.setAttribute('aria-pressed', String(state.privacy));
+      pbtn.title = state.privacy ? '点击显示账户总金额' : '隐私模式：隐藏账户总金额';
+    }
+    const eye = $('#eye-icon');
+    if (eye) eye.innerHTML = state.privacy
+      ? '<path d="M3 3l18 18"/><path d="M10.6 6.1A9.7 9.7 0 0 1 12 5.5c6.4 0 10 6.5 10 6.5a17.6 18.2 0 0 1-3.2 4"/><path d="M6.4 7.4C3.7 9.2 2 12 2 12s3.6 6.5 10 6.5c1.2 0 2.3-.2 3.3-.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'
+      : '<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>';
+    setTxt('#nav-tx-count', state.transactions.length);
+    setTxt('#nav-acct-count', state.accounts.length);
+    setTxt('#nav-cat-count', state.categories.expense.length + state.categories.income.length);
+    setTxt('#nav-tag-count', state.tags.length);
+    const monthTx = state.transactions.filter(t => inMonth(t));
+    const hint = $('#asset-hint');
+    if (hint) hint.innerHTML = `较年初 <b>+15.8%</b> · ${assetAccounts().length} 个资产账户 · ${monthPrefix()}已记 ${monthTx.length} 笔`;
+
+    const exp = monthTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+    const net = inc - exp;
+    const expCount = monthTx.filter(t => t.type === 'expense').length;
+    setTxt('#sum-exp', money(exp));
+    setTxt('#sum-inc', money(inc));
+    const sumNet = $('#sum-net');
+    if (sumNet) { sumNet.textContent = (net >= 0 ? '+' : '−') + money(Math.abs(net)); sumNet.className = net >= 0 ? 'pos' : 'neg'; }
+    const expEl = $('#ov-exp'), incEl = $('#ov-inc'), netEl2 = $('#ov-net'), netHint = $('#ov-net-hint');
+    springSet(expEl, exp, v => money(v));
+    springSet(incEl, inc, v => money(v));
+    springSet(netEl2, net, v => (v >= 0 ? '+' : '−') + money(Math.abs(v)));
+    if (netEl2) netEl2.className = 'kpi-value ' + (net >= 0 ? 'pos' : 'neg');
+    if (netHint) {
+      if (state.privacy) { cancelSpring(netHint); netHint.textContent = '净资产 ****'; }
+      else springSet(netHint, tn, v => '净资产 ¥ ' + money(v));
+    }
+    setTxt('#ov-exp-count', `${expCount} 笔`);
+    setTxt('#side-exp', '−' + money(exp));
+    setTxt('#side-inc', '+' + money(inc));
+    setTxt('#side-net', (net >= 0 ? '+' : '−') + money(Math.abs(net)));
+    const change = state.accounts.reduce((s, a) => s + a.monthChange, 0);
+    setTxt('#ov-net-change', masked((change >= 0 ? '+' : '−') + money(Math.abs(change))));
+    const sub = $('#ov-recent-sub');
+    if (sub) {
+      const latest = monthTx.reduce((m, t) => (t.date > m ? t.date : m), '');
+      sub.textContent = monthTx.length
+        ? `共 ${monthTx.length} 笔 · 数据截至 ${Number(latest.slice(5, 7))} 月 ${Number(latest.slice(8, 10))} 日`
+        : '共 0 笔 · 该月暂无流水';
+    }
+    const acctSub = $('#ov-acct-sub'); if (acctSub) acctSub.textContent = `${assetAccounts().length} 个资产账户 · ${creditAccounts().length} 个负债`;
+  }
+
+  function renderOverviewAccounts() {
+    const wrap = $('#overview-accounts');
+    if (!wrap) return;
+    const ordered = assetAccounts().sort((a, b) => b.balance - a.balance).slice(0, 4);
+    wrap.innerHTML = ordered.map(a => {
+      const isCredit = a.type === 'credit';
+      const bal = state.privacy ? '****' : (isCredit && a.balance < 0 ? '−' : '') + money(Math.abs(a.balance));
+      const deltaTxt = masked(signed(a.monthChange));
+      const up = a.monthChange >= 0;
+      return `
+        <button class="ov-account" data-ov-acct="${a.id}">
+          <span class="avatar">${esc(a.glyph)}</span>
+          <span class="ov-acct-main">
+            <b>${esc(a.name)}</b>
+            <small>${esc(a.note || '')}${a.note ? ' · ' : ''}${isCredit ? '负债' : ACCOUNT_TYPES[a.type].label}</small>
+          </span>
+          <span class="ov-acct-right">
+            <span class="status-pill ${up ? 'up' : 'down'}">本月 ${deltaTxt}</span>
+            <b class="ov-acct-bal">${bal}</b>
+          </span>
+        </button>`;
+    }).join('');
+    wrap.querySelectorAll('[data-ov-acct]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.ovAcct;
+        state.filterAccount = state.filterAccount === id ? 'all' : id;
+        state.filterCategory = 'all';
+        state.filterTag = 'all';
+        state.txType = 'all';
+        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
+        setView('ledger');
+        renderAll();
+      });
+    });
+  }
+
+  function ringData(mode = 'month') {
+    const yearPrefix = String(state.month || TODAY_MONTH).slice(0, 4);
+    const expenses = state.transactions.filter(t => t.type === 'expense' && (mode === 'year' ? String(t.date || '').startsWith(yearPrefix) : inMonth(t)));
+    const total = expenses.reduce((s, t) => s + t.amount, 0);
+    if (!total) return { total: 0, entries: [], count: expenses.length };
+    const map = new Map();
+    expenses.forEach(t => {
+      const entry = map.get(t.category) || { name: t.category, amount: 0, count: 0 };
+      entry.amount += t.amount; entry.count += 1;
+      map.set(t.category, entry);
+    });
+    let entries = [...map.values()].sort((a, b) => b.amount - a.amount);
+    if (entries.length > 6) {
+      // 保留前 5 个非「其他」分类；剩余分类与真实「其他」合并成唯一的「其他」桶，避免出现两个「其他」
+      const named = entries.filter(e => e.name !== '其他');
+      const existingOther = entries.find(e => e.name === '其他');
+      const tail = [...named.slice(5), ...(existingOther ? [existingOther] : [])];
+      const head = named.slice(0, 5);
+      const other = { name: '其他', amount: tail.reduce((s, e) => s + e.amount, 0), count: tail.reduce((s, e) => s + e.count, 0) };
+      if (other.amount > 0) head.push(other);
+      entries = head.sort((a, b) => b.amount - a.amount);
+    }
+    return { total, entries, count: expenses.length };
+  }
+
+  function ringIconSvg(kind, name) {
+    const raw = iconSvgByKey(categoryIconKey(kind, name));
+    return raw.replace('<svg ', '<svg class="fpr-icon" x="-8" y="-8" width="16" height="16" ');
+  }
+
+  function rollDigits(el, text, animate) {
+    if (!el) return;
+    const prev = el.dataset.text || '';
+    el.dataset.text = text;
+    const chars = [...text];
+    if (!animate || REDUCE_MOTION) {
+      el.innerHTML = chars.map(ch => `<span class="fpr-wheel"><span class="fpr-digit">${esc(ch)}</span></span>`).join('');
+      return;
+    }
+    const prevChars = [...prev];
+    const changedAll = prev.length !== text.length;
+    el.innerHTML = chars.map((ch, i) => {
+      const changed = changedAll || prevChars[i] !== ch;
+      return `<span class="fpr-wheel"><span class="fpr-digit${changed ? ' roll-in' : ''}" style="--d:${i}">${esc(ch)}</span></span>`;
+    }).join('');
+  }
+
+  function swapLabel(el, text) {
+    if (!el || el.textContent === text) return;
+    el.textContent = text;
+    if (REDUCE_MOTION) return;
+    el.classList.remove('swap');
+    void el.offsetWidth;
+    el.classList.add('swap');
+  }
+
+  let ringMeasureCtx = null;
+  function measureRingText(text, fontSize) {
+    if (!ringMeasureCtx) ringMeasureCtx = document.createElement('canvas').getContext('2d');
+    ringMeasureCtx.font = `500 ${fontSize}px Inter, -apple-system, sans-serif`;
+    return ringMeasureCtx.measureText(text).width;
+  }
+
+  function renderRingInto(wrap, legend, mode = 'month') {
+    if (!wrap || !legend) return;
+    const { total, entries, count } = ringData(mode);
+    const year = String(state.month || TODAY_MONTH).slice(0, 4);
+    const baseLabel = mode === 'year' ? `${year} 年支出` : `${monthPrefix()}支出`;
+    if (!entries.length) {
+      wrap.innerHTML = `<div class="ring-empty">${mode === 'year' ? `${year} 年还没有支出记录` : `${monthPrefix()}还没有支出记录`}</div>`;
+      legend.innerHTML = '';
+      return;
+    }
+    const R = 102, SW = 38, SIZE = 268, C = 134;
+    const GAP_ANGLE = 44 / R;
+    const totalShare = entries.reduce((s, e) => s + e.amount, 0) || total;
+    const shares = entries.map(e => e.amount / totalShare);
+    const n = entries.length;
+    const S = Math.PI * 2 - n * GAP_ANGLE;
+    let baseSweeps = shares.map(sh => Math.max(0.015, sh * S));
+    const sumBase = baseSweeps.reduce((a, b) => a + b, 0);
+    baseSweeps = baseSweeps.map(v => v * S / sumBase);
+    const NUM_FONT = 14;
+    const numTexts = entries.map(e => '¥' + Math.round(e.amount).toLocaleString('zh-CN'));
+    const numWidths = numTexts.map(t => measureRingText(t, NUM_FONT));
+    const minLens = numWidths.map(w => Math.max((w / 2 + 13) / 0.8, (w / 2 - 17) > 0 ? 20 * (w / 2 - 17) : 0) + 1);
+
+    function sweepsFor(hoverIdx, factor = 1.3) {
+      let sweeps = baseSweeps.slice();
+      if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n) {
+        const baseHot = baseSweeps[hoverIdx];
+        const hot = Math.min(S * 0.92, baseHot * factor);
+        const rest = Math.max(0.001, S - hot);
+        const otherSum = S - baseHot || 1;
+        sweeps = baseSweeps.map((b, i) => i === hoverIdx ? hot : Math.max(0.012, b / otherSum * rest));
+        const sum = sweeps.reduce((a, b) => a + b, 0);
+        sweeps = sweeps.map(v => v * S / sum);
+      }
+      return sweeps;
+    }
+
+    function anglesFromSweeps(sweeps) {
+      const out = [];
+      let cursor = -Math.PI / 2;
+      for (let i = 0; i < n; i++) {
+        const a0 = cursor + GAP_ANGLE / 2;
+        const a1 = a0 + sweeps[i];
+        out.push({ a0, a1 });
+        cursor += sweeps[i] + GAP_ANGLE;
+      }
+      return out;
+    }
+
+    const shortAmt = i => '¥' + Math.round(entries[i].amount).toLocaleString('zh-CN');
+    let partsHtml = '';
+    entries.forEach((e, i) => {
+      const color = RING_COLORS[e.name] || CAT_COLORS[e.name] || '#b9b9b5';
+      partsHtml += `
+        <g class="fpr-part" data-ring-part="${i}" style="--c:${color};--k:${i};--thick:${SW}px">
+          <path class="fpr-arc" pathLength="1" d=""></path>
+          <g class="fpr-ic" data-ring-ic="${i}">${ringIconSvg('expense', e.name)}</g>
+          <g class="fpr-num-g" data-ring-num="${i}"><text class="fpr-num" x="0" y="4" text-anchor="middle">${shortAmt(i)}</text></g>
+        </g>`;
+    });
+    wrap.innerHTML = `
+      <svg class="ring-svg" viewBox="-${C} -${C} ${SIZE} ${SIZE}" role="img" aria-label="${esc(baseLabel)}分类环形图">
+        ${partsHtml}
+      </svg>
+      <div class="fpr-mid">
+        <span class="fpr-mid-label">${esc(baseLabel)}</span>
+        <span class="fpr-mid-num"><span class="fpr-roll" data-text=""></span></span>
+        <span class="fpr-mid-unit">共 ${count} 笔</span>
+      </div>`;
+    legend.innerHTML = entries.map((e, i) => {
+      const share = e.amount / totalShare;
+      return `<div class="ring-row" data-ring-row="${i}">
+        <span class="nm" style="color:${CAT_TEXT_COLORS[e.name] || 'var(--ink-2)'}">${esc(e.name)}</span>
+        <span class="amt">¥${money(e.amount)}</span>
+        <span class="pct">${(share * 100).toFixed(share < .1 ? 1 : 0)}%</span>
+      </div>`;
+    }).join('');
+
+    const centerLabel = wrap.querySelector('.fpr-mid-label');
+    const centerRoll = wrap.querySelector('.fpr-roll');
+    const centerSub = wrap.querySelector('.fpr-mid-unit');
+    const setCenter = (label, amountText, sub, animate = true) => {
+      if (!centerLabel || !centerRoll || !centerSub) return;
+      swapLabel(centerLabel, label);
+      rollDigits(centerRoll, amountText, animate);
+      swapLabel(centerSub, sub);
+    };
+    const parts = [...wrap.querySelectorAll('.fpr-part')];
+    const rows = [...legend.querySelectorAll('.ring-row')];
+    const paths = parts.map(p => p.querySelector('.fpr-arc'));
+    const icons = parts.map(p => p.querySelector('.fpr-ic'));
+    const nums = parts.map(p => p.querySelector('.fpr-num-g'));
+
+    function applyAngles(angles) {
+      for (let i = 0; i < n; i++) {
+        const { a0, a1 } = angles[i];
+        const sweep = Math.max(0.001, a1 - a0);
+        const x0 = R * Math.cos(a0), y0 = R * Math.sin(a0);
+        const x1 = R * Math.cos(a1), y1 = R * Math.sin(a1);
+        const large = sweep > Math.PI ? 1 : 0;
+        paths[i].setAttribute('d', `M${x0.toFixed(2)},${y0.toFixed(2)}A${R},${R} 0 ${large} 1 ${x1.toFixed(2)},${y1.toFixed(2)}`);
+        const arcLen = sweep * R;
+        const showNum = arcLen >= minLens[i];
+        const iconA = showNum ? a0 + sweep * 0.95 : (a0 + a1) / 2;
+        const numA = a0 + sweep * 0.05;
+        const ix = R * Math.cos(iconA), iy = R * Math.sin(iconA);
+        const nx = R * Math.cos(numA), ny = R * Math.sin(numA);
+        icons[i].setAttribute('transform', `translate(${ix.toFixed(2)},${iy.toFixed(2)})`);
+        nums[i].setAttribute('transform', `translate(${nx.toFixed(2)},${ny.toFixed(2)})`);
+        nums[i].style.opacity = showNum ? '1' : '0';
+      }
+    }
+
+    let currentSweeps = baseSweeps.slice();
+    applyAngles(anglesFromSweeps(currentSweeps));
+    let animRaf = 0;
+    const SWEEP_DUR = 320;
+    const smooth = u => u * u * (3 - 2 * u);
+    function animateAngles(hoverIdx) {
+      const targetSweeps = sweepsFor(hoverIdx);
+      const hasHot = hoverIdx !== null && hoverIdx >= 0 && hoverIdx < n;
+      const overshootSweeps = hasHot ? sweepsFor(hoverIdx, 1.34) : null;
+      if (REDUCE_MOTION) {
+        currentSweeps = targetSweeps;
+        applyAngles(anglesFromSweeps(currentSweeps));
+        return;
+      }
+      const from = currentSweeps.slice();
+      const startTs = performance.now();
+      const TP = 0.42;
+      cancelAnimationFrame(animRaf);
+      const step = now => {
+        const t = Math.min(1, (now - startTs) / SWEEP_DUR);
+        let sweeps;
+        if (overshootSweeps) {
+          if (t <= TP) {
+            const e = smooth(t / TP);
+            sweeps = from.map((v, i) => v + (overshootSweeps[i] - v) * e);
+          } else {
+            const e = smooth((t - TP) / (1 - TP));
+            sweeps = overshootSweeps.map((v, i) => v + (targetSweeps[i] - v) * e);
+          }
+        } else {
+          const e = smooth(t);
+          sweeps = from.map((v, i) => v + (targetSweeps[i] - v) * e);
+        }
+        currentSweeps = sweeps;
+        applyAngles(anglesFromSweeps(currentSweeps));
+        if (t < 1) animRaf = requestAnimationFrame(step);
+        else {
+          currentSweeps = targetSweeps;
+          applyAngles(anglesFromSweeps(currentSweeps));
+        }
+      };
+      animRaf = requestAnimationFrame(step);
+    }
+
+    rollDigits(centerRoll, '¥' + money(total), true);
+
+    const focusIndex = idx => {
+      const entry = entries[idx];
+      if (!entry) return;
+      sfx('tick', { volume: .26, pitch: .82 + idx * .06 });
+      parts.forEach((el, i) => {
+        if (i === idx) { el.setAttribute('data-hot', ''); el.removeAttribute('data-dim'); }
+        else { el.removeAttribute('data-hot'); el.setAttribute('data-dim', ''); }
+      });
+      rows.forEach((el, i) => el.classList.toggle('hot', i === idx));
+      animateAngles(idx);
+      setCenter(entry.name, '¥' + money(entry.amount), `${(entry.amount / totalShare * 100).toFixed(1)}% · ${entry.count} 笔`, true);
+    };
+    const clearFocus = () => {
+      parts.forEach(el => { el.removeAttribute('data-hot'); el.removeAttribute('data-dim'); });
+      rows.forEach(el => el.classList.remove('hot'));
+      animateAngles(null);
+      setCenter(baseLabel, '¥' + money(total), `共 ${count} 笔`, true);
+    };
+    const pickCategory = idx => {
+      const entry = entries[idx]; if (!entry) return;
+      sfx('latch', { volume: .35 });
+      state.filterCategory = entry.name === '其他' ? 'all' : entry.name;
+      state.filterAccount = 'all';
+      state.filterTag = 'all';
+      state.txType = entry.name === '其他' ? 'all' : 'expense';
+      if (mode === 'year') {
+        const latest = state.transactions
+          .filter(t => t.type === 'expense' && String(t.date || '').startsWith(year) && (entry.name === '其他' || t.category === entry.name))
+          .map(t => monthKey(t.date)).filter(Boolean).sort().pop();
+        if (latest) state.month = latest;
+      }
+      $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === state.txType));
+      setView('ledger');
+      renderAll();
+    };
+    parts.forEach((el, idx) => {
+      el.addEventListener('mouseenter', () => focusIndex(idx));
+      el.addEventListener('mouseleave', clearFocus);
+      el.addEventListener('click', () => pickCategory(idx));
+    });
+    rows.forEach((el, idx) => {
+      el.addEventListener('mouseenter', () => focusIndex(idx));
+      el.addEventListener('mouseleave', clearFocus);
+      el.addEventListener('click', () => pickCategory(idx));
+    });
+  }
+
+  function renderRing() {
+    renderRingInto($('#ring-wrap'), $('#ring-legend'), 'month');
+    renderRingInto($('#ring-wrap-year'), $('#ring-legend-year'), 'year');
+  }
+
+  function renderOverviewRecent() {
+    const wrap = $('#overview-recent');
+    if (!wrap) return;
+    const list = state.transactions.filter(t => inMonth(t)).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 6);
+    if (!list.length) {
+      wrap.innerHTML = `<div class="recent-empty">${monthPrefix()}还没有流水记录</div>`;
+      return;
+    }
+    wrap.innerHTML = list.map(t => {
+      const acct = accountById(t.accountId);
+      let amt;
+      if (t.type === 'income') amt = `<span class="recent-amt pos">+${money(t.amount)}</span>`;
+      else if (t.type === 'expense') amt = `<span class="recent-amt">−${money(t.amount)}</span>`;
+      else amt = `<span class="recent-amt muted">${money(t.amount)}</span>`;
+      const color = t.type === 'transfer' ? '#9a9a96' : (CAT_COLORS[t.category] || '#9a9a96');
+      const glyph = t.type === 'transfer' ? '转' : (t.category || '记').slice(0, 1);
+      const meta = `${t.time || ''} · ${acct ? acct.name : ''} · ${t.type === 'transfer' ? '账户互转' : t.category}`;
+      return `<div class="recent-row" data-ov-tx="${t.id}">
+        <span class="recent-ic" style="background:color-mix(in srgb, ${color} 16%, #fff);color:${color}">${esc(glyph)}</span>
+        <span class="recent-main"><b>${esc(t.desc)}</b><small>${esc(meta)}${t.note ? ' · ' + esc(t.note) : ''}</small></span>
+        ${amt}
+      </div>`;
+    }).join('');
+    wrap.querySelectorAll('[data-ov-tx]').forEach(row => {
+      row.addEventListener('click', () => openQuickModal(Number(row.dataset.ovTx)));
+    });
+  }
+
+  function renderSideTags() {
+    const wrapSide = $('#side-tags');
+    if (!wrapSide) return;
+    const counts = {};
+    state.transactions.forEach(t => (t.tags || []).forEach(id => { counts[id] = (counts[id] || 0) + 1; }));
+    $('#side-tags').innerHTML = state.tags.slice(0, 6).map(t => {
+      const c = TAG_COLORS[t.color] || TAG_COLORS.slate;
+      return `<button class="quick-tag" data-quick-tag="${t.id}">
+        <span>${esc(t.name)}</span><span class="n">${counts[t.id] || 0}</span>
+      </button>`;
+    }).join('');
+    $$('#side-tags [data-quick-tag]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filterTag = btn.dataset.quickTag;
+        state.filterAccount = 'all';
+        state.filterCategory = 'all';
+        state.txType = 'all';
+        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
+        setView('ledger');
+        renderAll();
+      });
+    });
+  }
+
+  /* ══════════════ 渲染：流水 ══════════════ */
+  function filteredTransactions() {
+    const q = state.search.trim().toLowerCase();
+    return state.transactions
+      .filter(t => {
+        if (!inMonth(t)) return false;
+        if (state.txType !== 'all' && t.type !== state.txType) return false;
+        if (state.filterAccount !== 'all' && t.accountId !== state.filterAccount && t.toAccountId !== state.filterAccount) return false;
+        if (state.filterCategory !== 'all' && t.category !== state.filterCategory) return false;
+        if (state.filterTag !== 'all' && !(t.tags || []).includes(state.filterTag)) return false;
+        if (q) {
+          const hay = [t.desc, t.note, t.category, t.src, (t.tags || []).map(id => tagById(id)?.name || '').join(' '),
+            accountById(t.accountId)?.name || '', accountById(t.toAccountId)?.name || '', String(t.amount)].join(' ').toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  }
+
+  function rowHtml(t) {
+    const acct = accountById(t.accountId);
+    const toAcct = t.toAccountId ? accountById(t.toAccountId) : null;
+    let amtHtml, amtClass = '';
+    if (t.type === 'income') amtHtml = `<span class="pos">+${money(t.amount)}</span>`;
+    else if (t.type === 'expense') amtHtml = `<span class="neg">−${money(t.amount)}</span>`;
+    else { amtHtml = `<span>${money(t.amount)}</span>`; amtClass = 'transfer'; }
+    const catHtml = t.type === 'transfer'
+      ? `<span class="cat" style="color:var(--ink-4)">账户互转</span>`
+      : `<span class="cat" style="color:${CAT_TEXT_COLORS[t.category] || '#6b7280'}"><span class="cat-ic-sm">${categoryIconSvg(t.type, t.category)}</span>${esc(t.category)}</span>`;
+    const acctHtml = t.type === 'transfer' && toAcct
+      ? `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)} <span class="faint">→</span> ${esc(toAcct.name)}</span>`
+      : `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)}</span>`;
+    return `
+      <tr class="row" data-id="${t.id}">
+        <td class="time">${t.time || ''}</td>
+        <td class="desc">
+          <b>${esc(t.desc)}</b>
+          ${t.note ? `<span class="note">${esc(t.note)}</span>` : ''}
+        </td>
+        <td>${catHtml}</td>
+        <td><div class="tags-cell">${(t.tags || []).map(tagChip).join('') || '<span class="faint" style="font-size:10.5px">—</span>'}</div></td>
+        <td>${acctHtml}</td>
+        <td class="amt ${amtClass}">${amtHtml}</td>
+        <td class="act">
+          <span class="row-actions">
+            <button class="act-btn edit" data-edit="${t.id}" title="编辑" aria-label="编辑">
+              <svg viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M13.5 6.5l3 3"/></svg>
+            </button>
+            <button class="act-btn del" data-del="${t.id}" title="删除" aria-label="删除">
+              <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
+            </button>
+          </span>
+        </td>
+      </tr>`;
+  }
+
+  function renderLedger() {
+    const list = filteredTransactions();
+    const wrap = $('#ledger-wrap');
+    if (!list.length) {
+      wrap.innerHTML = `<div class="empty"><b>没有符合条件的流水</b>调整筛选条件，或点右上角「记一笔」新增一条。</div>`;
+    } else {
+      const groups = new Map();
+      for (const t of list) {
+        if (!groups.has(t.date)) groups.set(t.date, []);
+        groups.get(t.date).push(t);
+      }
+      let body = '';
+      for (const [date, items] of groups) {
+        const exp = items.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+        const inc = items.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+        const stats = [];
+        if (exp) stats.push(`支出 ${money(exp)}`);
+        if (inc) stats.push(`收入 ${money(inc)}`);
+        const d = new Date(date + 'T00:00:00');
+        const label = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${weekday(date)}`;
+        body += `<tr class="date-row"><td colspan="7">${label}<span class="stats">${stats.join(' · ')}</span></td></tr>`;
+        body += items.map(rowHtml).join('');
+      }
+      wrap.innerHTML = `
+        <table class="ledger">
+          <thead>
+            <tr>
+              <th>时间</th><th>说明</th><th>分类</th><th>标签</th><th>账户</th><th class="r">金额</th><th></th>
+            </tr>
+          </thead>
+          <tbody>${body}</tbody>
+        </table>
+        <div class="ledger-foot">
+          <span>显示 ${list.length} 笔${list.length !== state.transactions.filter(t => inMonth(t)).length ? `（当月共 ${state.transactions.filter(t => inMonth(t)).length} 笔）` : ''}</span>
+          <span>本月账期 · ${monthLabel(state.month)}</span>
+        </div>`;
+    }
+    wrap.querySelectorAll('[data-edit]').forEach(btn => {
+      btn.addEventListener('click', e => { e.stopPropagation(); openQuickModal(Number(btn.dataset.edit)); });
+    });
+    wrap.querySelectorAll('[data-del]').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        e.stopPropagation();
+        const id = Number(btn.dataset.del);
+        const t = state.transactions.find(x => x.id === id);
+        if (!t) return;
+        try {
+          if (window.electronAPI?.deleteFinanceTransaction) {
+            await window.electronAPI.deleteFinanceTransaction(id);
+            await refreshFromDb();
+          } else {
+            state.transactions = state.transactions.filter(x => x.id !== id);
+          }
+          renderAll();
+          toast(`已删除「${t.desc}」`);
+        } catch (err) { toast(err.message || '删除失败'); }
+      });
+    });
+    wrap.querySelectorAll('tr.row').forEach(tr => {
+      tr.addEventListener('click', () => openQuickModal(Number(tr.dataset.id)));
+    });
+  }
+
+  /* ══════════════ 年度汇总（按月汇总表） ══════════════ */
+  function periodMonths() {
+    const [y, m] = TODAY_MONTH.split('-').map(Number);
+    if (state.range === '3m' || state.range === '6m') {
+      const n = state.range === '3m' ? 3 : 6;
+      const out = [];
+      for (let i = n - 1; i >= 0; i--) {
+        const d = new Date(Date.UTC(y, m - 1 - i, 1));
+        out.push(`${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`);
+      }
+      return out;
+    }
+    const out = [];
+    for (let i = 1; i <= m; i++) out.push(`${y}-${String(i).padStart(2, '0')}`);
+    return out;
+  }
+
+  function renderPeriodSummary() {
+    const tableWrap = $('#summary-table-wrap');
+    if (!tableWrap) return;
+    const months = periodMonths();
+    const rows = months.map(key => {
+      let exp = 0, inc = 0, count = 0;
+      for (const t of state.transactions) {
+        if (monthKey(t.date) !== key) continue;
+        if (t.type === 'expense') { exp += t.amount; count += 1; }
+        else if (t.type === 'income') { inc += t.amount; count += 1; }
+      }
+      return { key, exp, inc, net: inc - exp, count };
+    });
+    const totalExp = rows.reduce((s, r) => s + r.exp, 0);
+    const totalInc = rows.reduce((s, r) => s + r.inc, 0);
+    const totalNet = totalInc - totalExp;
+    const totalCount = rows.reduce((s, r) => s + r.count, 0);
+    const first = months[0], last = months[months.length - 1];
+    const [fy, fm] = first.split('-'); const [ly, lm] = last.split('-');
+    const spanTxt = fy === ly
+      ? `${fy} 年 ${Number(fm)} 月 – ${Number(lm)} 月`
+      : `${fy} 年 ${Number(fm)} 月 – ${ly} 年 ${Number(lm)} 月`;
+    const sub = $('#summary-sub'); if (sub) sub.textContent = `${spanTxt} · 按月汇总`;
+    const rangeMeta = $('#summary-meter-range'); if (rangeMeta) rangeMeta.textContent = spanTxt;
+    const countMeta = $('#summary-meter-count'); if (countMeta) countMeta.textContent = `共 ${totalCount} 笔`;
+    const rate = totalInc > 0 ? Math.max(0, Math.min(100, (totalNet / totalInc) * 100)) : 0;
+    const meterVal = $('#summary-meter-val'); if (meterVal) meterVal.textContent = `${Math.round(rate)}%`;
+    const meterBar = $('#summary-meter-bar');
+    if (meterBar) {
+      meterBar.style.width = '0%';
+      requestAnimationFrame(() => requestAnimationFrame(() => { meterBar.style.width = rate.toFixed(1) + '%'; }));
+    }
+    const body = rows.slice().reverse().map(r => {
+      const d = new Date(r.key + '-01T00:00:00');
+      const on = r.key === state.month;
+      const empty = r.count === 0;
+      const expCls = r.exp > 0 ? ' neg' : '';
+      const incCls = r.inc > 0 ? ' pos' : '';
+      const netCls = r.net > 0 ? ' pos' : r.net < 0 ? ' neg' : '';
+      const netTxt = (r.net >= 0 ? '+' : '−') + money(Math.abs(r.net));
+      return `<tr class="summary-row${on ? ' on' : ''}${empty ? ' isEmpty' : ''}" data-sum-month="${r.key}" title="查看 ${esc(monthLabel(r.key))}">
+        <td class="m">${d.getMonth() + 1} 月</td>
+        <td class="r num${expCls}">${money(r.exp)}</td>
+        <td class="r num${incCls}">${money(r.inc)}</td>
+        <td class="r num${netCls}">${netTxt}</td>
+      </tr>`;
+    }).join('');
+    const totalNetCls = totalNet > 0 ? ' pos' : totalNet < 0 ? ' neg' : '';
+    const totalNetTxt = (totalNet >= 0 ? '+' : '−') + money(Math.abs(totalNet));
+    const cols = '<colgroup><col style="width:18%"><col style="width:27.3%"><col style="width:27.3%"><col style="width:27.4%"></colgroup>';
+    tableWrap.innerHTML = `<table class="summary-table">
+      ${cols}<thead><tr><th>月份</th><th class="r">支出</th><th class="r">收入</th><th class="r">结余</th></tr></thead>
+      <tbody>${body}</tbody>
+    </table>`;
+    const totalEl = $('#summary-total');
+    if (totalEl) totalEl.innerHTML = `<table class="summary-table summary-total-table">
+      ${cols}<tbody><tr><td>合计</td><td class="r num${totalExp > 0 ? ' neg' : ''}">${money(totalExp)}</td><td class="r num${totalInc > 0 ? ' pos' : ''}">${money(totalInc)}</td><td class="r num${totalNetCls}">${totalNetTxt}</td></tr></tbody>
+    </table>`;
+    tableWrap.querySelectorAll('[data-sum-month]').forEach(tr => tr.addEventListener('click', () => {
+      state.month = tr.dataset.sumMonth;
+      stbState.at = null;
+      updateStbScrub(null);
+      renderAll();
+      if (state.view === 'overview') renderStackedBars(true, true);
+    }));
+    $$('#summary-range button').forEach(b => b.classList.toggle('on', b.dataset.range === state.range));
+    updateSegThumb($('#summary-range'));
+  }
+
+  /* ══════════════ 年度汇总翻转 + 背面年度收支 Balance 卡片 ══════════════ */
+  const BAL_THRESHOLD = 58;
+  const BAL_RESISTANCE = 50;
+  const BAL_MORPH = 64;
+  const BAL_MORPH_MS = 420;
+  const balClamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const balMix = (a, b, t) => a + (b - a) * t;
+  const balState = {
+    scrub: null, key: '', onScreen: null, goal: null, model: null, raf: 0,
+    phase: 'idle', raw: 0, grab: null, workTimer: 0, suppressClickUntil: 0,
+    spring: { value: 0, vel: 0, target: 0, raf: 0, last: 0 }
+  };
+  function balSegments(pt) {
+    return pt.slice(0, -1).map((p1, i) => {
+      const p0 = pt[i - 1] ?? p1;
+      const p2 = pt[i + 1] ?? p1;
+      const p3 = pt[i + 2] ?? p2;
+      return {
+        p1, p2,
+        c1: { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 },
+        c2: { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 }
+      };
+    });
+  }
+  function balTrace(pt) {
+    let d = `M${pt[0].x.toFixed(2)} ${pt[0].y.toFixed(2)}`;
+    for (const g of balSegments(pt)) {
+      d += ` C${g.c1.x.toFixed(2)} ${g.c1.y.toFixed(2)} ${g.c2.x.toFixed(2)} ${g.c2.y.toFixed(2)} ${g.p2.x.toFixed(2)} ${g.p2.y.toFixed(2)}`;
+    }
+    return d;
+  }
+  function balDualCurve(incs, exps, w, h, pad) {
+    const prep = arr => arr.length >= 2 ? arr : [arr[0] ?? 0, arr[0] ?? 0];
+    const incVals = prep(incs), expVals = prep(exps);
+    const all = [...incVals, ...expVals];
+    const lo = Math.min(0, ...all);
+    const hi = Math.max(1, ...all);
+    const mapY = v => h - pad - ((v - lo) / (hi - lo || 1)) * (h - pad * 2);
+    const build = vals => {
+      const pts = vals.map((v, i) => ({ x: (i / (vals.length - 1)) * w, y: mapY(v) }));
+      const seg = balSegments(pts);
+      const d = balTrace(pts);
+      const at = u => {
+        const i = Math.min(seg.length - 1, Math.max(0, Math.floor(u)));
+        const g = seg[i];
+        const t = Math.min(1, Math.max(0, u - i));
+        const m = 1 - t;
+        return {
+          x: m ** 3 * g.p1.x + 3 * m * m * t * g.c1.x + 3 * m * t * t * g.c2.x + t ** 3 * g.p2.x,
+          y: m ** 3 * g.p1.y + 3 * m * m * t * g.c1.y + 3 * m * t * t * g.c2.y + t ** 3 * g.p2.y
+        };
+      };
+      return { d, at };
+    };
+    return { inc: build(incVals), exp: build(expVals), lo, hi };
+  }
+  function balanceModel() {
+    const [yearStr, nowMonthStr] = TODAY_MONTH.split('-');
+    const year = Number(yearStr);
+    const nowMonth = Number(nowMonthStr);
+    const months = [];
+    for (let m = 1; m <= nowMonth; m++) months.push(`${year}-${String(m).padStart(2, '0')}`);
+    const monthly = months.map(key => {
+      let inc = 0, exp = 0;
+      for (const t of state.transactions) {
+        if (monthKey(t.date) !== key) continue;
+        if (t.type === 'income') inc += Number(t.amount) || 0;
+        else if (t.type === 'expense') exp += Number(t.amount) || 0;
+      }
+      return { key, inc, exp };
+    });
+    const winDefs = [
+      { id: '3m', label: '3 个月', span: '近 3 个月' },
+      { id: '6m', label: '6 个月', span: '近 6 个月' },
+      { id: 'ytd', label: '今年', span: '今年以来' }
+    ];
+    const winIndex = Math.max(0, winDefs.findIndex(w => w.id === state.range));
+    const takeByRange = { '3m': 3, '6m': 6, 'ytd': months.length };
+    const take = Math.max(1, Math.min(months.length, takeByRange[winDefs[winIndex].id] || months.length));
+    const offset = Math.max(0, monthly.length - take);
+    const slice = monthly.slice(offset);
+    return {
+      months, monthly, keys: months.slice(offset),
+      incs: slice.map(x => x.inc), exps: slice.map(x => x.exp),
+      offset, winDefs, winIndex, span: winDefs[winIndex].span
+    };
+  }
+  function balGoal(model) {
+    const last = Math.max(0, model.incs.length - 1);
+    const c = balDualCurve(model.incs, model.exps, 100, 40, 4);
+    const sampleAt = i => last > 0 ? (i / (BAL_MORPH - 1)) * last : 0;
+    const incPts = Array.from({ length: BAL_MORPH }, (_, i) => c.inc.at(sampleAt(i)));
+    const expPts = Array.from({ length: BAL_MORPH }, (_, i) => c.exp.at(sampleAt(i)));
+    const totalInc = model.incs.reduce((a, b) => a + b, 0);
+    const totalExp = model.exps.reduce((a, b) => a + b, 0);
+    const value = totalInc - totalExp;
+    const pct = totalInc > 0 ? (value / totalInc) * 100 : null;
+    return { incPts, expPts, c, value, totalInc, totalExp, pct };
+  }
+  function balAreaPaths(incPts, expPts) {
+    let pos = '', neg = '';
+    const quad = pts => 'M' + pts.map(p => `${p.x.toFixed(2)} ${p.y.toFixed(2)}`).join('L') + 'Z';
+    for (let i = 0; i < incPts.length - 1; i++) {
+      const i0 = incPts[i], e0 = expPts[i];
+      const i1 = incPts[i + 1], e1 = expPts[i + 1];
+      const d0 = e0.y - i0.y;
+      const d1 = e1.y - i1.y;
+      if (d0 >= 0 && d1 >= 0) pos += quad([i0, i1, e1, e0]);
+      else if (d0 <= 0 && d1 <= 0) neg += quad([i0, i1, e1, e0]);
+      else {
+        const denom = d0 - d1;
+        const f = Math.abs(denom) < 1e-6 ? 0.5 : d0 / denom;
+        const mid = {
+          x: i0.x + (i1.x - i0.x) * f,
+          y: i0.y + (i1.y - i0.y) * f
+        };
+        if (d0 > 0) {
+          pos += quad([i0, mid, e0]);
+          neg += quad([mid, i1, e1]);
+        } else {
+          neg += quad([i0, mid, e0]);
+          pos += quad([mid, i1, e1]);
+        }
+      }
+    }
+    return { pos, neg };
+  }
+  function balSplitMoney(n) {
+    const s = money(Math.abs(n));
+    const dot = s.lastIndexOf('.');
+    return [s.slice(0, dot), s.slice(dot)];
+  }
+  function paintBalance(model, show, morphing) {
+    const whole = $('#bal-whole'), cents = $('#bal-cents'), move = $('#bal-move');
+    const plot = $('#bal-plot'), guide = $('#bal-guide'), tipInc = $('#bal-tip-inc'), tipExp = $('#bal-tip-exp');
+    const win = $('#bal-win'), changeEl = $('#bal-change'), whenEl = $('#bal-when');
+    const curveInc = $('#bal-curve-inc'), curveExp = $('#bal-curve-exp');
+    const areaPos = $('#bal-area-pos'), areaNeg = $('#bal-area-neg');
+    const incTotalEl = $('#bal-inc-total'), expTotalEl = $('#bal-exp-total');
+    if (!whole || !cents || !move || !plot || !curveInc || !curveExp) return;
+    const last = Math.max(0, model.incs.length - 1);
+    const scrub = balState.scrub;
+    let netVal = show.value;
+    let pctVal = show.pct;
+    let changeText, whenText;
+    let u = last;
+    if (scrub !== null) {
+      u = balClamp(scrub, 0, last);
+      const lo = Math.floor(u), hi = Math.min(last, Math.ceil(u));
+      const frag = u - lo;
+      const incVal = balMix(model.incs[lo] ?? 0, model.incs[hi] ?? 0, frag);
+      const expVal = balMix(model.exps[lo] ?? 0, model.exps[hi] ?? 0, frag);
+      netVal = incVal - expVal;
+      pctVal = incVal > 0 ? (netVal / incVal) * 100 : null;
+      changeText = `收入 ¥${money(incVal)} · 支出 ¥${money(expVal)}`;
+      const key = model.keys[Math.min(model.keys.length - 1, Math.max(0, Math.round(u)))] || TODAY_MONTH;
+      whenText = monthShort(key);
+    } else {
+      changeText = `结余率 ${pctVal === null || pctVal === undefined ? '—' : Math.abs(pctVal).toFixed(0) + '%'}`;
+      whenText = model.span;
+    }
+    const [w, c] = balSplitMoney(netVal);
+    whole.textContent = (netVal < 0 ? '−' : '') + w;
+    cents.textContent = c;
+    move.dataset.up = String(netVal >= 0);
+    if (changeEl) changeEl.textContent = changeText;
+    if (whenEl) whenEl.textContent = whenText;
+    if (incTotalEl) incTotalEl.textContent = '¥' + money(show.totalInc);
+    if (expTotalEl) expTotalEl.textContent = '¥' + money(show.totalExp);
+    if (morphing) {
+      curveInc.setAttribute('d', balTrace(show.incPts));
+      curveExp.setAttribute('d', balTrace(show.expPts));
+    } else {
+      curveInc.setAttribute('d', show.c.inc.d);
+      curveExp.setAttribute('d', show.c.exp.d);
+    }
+    if (areaPos && areaNeg) {
+      const areas = balAreaPaths(show.incPts, show.expPts);
+      areaPos.setAttribute('d', areas.pos);
+      areaNeg.setAttribute('d', areas.neg);
+    }
+    let dInc, dExp;
+    if (morphing) {
+      dInc = show.incPts[BAL_MORPH - 1];
+      dExp = show.expPts[BAL_MORPH - 1];
+    } else {
+      dInc = show.c.inc.at(u);
+      dExp = show.c.exp.at(u);
+    }
+    if (dInc && dExp && guide && tipInc && tipExp) {
+      guide.style.left = ((dInc.x + dExp.x) / 2).toFixed(2) + '%';
+      tipInc.style.left = dInc.x.toFixed(2) + '%';
+      tipExp.style.left = dExp.x.toFixed(2) + '%';
+      tipInc.style.setProperty('--tip', (dInc.y / 40).toFixed(4));
+      tipExp.style.setProperty('--tip', (dExp.y / 40).toFixed(4));
+    }
+    if (scrub === null) plot.removeAttribute('data-scrub');
+    else plot.setAttribute('data-scrub', '');
+    if (win) {
+      win.style.setProperty('--win', String(model.winIndex));
+      win.style.setProperty('--win-n', '3');
+      win.querySelectorAll('.bal-win-btn').forEach(btn => {
+        const on = btn.dataset.balwin === state.range;
+        if (on) btn.setAttribute('data-on', ''); else btn.removeAttribute('data-on');
+        btn.setAttribute('aria-pressed', String(on));
+      });
+    }
+  }
+  function renderBalanceCard(animate = true) {
+    const root = $('#bal-card');
+    if (!root || !$('#bal-plot')) return;
+    const model = balanceModel();
+    const goal = balGoal(model);
+    balState.model = model;
+    balState.goal = goal;
+    const key = `${state.range}:${model.incs.map(v => v.toFixed(2)).join(',')}:${model.exps.map(v => v.toFixed(2)).join(',')}`;
+    const prevKey = balState.key;
+    const prev = balState.onScreen;
+    balState.key = key;
+    if (balState.raf) { cancelAnimationFrame(balState.raf); balState.raf = 0; }
+    if (animate && prevKey && prevKey !== key && prev && !REDUCE_MOTION && balState.scrub === null) {
+      const from = prev;
+      const t0 = performance.now();
+      const tick = now => {
+        const t = Math.min(1, (now - t0) / BAL_MORPH_MS);
+        const m = 1 - Math.pow(1 - t, 4);
+        const pct = from.pct === null || goal.pct === null
+          ? (t < 0.5 ? from.pct : goal.pct)
+          : balMix(from.pct, goal.pct, m);
+        const show = {
+          incPts: goal.incPts.map((p, i) => ({ x: balMix(from.incPts[i].x, p.x, m), y: balMix(from.incPts[i].y, p.y, m) })),
+          expPts: goal.expPts.map((p, i) => ({ x: balMix(from.expPts[i].x, p.x, m), y: balMix(from.expPts[i].y, p.y, m) })),
+          value: balMix(from.value, goal.value, m),
+          totalInc: balMix(from.totalInc, goal.totalInc, m),
+          totalExp: balMix(from.totalExp, goal.totalExp, m),
+          pct,
+          c: goal.c
+        };
+        paintBalance(model, show, true);
+        if (t < 1) balState.raf = requestAnimationFrame(tick);
+        else {
+          balState.raf = 0;
+          balState.onScreen = goal;
+          paintBalance(model, goal, false);
+        }
+      };
+      balState.raf = requestAnimationFrame(tick);
+      return;
+    }
+    balState.onScreen = goal;
+    paintBalance(model, goal, false);
+  }
+
+  function initBalanceCard() {
+    const root = $('#bal-card');
+    const scroll = $('#bal-scroll');
+    const plot = $('#bal-plot');
+    if (!root || !scroll || !plot) return;
+    const tuneK = 0.08 + (58 / 100) * 0.16;
+    const tuneD = 0.62 + (58 / 100) * 0.2;
+    const apply = () => {
+      const val = balState.spring.value;
+      const at = Math.max(0, val);
+      const grow = val >= 0 ? 110 * Math.tanh(val / 110) : Math.max(-8, val);
+      const p = balClamp(at / BAL_THRESHOLD, 0, 1);
+      root.style.setProperty('--at', at.toFixed(2) + 'px');
+      root.style.setProperty('--grow', (8 + grow).toFixed(2) + 'px');
+      root.style.setProperty('--p', p.toFixed(3));
+      if (p >= 1) root.dataset.armed = 'true'; else root.removeAttribute('data-armed');
+      const spreads = balState.phase === 'work' ? 12 : 12 + 3 - p * 3;
+      const turn = balState.phase === 'work' ? 0 : p * 220;
+      const drops = root.querySelectorAll('.bal-drop');
+      drops.forEach((d, i) => {
+        const a = (((i / drops.length) * 360 + turn) * Math.PI) / 180;
+        d.style.setProperty('--dx', (Math.sin(a) * spreads).toFixed(2));
+        d.style.setProperty('--dy', (-Math.cos(a) * spreads).toFixed(2));
+      });
+    };
+    const tick = ts => {
+      const sp = balState.spring;
+      const dt = sp.last ? balClamp((ts - sp.last) / 16.67, 0, 2.5) : 1;
+      sp.last = ts;
+      sp.vel += (sp.target - sp.value) * tuneK * dt;
+      sp.vel *= Math.pow(tuneD, dt);
+      sp.value += sp.vel * dt;
+      if (Math.abs(sp.target - sp.value) < 0.02 && Math.abs(sp.vel) < 0.02) {
+        sp.value = sp.target; sp.vel = 0; sp.raf = 0; sp.last = 0; apply(); return;
+      }
+      apply();
+      sp.raf = requestAnimationFrame(tick);
+    };
+    const springTo = (target, instant) => {
+      const sp = balState.spring;
+      sp.target = target;
+      if (instant || REDUCE_MOTION) {
+        sp.value = target; sp.vel = 0;
+        if (sp.raf) { cancelAnimationFrame(sp.raf); sp.raf = 0; }
+        sp.last = 0;
+        apply();
+        return;
+      }
+      if (!sp.raf) { sp.last = 0; sp.raf = requestAnimationFrame(tick); }
+    };
+    const refresh = () => {
+      if (balState.phase === 'work') return;
+      balState.phase = 'work';
+      root.dataset.phase = 'work';
+      balState.scrub = null;
+      springTo(BAL_THRESHOLD, false);
+      clearTimeout(balState.workTimer);
+      balState.workTimer = window.setTimeout(async () => {
+        try { await refreshFromDb(); } catch (err) { /* noop */ }
+        balState.phase = 'idle';
+        root.dataset.phase = 'idle';
+        springTo(0, false);
+        renderAll();
+      }, 1150);
+    };
+    const scrubAt = e => {
+      if (balState.phase === 'work' || (balState.grab && balState.grab.on)) return;
+      const b = plot.getBoundingClientRect();
+      if (!b.width) return;
+      const last = Math.max(0, (balState.model?.incs.length || 1) - 1);
+      const t = balClamp((e.clientX - b.left) / b.width, 0, 1);
+      if (balState.raf) { cancelAnimationFrame(balState.raf); balState.raf = 0; }
+      balState.onScreen = balState.goal;
+      balState.scrub = t * last;
+      paintBalance(balState.model, balState.goal, false);
+    };
+    plot.addEventListener('pointerdown', e => {
+      if (e.button !== 0) return;
+      scrubAt(e);
+    });
+    plot.addEventListener('pointermove', e => {
+      if (balState.grab) return;
+      scrubAt(e);
+    });
+    plot.addEventListener('pointerleave', () => {
+      if (balState.grab && balState.grab.on) return;
+      if (balState.phase === 'work') return;
+      balState.scrub = null;
+      paintBalance(balState.model, balState.goal, false);
+    });
+    scroll.addEventListener('pointerdown', e => {
+      if (e.button !== 0 || e.target.closest('button')) return;
+      if (balState.phase === 'work') return;
+      balState.grab = { x: e.clientX, y: e.clientY, on: false, id: e.pointerId };
+    });
+    const onMove = e => {
+      const g = balState.grab;
+      if (!g) return;
+      const dy = e.clientY - g.y;
+      const dx = e.clientX - g.x;
+      if (!g.on) {
+        if (dy < -4) { balState.grab = null; return; }
+        if (Math.abs(dx) > 4 && Math.abs(dx) > Math.abs(dy)) { balState.grab = null; return; }
+        if (dy < 4) return;
+        g.on = true;
+        try { scroll.setPointerCapture?.(e.pointerId); } catch (err) { /* noop */ }
+        balState.scrub = null;
+        balState.phase = 'hold';
+        root.dataset.phase = 'hold';
+        if (balState.raf) { cancelAnimationFrame(balState.raf); balState.raf = 0; }
+        paintBalance(balState.model, balState.goal, false);
+      }
+      balState.raw = Math.max(0, dy);
+      const R = 700 - (BAL_RESISTANCE / 100) * 380;
+      const drawn = (R * balState.raw) / (R + balState.raw);
+      balState.suppressClickUntil = Date.now() + 280;
+      springTo(drawn, true);
+    };
+    const onUp = () => {
+      const g = balState.grab;
+      if (!g) return;
+      balState.grab = null;
+      balState.raw = 0;
+      if (!g.on) return;
+      balState.suppressClickUntil = Date.now() + 280;
+      try { scroll.releasePointerCapture?.(g.id); } catch (err) { /* noop */ }
+      const p = balClamp(Math.max(0, balState.spring.value) / BAL_THRESHOLD, 0, 1);
+      if (p >= 1) refresh();
+      else {
+        balState.phase = 'idle';
+        root.dataset.phase = 'idle';
+        springTo(0, false);
+      }
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    scroll.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      e.preventDefault();
+      refresh();
+    });
+    $$('#bal-win .bal-win-btn').forEach(btn => btn.addEventListener('click', e => {
+      e.stopPropagation();
+      const range = btn.dataset.balwin;
+      if (!range || state.range === range) return;
+      state.range = range;
+      balState.scrub = null;
+      sfx('tick', { volume: .24 });
+      renderPeriodSummary();
+      updateSegThumb($('#summary-range'));
+      renderBalanceCard();
+    }));
+    apply();
+    renderBalanceCard(false);
+  }
+
+  let summaryFlipTimer = 0;
+  function initSummaryFlip() {
+    const card = $('#summary-card');
+    const flip = $('#summary-flip');
+    if (!card || !flip) return;
+    const toggle = () => {
+      const next = flip.dataset.side === 'back' ? 'front' : 'back';
+      flip.dataset.side = next;
+      card.dataset.side = next;
+      flip.classList.remove('is-flipping');
+      void flip.offsetWidth;
+      flip.classList.add('is-flipping');
+      clearTimeout(summaryFlipTimer);
+      summaryFlipTimer = setTimeout(() => flip.classList.remove('is-flipping'), 660);
+      if (next === 'back') {
+        balState.scrub = null;
+        renderBalanceCard(false);
+      }
+      sfx('tick', { volume: .3 });
+    };
+    const frontBtn = $('#summary-flip-btn');
+    const backBtn = $('#summary-flip-btn-back');
+    if (frontBtn) frontBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    if (backBtn) backBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    card.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, select, textarea, tr, .seg, .bal-plot, .bal-win, .bal-scroll')) return;
+      if (Date.now() < balState.suppressClickUntil) return;
+      toggle();
+    });
+  }
+
+  let spendingFlipTimer = 0;
+  function initSpendingFlip() {
+    const card = $('#spending-card');
+    const flip = $('#spending-flip');
+    if (!card || !flip) return;
+    const toggle = () => {
+      const next = flip.dataset.side === 'back' ? 'front' : 'back';
+      flip.dataset.side = next;
+      card.dataset.side = next;
+      flip.classList.remove('is-flipping');
+      void flip.offsetWidth;
+      flip.classList.add('is-flipping');
+      clearTimeout(spendingFlipTimer);
+      spendingFlipTimer = setTimeout(() => flip.classList.remove('is-flipping'), 660);
+      if (next === 'back') renderRing();
+      sfx('tick', { volume: .3 });
+    };
+    const frontBtn = $('#spending-flip-btn');
+    const backBtn = $('#spending-flip-btn-back');
+    if (frontBtn) frontBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    if (backBtn) backBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    card.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, select, textarea, .ring-wrap, .ring-legend, .fpr-part, .text-btn')) return;
+      toggle();
+    });
+  }
+
+  function renderFilters() {
+    const accSel = $('#filter-account');
+    accSel.innerHTML = `<option value="all">全部账户</option>` + state.accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+    accSel.value = state.filterAccount;
+
+    const cats = [...new Set([...state.categories.expense, ...state.categories.income])];
+    const catSel = $('#filter-category');
+    catSel.innerHTML = `<option value="all">全部分类</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+    catSel.value = state.filterCategory;
+
+    const tagSel = $('#filter-tag');
+    tagSel.innerHTML = `<option value="all">全部标签</option>` + state.tags.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('');
+    tagSel.value = state.filterTag;
+
+    // 已选筛选提示条
+    const chips = [];
+    if (state.filterAccount !== 'all') chips.push({ key: 'account', text: '账户：' + (accountById(state.filterAccount)?.name || '') });
+    if (state.filterCategory !== 'all') chips.push({ key: 'category', text: '分类：' + state.filterCategory });
+    if (state.filterTag !== 'all') chips.push({ key: 'tag', text: '标签：' + (tagById(state.filterTag)?.name || '') });
+    if (state.search.trim()) chips.push({ key: 'search', text: '搜索：' + state.search.trim() });
+    $('#active-filter-tags').innerHTML = chips.map(c => `<span class="active-tag">${esc(c.text)} <button data-clear="${c.key}" aria-label="移除筛选">×</button></span>`).join('');
+    $$('#active-filter-tags [data-clear]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.clear;
+        if (k === 'account') state.filterAccount = 'all';
+        if (k === 'category') state.filterCategory = 'all';
+        if (k === 'tag') state.filterTag = 'all';
+        if (k === 'search') { state.search = ''; $('#search-input').value = ''; }
+        renderAll();
+      });
+    });
+    $('#clear-filters').hidden = chips.length === 0;
+  }
+
+  /* ══════════════ 渲染：账户 ══════════════ */
+  function renderAccounts() {
+    const assets = assetAccounts();
+    const credits = creditAccounts();
+    $('#acct-summary').innerHTML = `
+      <div class="as-card"><span>总资产</span><b>${state.privacy ? '****' : '¥ ' + money(totalAssets())}</b></div>
+      <div class="as-card"><span>总负债</span><b class="neg">${state.privacy ? '****' : '¥ ' + money(totalLiab())}</b></div>
+      <div class="as-card"><span>净资产</span><b>${state.privacy ? '****' : '¥ ' + money(totalAssets() - totalLiab())}</b></div>`;
+
+    const row = a => {
+      const isCredit = a.type === 'credit';
+      const bal = a.balance;
+      const balTxt = state.privacy ? '****' : (isCredit && bal < 0 ? '−' : '') + '¥ ' + money(Math.abs(bal));
+      return `
+        <tr>
+          <td>
+            <div class="acct-name">
+              <span class="g">${esc(a.glyph)}</span>
+              <span>${esc(a.name)}<small>${esc(a.note || '暂无备注')}</small></span>
+            </div>
+          </td>
+          <td><span class="badge">${ACCOUNT_TYPES[a.type].label}</span></td>
+          <td class="r amt">${balTxt}</td>
+          <td class="r delta ${a.monthChange >= 0 ? 'pos' : 'neg'}">${masked(signed(a.monthChange))}</td>
+          <td class="r">
+            <span class="acct-actions">
+              <button class="mini-btn" data-acct-ledger="${a.id}">看流水</button>
+              <button class="mini-btn" data-acct-edit="${a.id}">编辑</button>
+              <button class="mini-btn danger" data-acct-del="${a.id}">删除</button>
+            </span>
+          </td>
+        </tr>`;
+    };
+
+    let html = `<div class="panel">`;
+    html += `<div class="group-lbl">资产账户 <span>${assets.length} 个 · 合计 ${state.privacy ? '****' : '¥ ' + money(totalAssets())}</span></div>`;
+    html += `<table class="acct-table"><thead><tr><th>账户</th><th>类型</th><th class="r">当前余额</th><th class="r">本月变动</th><th></th></tr></thead><tbody>${assets.map(row).join('')}</tbody></table>`;
+    if (credits.length) {
+      const creditNet = credits.reduce((s, a) => s + a.balance, 0);
+      html += `<div class="group-lbl">信用与负债 <span>${credits.length} 个 · 合计 ${state.privacy ? '****' : (creditNet < 0 ? '−' : '') + '¥ ' + money(Math.abs(creditNet))}</span></div>`;
+      html += `<table class="acct-table"><thead><tr><th>账户</th><th>类型</th><th class="r">当前余额</th><th class="r">本月变动</th><th></th></tr></thead><tbody>${credits.map(row).join('')}</tbody></table>`;
+    }
+    html += `</div>`;
+    $('#accounts-panel').innerHTML = html;
+
+    $$('[data-acct-ledger]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filterAccount = btn.dataset.acctLedger;
+        state.filterCategory = 'all';
+        state.filterTag = 'all';
+        state.txType = 'all';
+        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
+        setView('ledger');
+        renderAll();
+      });
+    });
+    $$('[data-acct-edit]').forEach(btn => {
+      btn.addEventListener('click', () => openAccountModal(btn.dataset.acctEdit));
+    });
+    $$('[data-acct-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const a = accountById(btn.dataset.acctDel);
+        if (!a) return;
+        try {
+          if (window.electronAPI?.deleteFinanceAccount) {
+            await window.electronAPI.deleteFinanceAccount(Number(a.id));
+            await refreshFromDb();
+          } else {
+            if (state.transactions.some(t => t.accountId === a.id || t.toAccountId === a.id)) throw new Error(`「${a.name}」还有关联流水，先保留它`);
+            state.accounts = state.accounts.filter(x => x.id !== a.id);
+          }
+          if (state.filterAccount === a.id) state.filterAccount = 'all';
+          renderAll();
+          toast(`已删除账户「${a.name}」`);
+        } catch (err) { toast(err.message || '删除失败'); }
+      });
+    });
+  }
+
+  /* ══════════════ 渲染：分类 ══════════════ */
+  let catEditKind = 'expense';
+  let catEditOldName = null;
+  let catModalIcon = 'tag';
+
+  function renderCategoryIconGrid() {
+    const grid = $('#cat-icon-grid');
+    if (!grid) return;
+    grid.innerHTML = CATEGORY_ICON_KEYS.map(key =>
+      `<button type="button" class="cat-icon-opt${key === catModalIcon ? ' on' : ''}" data-cat-icon="${key}" role="option" aria-selected="${key === catModalIcon}" title="${key}">${iconSvgByKey(key)}</button>`
+    ).join('');
+    grid.querySelectorAll('[data-cat-icon]').forEach(btn => btn.addEventListener('click', () => {
+      catModalIcon = btn.dataset.catIcon;
+      renderCategoryIconGrid();
+      sfx('tick', { volume: .22 });
+    }));
+  }
+
+  function openCategoryModal(kind = 'expense', editName = null, presetName = '') {
+    catEditKind = kind === 'income' ? 'income' : 'expense';
+    catEditOldName = editName;
+    const isEdit = editName !== null;
+    const title = $('#cat-title');
+    const label = catEditKind === 'income' ? '收入' : '支出';
+    if (title) title.textContent = isEdit ? `编辑${label}分类` : `新建${label}分类`;
+    const input = $('#cat-name');
+    if (input) input.value = isEdit ? editName : presetName;
+    const currentIcon = isEdit ? (state.categoryIcons[catEditKind]?.[editName] || '') : '';
+    if (currentIcon) {
+      catModalIcon = currentIcon;
+    } else {
+      const nameForDefault = isEdit ? editName : (presetName || '');
+      const used = new Set([
+        ...Object.values(state.categoryIcons.expense || {}),
+        ...Object.values(state.categoryIcons.income || {})
+      ]);
+      const preferred = DEFAULT_CATEGORY_ICONS[catEditKind]?.[nameForDefault];
+      catModalIcon = preferred && !used.has(preferred)
+        ? preferred
+        : (CATEGORY_ICON_KEYS.find(k => !used.has(k)) || 'tag');
+    }
+    renderCategoryIconGrid();
+    openOverlay('#modal-category');
+    setTimeout(() => input && input.focus(), 30);
+  }
+
+  function renderCategories() {
+    const col = (title, kind, list) => {
+      const counts = {};
+      state.transactions.filter(t => t.type === kind).forEach(t => { counts[t.category] = (counts[t.category] || 0) + 1; });
+      return `
+        <div class="panel">
+          <div class="group-lbl">${title} <span>${list.length} 个</span></div>
+          <div class="cat-list">
+            ${list.map(c => {
+              const color = CAT_TEXT_COLORS[c] || '#6b7280';
+              return `
+              <div class="cat-item" data-cat-row="${kind}:${esc(c)}">
+                <span class="cat-ic" style="color:${color}">${categoryIconSvg(kind, c)}</span>
+                <span class="nm" style="color:${color}">${esc(c)}</span>
+                <span class="cnt">${counts[c] || 0} 笔</span>
+                <span class="cat-actions">
+                  <button class="act-btn" data-cat-edit="${kind}:${esc(c)}" title="编辑分类" aria-label="编辑分类">
+                    <svg viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M13.5 6.5l3 3"/></svg>
+                  </button>
+                  <button class="act-btn del" data-cat-del="${kind}:${esc(c)}" title="删除分类" aria-label="删除分类">
+                    <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
+                  </button>
+                </span>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="add-inline">
+            <input type="text" data-cat-input="${kind}" placeholder="添加${kind === 'expense' ? '支出' : '收入'}分类，如：宠物">
+            <button class="btn sm" data-cat-add="${kind}">添加</button>
+          </div>
+        </div>`;
+    };
+    $('#cat-cols').innerHTML =
+      col('支出分类', 'expense', state.categories.expense) +
+      col('收入分类', 'income', state.categories.income);
+
+    $$('[data-cat-row]').forEach(row => {
+      row.addEventListener('click', e => {
+        if (e.target.closest('[data-cat-del]')) return;
+        const [kind, ...rest] = row.dataset.catRow.split(':');
+        openCategoryModal(kind, rest.join(':'));
+      });
+    });
+
+    $$('[data-cat-add]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const kind = btn.dataset.catAdd;
+        const input = $(`[data-cat-input="${kind}"]`);
+        const name = input.value.trim();
+        if (!name) { input.focus(); return; }
+        if (state.categories[kind].includes(name)) { toast('这个分类已经存在'); return; }
+        openCategoryModal(kind, null, name);
+      });
+    });
+    $$('[data-cat-input]').forEach(input => {
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') $(`[data-cat-add="${input.dataset.catInput}"]`).click(); });
+    });
+    $$('[data-cat-del]').forEach(btn => {
+      btn.addEventListener('click', async e => {
+        e.stopPropagation();
+        const [kind, ...rest] = btn.dataset.catDel.split(':');
+        const name = rest.join(':');
+        if (state.transactions.some(t => t.type === kind && t.category === name)) {
+          toast(`「${name}」下面还有流水，不能删除`);
+          return;
+        }
+        try {
+          if (window.electronAPI?.deleteFinanceCategory) {
+            await window.electronAPI.deleteFinanceCategory({ kind, name });
+            await refreshFromDb();
+          } else {
+            state.categories[kind] = state.categories[kind].filter(c => c !== name);
+            if (state.categoryIcons?.[kind]) delete state.categoryIcons[kind][name];
+          }
+          if (state.filterCategory === name) state.filterCategory = 'all';
+          renderAll();
+          toast(`已删除分类「${name}」`);
+        } catch (err) { toast(err.message || '删除失败'); }
+      });
+    });
+  }
+
+  /* ══════════════ 渲染：标签 ══════════════ */
+  function renderTags() {
+    const counts = {}, totals = {};
+    state.transactions.forEach(t => {
+      (t.tags || []).forEach(id => {
+        counts[id] = (counts[id] || 0) + 1;
+        if (inMonth(t)) totals[id] = (totals[id] || 0) + (t.type === 'expense' ? t.amount : 0);
+      });
+    });
+    const cards = state.tags.map(t => {
+      const c = TAG_COLORS[t.color] || TAG_COLORS.slate;
+      return `
+        <div class="tag-card">
+          <div class="top">
+            <b>${esc(t.name)}</b>
+            <span class="more">
+              <button class="act-btn" data-tag-rename="${t.id}" title="重命名" aria-label="重命名">
+                <svg viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="M13.5 6.5l3 3"/></svg>
+              </button>
+              <button class="act-btn del" data-tag-del="${t.id}" title="删除" aria-label="删除">
+                <svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>
+              </button>
+            </span>
+          </div>
+          <div class="counts">
+            <span>流水<b>${counts[t.id] || 0} 笔</b></span>
+            <span>本月支出<b>${state.privacy ? '****' : '¥ ' + money(totals[t.id] || 0)}</b></span>
+          </div>
+          <div class="foot"><button data-tag-view="${t.id}">查看相关流水 →</button></div>
+        </div>`;
+    }).join('');
+    $('#tags-panel').innerHTML = cards
+      ? `<div class="tag-grid">${cards}</div>`
+      : `<div class="empty"><b>还没有标签</b>可以按需要添加「必要」「可省」等横向标记</div>`;
+
+    $$('[data-tag-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.filterTag = btn.dataset.tagView;
+        state.filterAccount = 'all';
+        state.filterCategory = 'all';
+        state.txType = 'all';
+        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
+        setView('ledger');
+        renderAll();
+      });
+    });
+    $$('[data-tag-rename]').forEach(btn => btn.addEventListener('click', () => openTagModal(btn.dataset.tagRename)));
+    $$('[data-tag-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const t = tagById(btn.dataset.tagDel);
+        if (!t) return;
+        try {
+          if (window.electronAPI?.deleteFinanceTag) {
+            await window.electronAPI.deleteFinanceTag(Number(t.id));
+            await refreshFromDb();
+          } else {
+            state.tags = state.tags.filter(x => x.id !== t.id);
+            state.transactions.forEach(tx => { tx.tags = (tx.tags || []).filter(id => id !== t.id); });
+          }
+          if (state.filterTag === t.id) state.filterTag = 'all';
+          renderAll();
+          toast(`已删除标签「${t.name}」`);
+        } catch (err) { toast(err.message || '删除失败'); }
+      });
+    });
+  }
+
+  /* ══════════════ 视图切换 ══════════════ */
+  function setView(view) {
+    if (view !== 'overview') { stbState.at = null; updateStbScrub(null); }
+    state.view = view;
+    const topbar = $('.topbar');
+    if (topbar) topbar.classList.toggle('is-hidden', view === 'accounts' || view === 'categories' || view === 'tags');
+    syncDockActive(view);
+    $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + view));
+    const names = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类', tags: '标签' };
+    const crumb = $('#crumb-view');
+    if (crumb) crumb.textContent = names[view] || '总览';
+    requestAnimationFrame(() => { updateSegThumb($('#type-tabs')); if (view === 'overview') renderStackedBars(false); });
+  }
+
+  function renderAll() {
+    renderMonthUI();
+    renderSummary();
+    renderPeriodSummary();
+    renderBalanceCard();
+    renderOverviewAccounts();
+    renderRing();
+    renderOverviewRecent();
+    renderSideTags();
+    renderFilters();
+    renderLedger();
+    renderAccounts();
+    renderCategories();
+    renderTags();
+    updateSegThumb($('#type-tabs'));
+  }
+
+  /* ══════════════ 弹层通用 ══════════════ */
+  function openOverlay(id) {
+    $$('.overlay').forEach(o => { o.classList.remove('on'); o.setAttribute('aria-hidden', 'true'); });
+    const el = $(id);
+    el.classList.add('on');
+    el.setAttribute('aria-hidden', 'false');
+    sfx('wisp', { volume: .22 });
+    requestAnimationFrame(() => {
+      $$('[data-lbi]').forEach(r => { if (r._layoutLbi) r._layoutLbi(); if (r._syncLbi) r._syncLbi(); });
+      updateSegThumb($('#quick-type'));
+    });
+  }
+  function closeOverlays() {
+    $$('.overlay').forEach(o => { o.classList.remove('on'); o.setAttribute('aria-hidden', 'true'); });
+  }
+  $$('[data-close]').forEach(b => b.addEventListener('click', closeOverlays));
+  $$('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) closeOverlays(); }));
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeOverlays();
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#search-input').focus(); }
+  });
+
+  /* ══════════════ 记一笔 / 编辑 ══════════════ */
+  const quick = {
+    editingId: null,
+    type: 'expense',
+    category: '餐饮',
+    tags: new Set()
+  };
+
+  function accountOptions(select, selectedId, excludeId) {
+    select.innerHTML = state.accounts
+      .filter(a => a.id !== excludeId)
+      .map(a => `<option value="${a.id}">${esc(a.name)}${a.note ? ' · ' + esc(a.note) : ''}</option>`)
+      .join('');
+    if (selectedId && select.querySelector(`option[value="${selectedId}"]`)) select.value = selectedId;
+  }
+
+  function renderQuickCategories() {
+    const wrap = $('#quick-categories');
+    const list = state.categories[quick.type] || [];
+    wrap.innerHTML = list.map(c => `<button class="cat-chip ${quick.category === c ? 'on' : ''}" style="color:${CAT_TEXT_COLORS[c] || '#6b7280'}" data-qcat="${esc(c)}"><span class="cat-chip-ic">${categoryIconSvg(quick.type, c)}</span>${esc(c)}</button>`).join('');
+    wrap.querySelectorAll('[data-qcat]').forEach(btn => {
+      btn.addEventListener('click', () => { quick.category = btn.dataset.qcat; renderQuickCategories(); });
+    });
+  }
+
+  function renderQuickTagOptions() {
+    const wrap = $('#quick-tags');
+    wrap.innerHTML = state.tags.map(t => {
+      const c = TAG_COLORS[t.color] || TAG_COLORS.slate;
+      const on = quick.tags.has(t.id);
+      return `<button class="tag-chip-btn ${on ? 'on' : ''}" data-qt="${t.id}">${esc(t.name)}</button>`;
+    }).join('') + `<button class="tag-chip-btn add" id="quick-newtag-toggle">＋ 新标签</button>`;
+    wrap.querySelectorAll('[data-qt]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.qt;
+        if (quick.tags.has(id)) quick.tags.delete(id); else quick.tags.add(id);
+        renderQuickTagOptions();
+      });
+    });
+    const toggle = $('#quick-newtag-toggle');
+    toggle.addEventListener('click', () => {
+      const w = $('#quick-newtag-wrap');
+      w.hidden = !w.hidden;
+      if (!w.hidden) $('#quick-newtag-input').focus();
+    });
+  }
+
+  function applyQuickTypeUI() {
+    const isTransfer = quick.type === 'transfer';
+    $('#field-category').hidden = isTransfer;
+    $('#field-tags').hidden = isTransfer;
+    $('#field-to-account').hidden = !isTransfer;
+    $('#label-account').textContent = isTransfer ? '转出账户' : '账户';
+    // 转账：日期独占一行，转出 / 转入并排
+    $('#field-date').classList.toggle('full', isTransfer);
+    if (isTransfer) {
+      const from = $('#quick-account').value;
+      accountOptions($('#quick-to-account'), $('#quick-to-account').value, from);
+    }
+    if (!isTransfer) {
+      quick.category = state.categories[quick.type].includes(quick.category)
+        ? quick.category : state.categories[quick.type][0];
+      renderQuickCategories();
+    } else {
+      const from = $('#quick-account').value;
+      accountOptions($('#quick-account'), from);
+      const toSel = $('#quick-to-account');
+      accountOptions(toSel, toSel.value, from);
+    }
+    renderQuickTagOptions();
+  }
+
+  function openQuickModal(editId = null, presetType = null) {
+    quick.editingId = editId;
+    const tx = editId ? state.transactions.find(t => t.id === editId) : null;
+    $('#quick-title').textContent = tx ? '编辑流水' : '记一笔';
+    $('#quick-sub').textContent = tx ? '修改后会更新这条流水' : '手动记录会带来源标记，可随时修改';
+    $('#quick-amount').value = tx ? String(tx.amount) : '';
+    $('#quick-date').value = tx ? tx.date : (state.month === TODAY_MONTH ? TODAY : `${state.month}-01`);
+    $('#quick-desc').value = tx ? tx.desc : '';
+    $('#quick-note').value = tx ? (tx.note || '') : '';
+    $('#quick-newtag-wrap').hidden = true;
+    $('#quick-newtag-input').value = '';
+    quick.type = tx ? tx.type : (presetType || 'expense');
+    quick.category = tx && tx.category ? tx.category : '餐饮';
+    quick.tags = new Set(tx ? (tx.tags || []) : []);
+    $$('#quick-type button').forEach(b => b.classList.toggle('on', b.dataset.qtype === quick.type));
+
+    accountOptions($('#quick-account'), tx ? tx.accountId : 'alipay');
+    accountOptions($('#quick-to-account'), tx ? tx.toAccountId : 'cmb-credit', $('#quick-account').value);
+    $('#quick-marker').textContent = tx ? (tx.src || '') : '';
+    applyQuickTypeUI();
+    $$('#quick-type button').forEach(b => b.classList.toggle('on', b.dataset.qtype === quick.type));
+    syncLabelInputs();
+    openOverlay('#modal-quick');
+    requestAnimationFrame(() => updateSegThumb($('#quick-type')));
+    setTimeout(() => $('#quick-amount').focus(), 30);
+  }
+
+  $$('#quick-type button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      quick.type = btn.dataset.qtype;
+      $$('#quick-type button').forEach(b => b.classList.toggle('on', b === btn));
+      updateSegThumb($('#quick-type'));
+      applyQuickTypeUI();
+    });
+  });
+  $('#quick-account').addEventListener('change', () => {
+    if (quick.type === 'transfer') applyQuickTypeUI();
+  });
+  $('#quick-newtag-save').addEventListener('click', async () => {
+    const input = $('#quick-newtag-input');
+    const name = input.value.trim();
+    if (!name) { input.focus(); return; }
+    if (state.tags.some(t => t.name === name)) { toast('已有同名标签'); return; }
+    try {
+      let id;
+      if (window.electronAPI?.createFinanceTag) {
+        await window.electronAPI.createFinanceTag({ name });
+        await refreshFromDb();
+        const created = state.tags.find(t => t.name === name);
+        id = created ? created.id : null;
+      } else {
+        id = 't' + Date.now();
+        state.tags.push({ id, name });
+      }
+      if (id) quick.tags.add(id);
+      input.value = '';
+      $('#quick-newtag-wrap').hidden = true;
+      renderQuickTagOptions();
+      renderSummary();
+      toast(`已新建标签「${name}」`);
+    } catch (err) { toast(err.message || '新建标签失败'); }
+  });
+  $('#quick-newtag-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); $('#quick-newtag-save').click(); }
+  });
+
+  function pad(n) { return String(n).padStart(2, '0'); }
+  $('#quick-save').addEventListener('click', async () => {
+    const amount = parseFloat($('#quick-amount').value.replace(/,/g, ''));
+    if (!amount || amount <= 0) { toast('请输入正确的金额'); $('#quick-amount').focus(); return; }
+    const date = $('#quick-date').value || (state.month === TODAY_MONTH ? TODAY : `${state.month}-01`);
+    const accountId = $('#quick-account').value;
+    const toAccountId = $('#quick-to-account').value;
+    if (quick.type === 'transfer' && accountId === toAccountId) { toast('转出和转入账户不能相同'); return; }
+    let desc = $('#quick-desc').value.trim();
+    const note = $('#quick-note').value.trim();
+    if (!desc) desc = quick.type === 'transfer' ? '账户互转' : (quick.category || '手动记账');
+    const now = new Date();
+    const time = pad(now.getHours()) + ':' + pad(now.getMinutes());
+    const markerId = date.replaceAll('-', '') + '-' + Math.round(amount) + '-' + Math.floor(Math.random() * 90 + 10);
+    const marker = `[src:manual:${markerId}]`;
+    const existing = quick.editingId ? state.transactions.find(t => t.id === quick.editingId) : null;
+    const payload = {
+      date, time: existing ? existing.time : time, desc, note,
+      type: quick.type, amount,
+      category: quick.type === 'transfer' ? '' : quick.category,
+      accountId: Number(accountId),
+      toAccountId: quick.type === 'transfer' ? Number(toAccountId) : null,
+      tags: quick.type === 'transfer' ? [] : [...quick.tags].map(Number),
+      src: existing ? (existing.src || marker) : marker
+    };
+    try {
+      if (window.electronAPI?.createFinanceTransaction) {
+        if (quick.editingId) await window.electronAPI.updateFinanceTransaction(quick.editingId, payload);
+        else await window.electronAPI.createFinanceTransaction(payload);
+        await refreshFromDb();
+        if (!quick.editingId) {
+          // 新交易时间由 DB 默认补，如果 payload.time 为空沿用当前时间
+        }
+      } else if (quick.editingId) {
+        const tx = state.transactions.find(t => t.id === quick.editingId);
+        if (!tx) return;
+        Object.assign(tx, { date, desc, type: quick.type, amount, category: payload.category, accountId, toAccountId: quick.type === 'transfer' ? toAccountId : null, tags: quick.type === 'transfer' ? [] : [...quick.tags], note, src: tx.src || marker });
+      } else {
+        state.transactions.push({ id: Date.now(), ...payload, accountId, toAccountId: quick.type === 'transfer' ? toAccountId : null, tags: quick.type === 'transfer' ? [] : [...quick.tags] });
+      }
+      state.month = monthKey(date);
+      closeOverlays();
+      renderAll();
+      if (state.view === 'overview') renderStackedBars(true, true);
+      if (quick.editingId) toast('已更新这笔流水');
+      else {
+        const typeLabel = { expense: '支出', income: '收入', transfer: '转账' }[quick.type];
+        toast(`已记入${typeLabel} ¥${money(amount)}`);
+      }
+    } catch (err) { toast(err.message || '保存失败'); }
+  });
+
+  /* ══════════════ 新建 / 编辑账户 ══════════════ */
+  let acctColor = SWATCHES[0];
+  let acctEditId = null;
+  function renderAcctSwatches() {
+    if (!$('#acct-swatches')) return;
+    $('#acct-swatches').innerHTML = SWATCHES.map(c => `<button class="swatch ${c === acctColor ? 'on' : ''}" style="--c:${c}" data-swatch="${c}" aria-label="选择颜色"></button>`).join('');
+    $$('#acct-swatches [data-swatch]').forEach(b => {
+      b.addEventListener('click', () => { acctColor = b.dataset.swatch; renderAcctSwatches(); });
+    });
+  }
+  function openAccountModal(editId = null) {
+    acctEditId = editId;
+    const a = editId ? accountById(editId) : null;
+    $('#acct-title').textContent = a ? '编辑账户' : '新建账户';
+    $('#acct-sub').textContent = a ? '修改名称、类型或余额，不会影响已有流水' : '资产账户会计入总资产，信用卡计入总负债';
+    $('#acct-save').textContent = a ? '保存修改' : '创建账户';
+    $('#acct-name').value = a ? a.name : '';
+    $('#acct-type').value = a ? a.type : 'bank';
+    $('#acct-balance').value = a ? String(Math.abs(a.balance)) : '';
+    $('#acct-note').value = a ? (a.note || '') : '';
+    acctColor = a ? a.color : SWATCHES[Math.floor(Math.random() * SWATCHES.length)];
+    renderAcctSwatches();
+    openOverlay('#modal-account');
+    setTimeout(() => $('#acct-name').focus(), 30);
+  }
+  $('#open-account').addEventListener('click', () => openAccountModal(null));
+  $('#open-account-top').addEventListener('click', () => openAccountModal(null));
+  $('#acct-save').addEventListener('click', async () => {
+    const name = $('#acct-name').value.trim();
+    if (!name) { toast('请填写账户名称'); $('#acct-name').focus(); return; }
+    if (state.accounts.some(a => a.name === name && a.id !== acctEditId)) { toast('已有同名账户'); return; }
+    const type = $('#acct-type').value;
+    let balance = parseFloat(($('#acct-balance').value || '0').replace(/,/g, ''));
+    if (Number.isNaN(balance)) balance = 0;
+    if (type === 'credit' && balance > 0) balance = -balance;
+    if (type !== 'credit' && balance < 0 && acctEditId === null) balance = Math.abs(balance);
+    const note = $('#acct-note').value.trim();
+    try {
+      if (window.electronAPI?.createFinanceAccount) {
+        if (acctEditId) await window.electronAPI.updateFinanceAccount(Number(acctEditId), { name, type, balance, note });
+        else await window.electronAPI.createFinanceAccount({ name, type, balance, note });
+        await refreshFromDb();
+      } else if (acctEditId) {
+        const a = accountById(acctEditId);
+        if (!a) return;
+        Object.assign(a, { name, type, balance, note, glyph: name.slice(0, 1) });
+      } else {
+        state.accounts.push({ id: 'acct' + Date.now(), name, type, glyph: name.slice(0, 1), balance, note, monthChange: 0 });
+      }
+      closeOverlays();
+      renderAll();
+      toast(acctEditId ? `已更新账户「${name}」` : `已创建账户「${name}」`);
+    } catch (err) { toast(err.message || '保存失败'); }
+  });
+
+  /* ══════════════ 新建 / 重命名标签 ══════════════ */
+  let tagEditId = null;
+  let tagColor = 'green';
+  function renderTagSwatches() {
+    if (!$('#tag-swatches')) return;
+    $('#tag-swatches').innerHTML = Object.entries(TAG_COLORS).map(([key, c]) =>
+      `<button class="swatch ${key === tagColor ? 'on' : ''}" style="--c:${c.fg}" data-tswatch="${key}" aria-label="选择颜色"></button>`).join('');
+    $$('#tag-swatches [data-tswatch]').forEach(b => {
+      b.addEventListener('click', () => { tagColor = b.dataset.tswatch; renderTagSwatches(); });
+    });
+  }
+  function openTagModal(editId = null) {
+    tagEditId = editId;
+    const t = editId ? state.tags.find(x => x.id === editId) : null;
+    $('#tag-title').textContent = t ? '重命名标签' : '新建标签';
+    $('#tag-name').value = t ? t.name : '';
+    tagColor = t ? t.color : 'green';
+    renderTagSwatches();
+    openOverlay('#modal-tag');
+    setTimeout(() => $('#tag-name').focus(), 30);
+  }
+  $('#open-tag').addEventListener('click', () => openTagModal());
+  $('#tag-save').addEventListener('click', async () => {
+    const name = $('#tag-name').value.trim();
+    if (!name) { toast('请填写标签名称'); return; }
+    if (state.tags.some(t => t.name === name && t.id !== tagEditId)) { toast('已有同名标签'); return; }
+    try {
+      if (window.electronAPI?.createFinanceTag) {
+        if (tagEditId) await window.electronAPI.updateFinanceTag(Number(tagEditId), { name });
+        else await window.electronAPI.createFinanceTag({ name });
+        await refreshFromDb();
+      } else if (tagEditId) {
+        const t = state.tags.find(x => x.id === tagEditId);
+        if (t) t.name = name;
+      } else state.tags.push({ id: 'tag' + Date.now(), name });
+      closeOverlays();
+      renderAll();
+      toast(tagEditId ? `已更新标签「${name}」` : `已新建标签「${name}」`);
+    } catch (err) { toast(err.message || '保存失败'); }
+  });
+  $('#tag-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('#tag-save').click(); });
+
+  /* ══════════════ 分类编辑弹层 ══════════════ */
+  $('#cat-save').addEventListener('click', async () => {
+    const name = ($('#cat-name')?.value || '').trim();
+    if (!name) { toast('请填写分类名称'); return; }
+    const icon = catModalIcon || 'tag';
+    try {
+      if (window.electronAPI?.updateFinanceCategory) {
+        if (catEditOldName !== null) {
+          await window.electronAPI.updateFinanceCategory(catEditKind, catEditOldName, { name, icon });
+          if (state.filterCategory === catEditOldName && name !== catEditOldName) state.filterCategory = name;
+        } else {
+          await window.electronAPI.createFinanceCategory({ kind: catEditKind, name, icon });
+        }
+        await refreshFromDb();
+      } else {
+        const list = state.categories[catEditKind];
+        if (catEditOldName !== null) {
+          if (name !== catEditOldName && list.includes(name)) throw new Error('已有同名分类');
+          const idx = list.indexOf(catEditOldName);
+          if (idx >= 0) list[idx] = name;
+          state.transactions.forEach(t => { if (t.type === catEditKind && t.category === catEditOldName) t.category = name; });
+          delete state.categoryIcons[catEditKind][catEditOldName];
+          state.categoryIcons[catEditKind][name] = icon;
+        } else {
+          if (list.includes(name)) throw new Error('这个分类已经存在');
+          list.push(name);
+          state.categoryIcons[catEditKind][name] = icon;
+        }
+      }
+      closeOverlays();
+      renderAll();
+      toast(catEditOldName !== null ? `已更新分类「${name}」` : `已添加分类「${name}」`);
+    } catch (err) { toast(err.message || '保存失败'); }
+  });
+  $('#cat-name').addEventListener('keydown', e => { if (e.key === 'Enter') $('#cat-save').click(); });
+
+  /* ══════════════ Dock（竖向，复现 GlassDock 距离放大 + 滑动标签） ══════════════ */
+  function initDock() {
+    const dock = $('#side-dock');
+    if (!dock) return;
+    const items = [...dock.querySelectorAll('.gdock-item')];
+    const tip = $('#dock-tip'), tipText = $('#dock-tip-text');
+    const labels = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类', tags: '标签' };
+    let hover = null, down = false;
+    const setHover = idx => {
+      if (hover === idx) return;
+      if (idx !== null) sfx('glint', { volume: .08, pitch: .88 + idx * .05 });
+      hover = idx;
+      items.forEach((el, i) => {
+        const d = hover === null ? 99 : Math.abs(i - hover);
+        if (d <= 1) el.dataset.near = String(d); else delete el.dataset.near;
+        const f = d > 2 ? 0 : (1 + Math.cos(Math.PI * d / 3)) / 2;
+        const scale = 1 + (1.32 - 1) * f;
+        const lift = 8 * f;
+        el.querySelector('.gdock-glyph').style.transform = `translateX(${(lift * 0.7).toFixed(2)}px) scale(${scale.toFixed(3)})`;
+      });
+      if (hover !== null && tip && tipText) {
+        const item = items[hover];
+        tipText.textContent = labels[item.dataset.view] || '';
+        const y = item.offsetTop + item.offsetHeight / 2 - 15;
+        tip.style.setProperty('--ty', y + 'px');
+        tip.style.width = (tipText.scrollWidth + 24) + 'px';
+        tip.dataset.on = 'true';
+      } else if (tip) tip.dataset.on = 'false';
+    };
+    const atY = cy => {
+      let best = 0, gap = Infinity;
+      items.forEach((el, i) => {
+        const b = el.getBoundingClientRect();
+        const d = Math.abs(cy - (b.top + b.height / 2));
+        if (d < gap) { gap = d; best = i; }
+      });
+      return best;
+    };
+    dock.addEventListener('pointermove', e => {
+      if (e.pointerType !== 'mouse' && !down) return;
+      setHover(atY(e.clientY));
+    });
+    dock.addEventListener('pointerdown', e => { down = true; setHover(atY(e.clientY)); });
+    window.addEventListener('pointerup', () => { down = false; });
+    dock.addEventListener('pointerleave', () => { if (!down) setHover(null); });
+    items.forEach(el => el.addEventListener('click', () => {
+      sfx('tick', { volume: .4 });
+      setView(el.dataset.view);
+      renderAll();
+    }));
+  }
+  function syncDockActive(view) {
+    $$('#side-dock .gdock-item').forEach(b => {
+      const on = b.dataset.view === view;
+      b.dataset.active = on ? 'true' : 'false';
+      if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
+      const dot = b.querySelector('.gdock-dot');
+      if (dot) dot.dataset.on = on ? 'true' : 'false';
+    });
+  }
+
+  /* ══════════════ Seek（复现 Seek：搜索图标 → 输入框） ══════════════ */
+  function initSeek() {
+    const root = $('#seek');
+    const field = $('#search-input');
+    if (!root || !field) return;
+    const hit = root.querySelector('.sek-hit');
+    const SHUT = 36, WIDE = 210;
+    let open = false, w = SHUT, cancelAnim = null, busyTimer = 0, pressTimer = 0;
+    const applyWidth = val => {
+      w = val;
+      const p = Math.max(0, Math.min(1, (val - SHUT) / (WIDE - SHUT)));
+      const say = Math.max(0, Math.min(1, (p - .55) / .45));
+      root.style.setProperty('--w', val.toFixed(2) + 'px');
+      root.style.setProperty('--say', say.toFixed(3));
+    };
+    const toWidth = target => {
+      if (cancelAnim) cancelAnim();
+      cancelAnim = animateTune(w, target, 20, v => applyWidth(v));
+    };
+    const start = () => {
+      if (open) return;
+      root.dataset.press = 'true';
+      sfx('wisp', { volume: .45 });
+      clearTimeout(pressTimer);
+      pressTimer = setTimeout(() => {
+        root.dataset.press = 'false';
+        open = true;
+        root.dataset.open = 'true';
+        field.tabIndex = 0;
+        toWidth(WIDE);
+        field.focus();
+      }, REDUCE_MOTION ? 0 : 90);
+    };
+    const close = () => {
+      if (!open) return;
+      open = false;
+      root.dataset.open = 'false';
+      field.tabIndex = -1;
+      toWidth(SHUT);
+      sfx('hush', { volume: .4 });
+    };
+    hit.addEventListener('click', start);
+    field.addEventListener('focus', () => { if (!open) start(); });
+    field.addEventListener('input', () => {
+      root.dataset.busy = 'true';
+      clearTimeout(busyTimer);
+      busyTimer = setTimeout(() => { root.dataset.busy = 'false'; }, 340);
+      sfx('glint', { volume: .12 });
+    });
+    field.addEventListener('blur', () => { if (!field.value.trim()) close(); });
+    field.addEventListener('keydown', e => {
+      if (e.key === 'Escape') {
+        e.preventDefault(); e.stopPropagation();
+        field.value = '';
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        field.blur();
+        close();
+      }
+    });
+    let lx = 0, ly = 0;
+    document.addEventListener('pointermove', e => {
+      if (open || REDUCE_MOTION) {
+        if (lx || ly) { lx = 0; ly = 0; root.style.setProperty('--lx', '0px'); root.style.setProperty('--ly', '0px'); }
+        return;
+      }
+      const b = root.getBoundingClientRect();
+      const dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2);
+      const d = Math.hypot(dx, dy), R = 110;
+      let nx = 0, ny = 0;
+      if (d <= R) {
+        const pull = Math.pow(1 - d / R, 1.4) * (2 + 2.5);
+        nx = (dx / (d || 1)) * pull; ny = (dy / (d || 1)) * pull;
+      }
+      if (Math.abs(nx - lx) > .05 || Math.abs(ny - ly) > .05) {
+        lx = nx; ly = ny;
+        root.style.setProperty('--lx', nx.toFixed(2) + 'px');
+        root.style.setProperty('--ly', ny.toFixed(2) + 'px');
+      }
+    }, { passive: true });
+    document.addEventListener('pointerleave', () => {
+      lx = 0; ly = 0; root.style.setProperty('--lx', '0px'); root.style.setProperty('--ly', '0px');
+    });
+    window.__openSeek = start;
+  }
+
+  /* ══════════════ Liquid Create（复现 liq-create） ══════════════ */
+  function initCreate() {
+    const stage = $('#create-widget');
+    if (!stage) return;
+    const body = $('#crt-body'), btn = $('#create-btn'), say = $('#crt-say');
+    const items = [...stage.querySelectorAll('.crt-item')];
+    let open = false, sinkTimer = 0, animCancel = null;
+    let pillW = 102, w = 102, h = 36, r = 18;
+    const measurePill = () => {
+      const inner = say.firstElementChild;
+      const tw = inner ? inner.offsetWidth : 38;
+      pillW = Math.round(14 + 14 + 6 + tw + 24);
+      stage.style.setProperty('--stage-w', pillW + 'px');
+      return pillW;
+    };
+    const setShape = () => {
+      body.style.setProperty('--w', w.toFixed(2) + 'px');
+      body.style.setProperty('--h', h.toFixed(2) + 'px');
+      body.style.setProperty('--r', r.toFixed(2) + 'px');
+    };
+    const morphTo = (toW, toH, toR) => {
+      if (animCancel) animCancel();
+      const from = { w, h, r };
+      if (REDUCE_MOTION) { w = toW; h = toH; r = toR; setShape(); return; }
+      let raf = 0, last = 0, val = 0, vel = 0, cancelled = false;
+      const stiffness = 420, damping = 30, mass = .5;
+      const step = ts => {
+        if (cancelled) return;
+        if (!last) last = ts;
+        const elapsed = Math.min(64, ts - last) / 1000; last = ts;
+        const steps = Math.max(1, Math.ceil(elapsed / (1 / 120)));
+        const dt = elapsed / steps;
+        for (let i = 0; i < steps; i++) {
+          const a = (-stiffness * (val - 1) - damping * vel) / mass;
+          vel += a * dt; val += vel * dt;
+        }
+        if (Math.abs(1 - val) < 0.001 && Math.abs(vel) < 0.05) {
+          w = toW; h = toH; r = toR; setShape(); raf = 0; return;
+        }
+        w = from.w + (toW - from.w) * val;
+        h = from.h + (toH - from.h) * val;
+        r = from.r + (toR - from.r) * val;
+        setShape();
+        raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+      animCancel = () => { cancelled = true; if (raf) cancelAnimationFrame(raf); };
+    };
+    measurePill();
+    w = pillW; h = 36; r = 18; setShape();
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => { const old = pillW; measurePill(); if (!open) { w = pillW; setShape(); } }).catch(() => {});
+    }
+    const openMenu = () => {
+      open = true;
+      btn.setAttribute('aria-expanded', 'true');
+      stage.dataset.open = 'true';
+      items.forEach((it, i) => { it.style.transitionDelay = (30 + i * 22) + 'ms'; });
+      morphTo(196, 150, 18);
+      sfx('plop', { volume: .45 });
+    };
+    const closeMenu = (silent = false) => {
+      if (!open) return;
+      open = false;
+      btn.setAttribute('aria-expanded', 'false');
+      stage.dataset.open = 'false';
+      items.forEach(it => { it.style.transitionDelay = '0ms'; });
+      morphTo(pillW, 36, 18);
+      if (!silent) sfx('hush', { volume: .35 });
+    };
+    btn.addEventListener('click', () => {
+      if (open) return;
+      stage.dataset.sink = 'true';
+      clearTimeout(sinkTimer);
+      sinkTimer = setTimeout(() => {
+        stage.dataset.sink = 'false';
+        openMenu();
+      }, REDUCE_MOTION ? 0 : 60);
+    });
+    document.addEventListener('pointerdown', e => {
+      if (!open) return;
+      if (!stage.contains(e.target)) closeMenu();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && open) closeMenu();
+    });
+    items.forEach(it => {
+      const row = it.querySelector('button');
+      if (!row) return;
+      row.addEventListener('click', () => {
+        const type = row.dataset.create;
+        closeMenu(true);
+        sfx('tick', { volume: .45 });
+        if (type === 'account') openAccountModal(null);
+        else openQuickModal(null, type);
+      });
+    });
+    window.__closeCreate = () => closeMenu(true);
+  }
+
+  /* ══════════════ Label Input（复现 LabelInput 的 SVG 描边、缺口与字母跳动） ══════════════ */
+  function mountLabelInput(root) {
+    const box = root.querySelector('.lbi-box');
+    const svg = root.querySelector('.lbi-ring');
+    const label = root.querySelector('.lbi-label');
+    const input = root.querySelector('.lbi-field');
+    if (!box || !svg || !label || !input) return;
+    const text = root.dataset.label || '';
+    label.innerHTML = [...text].map((ch, i) => `<span style="--i:${i}">${esc(ch)}</span>`).join('');
+    const r = 12, H = 46, S = .78, IN = .75, lx = 16;
+    const layout = () => {
+      const W = Math.max(180, box.clientWidth || 420);
+      const lw = label.offsetWidth || 40;
+      const x0 = Math.max(r * .6, lx - 5), x1 = lx + lw * S + 5;
+      const a = r - IN, R = W - IN, B = H - IN, mid = W / 2;
+      const nm = (x0 + x1) / 2;
+      const gapL = `M${nm},${IN} L${x0},${IN}`;
+      const gapR = `M${nm},${IN} L${x1},${IN}`;
+      const right = `M${x1},${IN} L${W - r},${IN} A${a},${a} 0 0 1 ${R},${r} L${R},${H - r} A${a},${a} 0 0 1 ${W - r},${B} L${mid},${B}`;
+      const left = `M${x0},${IN} L${r},${IN} A${a},${a} 0 0 0 ${IN},${r} L${IN},${H - r} A${a},${a} 0 0 0 ${r},${B} L${mid},${B}`;
+      svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+      svg.innerHTML = `<path d="${right}"/><path d="${left}"/><path class="lbi-gap" d="${gapL}" pathLength="1"/><path class="lbi-gap" d="${gapR}" pathLength="1"/>`;
+      root.style.setProperty('--lbi-x', lx + 'px');
+    };
+    const sync = () => {
+      const focused = document.activeElement === input;
+      root.dataset.up = (focused || input.value.length > 0) ? 'true' : 'false';
+      root.dataset.focus = focused ? 'true' : 'false';
+      root.dataset.filled = input.value.length > 0 ? 'true' : 'false';
+    };
+    input.addEventListener('focus', () => { sync(); sfx('tick', { volume: .18, pitch: 1.08 }); });
+    input.addEventListener('blur', sync);
+    input.addEventListener('input', sync);
+    if (window.ResizeObserver) new ResizeObserver(() => layout()).observe(box);
+    root._layoutLbi = layout;
+    root._syncLbi = sync;
+    layout(); sync();
+    requestAnimationFrame(layout);
+  }
+  function syncLabelInputs() {
+    $$('[data-lbi]').forEach(root => {
+      if (root._layoutLbi) root._layoutLbi();
+      if (root._syncLbi) root._syncLbi();
+    });
+  }
+
+  /* ══════════════ Stacked bars（复现 StackedBars 的堆叠柱、悬停环/提示与日周切换） ══════════════ */
+  const STB_CATS = ['餐饮', '购物', '交通', '其他'];
+  const stbState = { mode: 'Day', n: 20, at: null, rs: null };
+  function makeStbBars(mode) {
+    const [yy, mm] = state.month.split('-').map(Number);
+    const DAY = 86400000;
+    const monthStart = Date.UTC(yy, mm - 1, 1);
+    const monthEnd = Date.UTC(yy, mm, 0);
+    const todayUtc = (() => {
+      const [ty, tm, td] = TODAY.split('-').map(Number);
+      return Date.UTC(ty, tm - 1, td);
+    })();
+    const LAST = state.month === TODAY_MONTH ? todayUtc : monthEnd;
+    const fmtD = ms => { const d = new Date(ms); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}`; };
+    const days = Math.round((LAST - monthStart) / DAY) + 1;
+    const out = [];
+    if (mode === 'Day') {
+      for (let i = 0; i < days; i++) {
+        const ms = monthStart + i * DAY;
+        const key = new Date(ms).toISOString().slice(0, 10);
+        out.push({ startMs: ms, endMs: ms, key, vals: [0, 0, 0, 0], esc: 0, label: fmtD(ms), short: fmtD(ms) });
+      }
+    } else {
+      for (let i = 0; i < days; i += 7) {
+        const startMs = monthStart + i * DAY;
+        const endMs = Math.min(LAST, startMs + 6 * DAY);
+        const label = new Date(startMs).getUTCMonth() === new Date(endMs).getUTCMonth()
+          ? `${fmtD(startMs)} – ${new Date(endMs).getUTCDate()}`
+          : `${fmtD(startMs)} – ${fmtD(endMs)}`;
+        out.push({ startMs, endMs, vals: [0, 0, 0, 0], esc: 0, label, short: fmtD(startMs) });
+      }
+    }
+    const dayIndex = new Map();
+    if (mode === 'Day') out.forEach((b, i) => dayIndex.set(b.key, i));
+    for (const t of state.transactions) {
+      if (t.type !== 'expense' && t.type !== 'transfer') continue;
+      const dateStr = String(t.date || '').slice(0, 10);
+      const ms = Date.parse(`${dateStr}T00:00:00Z`);
+      if (Number.isNaN(ms) || ms < monthStart || ms > LAST) continue;
+      let idx;
+      if (mode === 'Day') {
+        idx = dayIndex.get(dateStr);
+        if (idx === undefined) continue;
+      } else {
+        idx = Math.floor((ms - monthStart) / (7 * DAY));
+        if (idx < 0 || idx >= out.length) continue;
+      }
+      const amount = Number(t.amount) || 0;
+      if (t.type === 'expense') {
+        const cat = t.category === '餐饮' ? 0 : t.category === '购物' ? 1 : t.category === '交通' ? 2 : 3;
+        out[idx].vals[cat] += amount;
+      } else if (t.type === 'transfer') {
+        out[idx].esc += amount;
+      }
+    }
+    return out;
+  }
+  function renderStackedBars(popHeadline = false, reuse = false) {
+    const root = $('#stb'), plot = $('#stb-plot'), numEl = $('#stb-num');
+    if (!root || !plot || !numEl) return;
+    const isFuture = state.month > TODAY_MONTH;
+    const CW = Math.max(220, plot.clientWidth || plot.getBoundingClientRect().width || 720);
+    const CH = 88, BH = 18, LIFT = 2, SEG_GAP = 2, TIP_W = 124;
+    const data = isFuture ? [] : makeStbBars(stbState.mode);
+    const n = Math.max(1, data.length);
+    stbState.n = n;
+    const hasData = !isFuture && data.some(b => b.vals.some(v => v > 0) || b.esc > 0);
+    if (!hasData) {
+      stbState.at = null;
+      stbState.rs = null;
+      root.removeAttribute('data-scrub');
+      plot.style.height = (CH + 1 + BH) + 'px';
+      plot.innerHTML = `<div class="stb-empty">${isFuture ? '未来月份暂无支出记录' : '该时段暂无支出记录'}</div>`;
+      numEl.innerHTML = `<span class="stb-digit">0.00</span>`;
+      $('#stb-axis-a').textContent = '';
+      $('#stb-axis-b').textContent = '';
+      return;
+    }
+    const gap = 5;
+    const g = n > 1 ? Math.max(1, Math.min(gap, (CW - 3 * n) / (n - 1))) : 0;
+    const bw = (CW - g * (n - 1)) / n;
+    const r = Math.min(2.5, bw / 2);
+    root.style.setProperty('--stb-r', r + 'px');
+    root.style.setProperty('--stb-rr', (r + 3) + 'px');
+    const totals = data.map(b => b.vals.reduce((s, v) => s + v, 0));
+    const maxT = Math.max(1e-6, ...totals);
+    const maxE = Math.max(1e-6, ...data.map(b => b.esc));
+    const scale = (CH - LIFT - 2 - SEG_GAP * (STB_CATS.length - 1)) / maxT;
+    const layout = data.map(b => {
+      let y = 0;
+      const segs = b.vals.map(v => {
+        if (!(v > 0)) return { bottom: y, h: 0 };
+        const h = Math.max(2, v * scale);
+        const s = { bottom: y, h };
+        y += h + SEG_GAP;
+        return s;
+      });
+      return { segs, top: y > 0 ? Math.max(0, y - SEG_GAP) : 0, esc: b.esc > 0 ? Math.max(2, (b.esc / maxE) * (BH - LIFT - 2)) : 0 };
+    });
+    const total = totals.reduce((s, v) => s + v, 0);
+    numEl.innerHTML = [...money(total)].map((ch, i) =>
+      `<span class="stb-digit"${popHeadline ? ` data-pop style="--i:${i}"` : ''}>${esc(ch)}</span>`
+    ).join('');
+    $('#stb-axis-a').textContent = data[0].short;
+    $('#stb-axis-b').textContent = data[n - 1].short;
+    const existingCols = plot.querySelectorAll('.stb-col').length === n && plot.querySelector('.stb-ring');
+    const applyBarGeom = () => {
+      data.forEach((_, i) => {
+        const col = layout[i];
+        plot.querySelectorAll(`.stb-bar[data-col="${i}"]`).forEach((el, k) => {
+          el.style.bottom = (BH + 1 + LIFT + col.segs[k].bottom) + 'px';
+          el.style.height = col.segs[k].h + 'px';
+        });
+        const esc = plot.querySelector(`.stb-esc[data-col="${i}"]`);
+        if (esc) esc.style.height = col.esc + 'px';
+      });
+    };
+    if (reuse && existingCols) {
+      applyBarGeom();
+    } else {
+      let colsHtml = `<span class="stb-base" style="top:${CH}px"></span>`;
+      data.forEach((_, i) => {
+        const left = i * (bw + g);
+        const segs = layout[i].segs.map((s, k) =>
+          `<span class="stb-bar" data-col="${i}" data-k="${k}" style="--c:var(--stb-c${k + 1});--i:${i};bottom:${BH + 1 + LIFT}px;height:0px"></span>`
+        ).join('');
+        colsHtml += `<div class="stb-col" data-col="${i}" style="left:${left.toFixed(2)}px;width:${bw.toFixed(2)}px">
+          ${segs}<span class="stb-esc" data-col="${i}" style="top:${CH + 1 + LIFT}px;height:0px"></span>
+        </div>`;
+      });
+      colsHtml += `<span class="stb-ring" id="stb-ring" aria-hidden="true" style="width:${(bw + 6).toFixed(2)}px;transform:translate(0px,0px);height:0px"></span>
+        <div class="stb-tip" id="stb-tip" style="width:${TIP_W}px;transform:translate(0px,0px)" aria-hidden="true"></div>`;
+      plot.innerHTML = colsHtml;
+      plot.style.height = (CH + 1 + BH) + 'px';
+      requestAnimationFrame(() => requestAnimationFrame(() => { if (plot.isConnected) applyBarGeom(); }));
+    }
+    const ringEl = $('#stb-ring'), tipEl = $('#stb-tip');
+    const ringX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) ringEl.style.transform = `translate(${v.toFixed(2)}px, ${ringH.current().toFixed(2)}px)`; });
+    const ringY = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) ringEl.style.transform = `translate(${ringX.current().toFixed(2)}px, ${v.toFixed(2)}px)`; });
+    const ringH = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) { ringEl.style.height = v.toFixed(2) + 'px'; } });
+    const tipX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (tipEl) tipEl.style.transform = `translate(${v.toFixed(2)}px, 0px)`; });
+    stbState.rs = { data, totals, layout, bw, g, CH, BH, LIFT, TIP_W, CW, n, ringX, ringY, ringH, tipX, ringEl, tipEl, was: null, lastHeard: -1 };
+    if (stbState.at !== null) {
+      const at = Math.min(stbState.at, n - 1);
+      const cur = data[at];
+      if (cur && (cur.vals.some(v => v > 0) || cur.esc > 0)) updateStbScrub(at);
+      else updateStbScrub(null);
+    }
+  }
+  function fmt2(v) { return Math.round(v).toLocaleString('zh-CN'); }
+  function updateStbScrub(idx) {
+    const st = stbState, rs = st.rs, root = $('#stb'), plot = $('#stb-plot');
+    if (!rs || !root || !plot) return;
+    if (idx === null || idx < 0 || idx >= rs.n) {
+      st.at = null;
+      root.removeAttribute('data-scrub');
+      plot.querySelectorAll('.stb-col[data-on]').forEach(el => el.removeAttribute('data-on'));
+      rs.was = null;
+      return;
+    }
+    const hit = rs.data[idx];
+    if (!hit || ((rs.totals[idx] || 0) === 0 && !(hit.esc > 0))) {
+      updateStbScrub(null);
+      return;
+    }
+    st.at = idx;
+    root.setAttribute('data-scrub', '');
+    plot.querySelectorAll('.stb-col').forEach(el => {
+      if (Number(el.dataset.col) === idx) el.setAttribute('data-on', ''); else el.removeAttribute('data-on');
+    });
+    const L = rs.layout[idx];
+    const left = idx * (rs.bw + rs.g);
+    const x = left - 3;
+    const y = rs.CH - rs.LIFT - L.top - 3;
+    const h = L.top + rs.LIFT + 1 + rs.LIFT + L.esc + 6;
+    const right = left + rs.bw + 8;
+    const tx = (right + rs.TIP_W <= rs.CW || left - 8 - rs.TIP_W < 0)
+      ? Math.min(rs.CW - rs.TIP_W, right)
+      : left - 8 - rs.TIP_W;
+    const instant = rs.was === null;
+    rs.ringX.set(x, instant); rs.ringY.set(y, instant); rs.ringH.set(h, instant); rs.tipX.set(tx, instant);
+    rs.was = idx;
+    const cur = rs.data[idx];
+    const top2 = cur.vals.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 2);
+    if (rs.tipEl) {
+      rs.tipEl.innerHTML = `
+        <div class="stb-tip-head"><span>${esc(cur.label)}</span><b>${money(rs.totals[idx])}</b></div>
+        ${top2.map(({ v, k }) => `<div class="stb-tip-row"><i style="--c:var(--stb-c${k + 1})"></i><span>${STB_CATS[k]}</span><b>${money(v)}</b></div>`).join('')}
+        ${cur.esc > 0 ? `<div class="stb-tip-row" data-esc><i></i><span>转账</span><b>${money(cur.esc)}</b></div>` : ''}`;
+    }
+    if (idx !== rs.lastHeard) {
+      rs.lastHeard = idx;
+      const ratio = Math.max(0, Math.min(1, rs.totals[idx] / 2500));
+      sfx('tick', { volume: .22, pitch: .82 + ratio * .5 });
+    }
+  }
+  function initStackedBars() {
+    const stb = $('#stb'), plot = $('#stb-plot'), ctl = $('#stb-ctl');
+    if (!stb || !plot || !ctl) return;
+    const pick = e => {
+      const b = plot.getBoundingClientRect();
+      if (!b.width) return null;
+      const i = Math.floor(((e.clientX - b.left) / b.width) * stbState.n);
+      return Math.max(0, Math.min(stbState.n - 1, i));
+    };
+    plot.addEventListener('pointerdown', e => {
+      try { plot.setPointerCapture(e.pointerId); } catch (err) {}
+      updateStbScrub(pick(e));
+    });
+    plot.addEventListener('pointermove', e => { updateStbScrub(pick(e)); });
+    plot.addEventListener('pointerup', e => {
+      try { plot.releasePointerCapture(e.pointerId); } catch (err) {}
+      if (e.pointerType !== 'mouse') updateStbScrub(null);
+    });
+    plot.addEventListener('pointercancel', () => updateStbScrub(null));
+    plot.addEventListener('pointerleave', () => updateStbScrub(null));
+    ctl.querySelectorAll('.stb-tab').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.stbmode;
+        if (mode === stbState.mode) return;
+        stbState.mode = mode;
+        ctl.dataset.mode = mode;
+        ctl.querySelectorAll('.stb-tab').forEach(b => { if (b === btn) b.setAttribute('data-on', ''); else b.removeAttribute('data-on'); });
+        sfx('latch', { volume: .35 });
+        renderStackedBars(true, true);
+        updateStbScrub(null);
+      });
+    });
+    renderStackedBars(false);
+  }
+
+  /* ══════════════ Pull（复现 Pull 下拉刷新） ══════════════ */
+  function initPull() {
+    const view = $('#view-overview'), sheet = $('#pull-sheet'), goo = $('#pull-goo');
+    if (!view || !sheet || !goo) return;
+    const drops = [...goo.querySelectorAll('.drop')];
+    const THRESHOLD = 58, RESISTANCE = 50, R = 700 - (RESISTANCE / 100) * 380;
+    const DEADZONE = 4, SQUASH = 8, GROW = 110;
+    let grab = null, phase = 'idle', at = 0, raw = 0, cancelHome = null, workTimer = 0;
+    const setDots = spread => {
+      drops.forEach((el, i) => {
+        const a = (i / drops.length) * Math.PI * 2 - Math.PI / 2;
+        el.style.setProperty('--dx', (Math.cos(a) * spread).toFixed(2));
+        el.style.setProperty('--dy', (Math.sin(a) * spread).toFixed(2));
+      });
+    };
+    const applyPull = v => {
+      at = Math.max(0, v);
+      const p = Math.max(0, Math.min(1, at / THRESHOLD));
+      view.style.setProperty('--pull-p', p.toFixed(3));
+      sheet.style.setProperty('--pull-at', at.toFixed(2) + 'px');
+      if (phase === 'work') setDots(10);
+      else setDots(13 - (13 - 2.6) * p);
+    };
+    setDots(13);
+    const arm = () => { if (phase === 'hold' && at >= THRESHOLD) sfx('glint', { volume: .12, pitch: 1.1 }); };
+    const home = () => {
+      if (cancelHome) cancelHome();
+      const from = at;
+      if (from === 0) { applyPull(0); return; }
+      cancelHome = animateTune(from, 0, 58, v => applyPull(v), () => { phase = 'idle'; view.removeAttribute('data-holding'); view.removeAttribute('data-phase'); applyPull(0); });
+    };
+    const refresh = () => {
+      phase = 'work';
+      view.dataset.phase = 'work';
+      setDots(10);
+      clearTimeout(workTimer);
+      workTimer = setTimeout(() => {
+        sfx('landed', { volume: .45 });
+        phase = 'idle';
+        view.removeAttribute('data-phase');
+        const from = at;
+        cancelHome = animateTune(from, 0, 58, v => applyPull(v), () => { view.removeAttribute('data-holding'); phase = 'idle'; applyPull(0); });
+        renderAll();
+        toast('已刷新 · 账本已同步');
+      }, 1150);
+    };
+    const interactive = target => target.closest('button, a, input, select, textarea, .stb, .crt-stage, .sek, .ov-account, .recent-row, .fpr-part, .gdock-item');
+    view.addEventListener('pointerdown', e => {
+      if (phase === 'work' || window.scrollY > 0) return;
+      if (e.button !== undefined && e.button !== 0) return;
+      if (interactive(e.target)) return;
+      grab = { x: e.clientX, y: e.clientY, on: false };
+    });
+    window.addEventListener('pointermove', e => {
+      if (!grab) return;
+      const dy = e.clientY - grab.y, dx = e.clientX - grab.x;
+      if (!grab.on) {
+        if (dy < -DEADZONE) { grab = null; return; }
+        if (Math.abs(dx) > DEADZONE && Math.abs(dx) > Math.abs(dy)) { grab = null; return; }
+        if (dy < DEADZONE) return;
+        if (window.scrollY > 0) { grab = null; return; }
+        grab.on = true; phase = 'hold';
+        if (cancelHome) { cancelHome(); cancelHome = null; }
+        view.dataset.holding = 'true';
+      }
+      raw = Math.max(0, dy);
+      const drawn = (R * raw) / (R + raw);
+      applyPull(drawn);
+      arm();
+    }, { passive: true });
+    const done = () => {
+      if (!grab) return;
+      const wasOn = grab.on;
+      grab = null;
+      if (!wasOn) return;
+      view.removeAttribute('data-holding');
+      if (phase === 'hold' && at >= THRESHOLD) {
+        applyPull(THRESHOLD);
+        sfx('wisp', { volume: .45 });
+        refresh();
+      } else if (phase === 'hold') {
+        home();
+      }
+    };
+    window.addEventListener('pointerup', done);
+    window.addEventListener('pointercancel', done);
+  }
+  window.addEventListener('resize', () => {
+    clearTimeout(window.__stbResizeTimer);
+    window.__stbResizeTimer = setTimeout(() => {
+      if (state.view === 'overview') renderStackedBars(false);
+    }, 160);
+  });
+
+  /* ══════════════ 页头与筛选事件 ══════════════ */
+  const legacyQuickBtn = $('#open-quick');
+  if (legacyQuickBtn) legacyQuickBtn.addEventListener('click', () => openQuickModal(null));
+  $('#privacy-btn').addEventListener('click', () => {
+    sfx('tick', { volume: .4 });
+    state.privacy = !state.privacy;
+    savePrivacy(state.privacy);
+    renderAll();
+    toast(state.privacy ? '隐私模式已开启：账户金额已隐藏' : '已显示账户金额');
+  });
+  /* dock 事件在 initDock 中绑定 */
+  $$('#type-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      sfx('tick', { volume: .22 });
+      state.txType = btn.dataset.type;
+      $$('#type-tabs button').forEach(b => b.classList.toggle('on', b === btn));
+      updateSegThumb($('#type-tabs'));
+      renderLedger();
+    });
+  });
+  $('#filter-account').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterAccount = e.target.value; renderAll(); });
+  $('#filter-category').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterCategory = e.target.value; renderAll(); });
+  $('#filter-tag').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterTag = e.target.value; renderAll(); });
+  $('#clear-filters').addEventListener('click', () => {
+    state.filterAccount = 'all'; state.filterCategory = 'all'; state.filterTag = 'all';
+    state.search = ''; $('#search-input').value = '';
+    renderAll();
+  });
+  $('#search-input').addEventListener('input', e => {
+    state.search = e.target.value;
+    if (state.view === 'overview' && state.search.trim()) setView('ledger');
+    renderFilters();
+    renderLedger();
+  });
+  $$('[data-goto]').forEach(btn => btn.addEventListener('click', () => { setView(btn.dataset.goto); renderAll(); }));
+  const stepMonth = delta => {
+    state.month = shiftMonth(state.month, delta);
+    stbState.at = null;
+    updateStbScrub(null);
+    renderAll();
+    if (state.view === 'overview') renderStackedBars(true, true);
+  };
+  const monthPrev = $('#month-prev'); if (monthPrev) monthPrev.addEventListener('click', () => stepMonth(-1));
+  const monthNext = $('#month-next'); if (monthNext) monthNext.addEventListener('click', () => stepMonth(1));
+  $$('#summary-range button').forEach(btn => btn.addEventListener('click', () => {
+    if (state.range === btn.dataset.range) return;
+    state.range = btn.dataset.range;
+    balState.scrub = null;
+    sfx('tick', { volume: .24 });
+    renderPeriodSummary();
+    updateSegThumb($('#summary-range'));
+    renderBalanceCard();
+  }));
+
+  window.addEventListener('resize', () => {
+    updateSegThumb($('#type-tabs'));
+    updateSegThumb($('#quick-type'));
+  });
+
+  // 从本地 SQLite 加载账本数据
+  await refreshFromDb();
+  if (state.transactions.length && !state.transactions.some(t => inMonth(t, state.month))) {
+    const latest = state.transactions.map(t => monthKey(t.date)).filter(Boolean).sort().pop();
+    if (latest) state.month = latest;
+  }
+
+  // 初始化各组件
+  $$('[data-lbi]').forEach(mountLabelInput);
+  initDock();
+  initSeek();
+  initCreate();
+  initStackedBars();
+  initPull();
+  initSummaryFlip();
+  initSpendingFlip();
+  initBalanceCard();
+
+  renderAll();
+  syncDockActive(state.view);
+  requestAnimationFrame(() => { updateSegThumb($('#type-tabs')); renderStackedBars(false); syncLabelInputs(); });
+})
+</script>
+
+<style>
+
+.finance-root {
+
+    --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', Arial, sans-serif;
+    --bg: #ffffff;
+    --board: #ffffff;
+    --card: #f7f7f6;
+    --surface: #f7f7f6;
+    --surface-2: #f1f1f0;
+    --surface-3: #ecebe7;
+    --ink: #17181a;
+    --ink-rgb: 23, 24, 26;
+    --ink-2: #3c3b37;
+    --ink-3: #5c5b56;
+    --ink-4: #6f6e68;
+    --ink-5: #85847e;
+    --on-ink: #ffffff;
+    --pane-edge: rgba(23, 24, 26, 0.08);
+    --pane-edge-strong: rgba(23, 24, 26, 0.14);
+    --line-soft: rgba(23, 24, 26, 0.055);
+    --pick: #0d99ff;
+    --signal: #2231dd;
+    --ok: #15803d;
+    --ember: #b8431c;
+    --pos: #15803d;
+    --neg: #b8431c;
+  
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+  min-height: calc(100vh - var(--bm-navbar-height, 56px));
+  padding-bottom: 0;
+}
+.finance-root *,
+.finance-root *::before,
+.finance-root *::after { box-sizing: border-box; }
+.finance-root [hidden] { display: none !important; }
+.finance-root .app {
+  min-height: calc(100vh - var(--bm-navbar-height, 56px));
+  margin: 0 auto;
+  max-width: 1480px;
+}
+.finance-root .sidebar {
+  top: var(--bm-navbar-height, 56px);
+  height: calc(100vh - var(--bm-navbar-height, 56px));
+}
+.finance-root button { cursor: pointer; }
+.finance-root input, .finance-root select, .finance-root textarea { font: inherit; color: inherit; }
+@media (max-width: 820px) {
+  .finance-root .sidebar { top: auto; height: auto; }
+}
+
+/* Bootstrap 全局样式隔离：抵消 .row / .modal / .card / .btn / .badge 与原型同名类的冲突 */
+.finance-root tr.row {
+  display: table-row;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.finance-root tr.row > td,
+.finance-root tr.row > th {
+  flex-shrink: 1;
+  width: auto;
+  max-width: none;
+  margin-top: 0;
+}
+.finance-root .modal {
+  position: static;
+  top: auto;
+  left: auto;
+  z-index: auto;
+  display: block;
+  height: auto;
+  overflow: visible;
+  outline: 0;
+}
+.finance-root .card {
+  position: static;
+  display: block;
+  flex-direction: row;
+  height: auto;
+  min-width: 0;
+  color: inherit;
+  word-wrap: normal;
+}
+.finance-root .badge {
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+.finance-root .btn {
+  font-family: inherit;
+  line-height: inherit;
+  text-align: inherit;
+  vertical-align: baseline;
+  box-shadow: none;
+}
+
+
+  @font-face {
+    font-family: 'Inter';
+    src: url('../assets/inter-latin.woff2') format('woff2');
+    font-weight: 300 700;
+    font-style: normal;
+    font-display: swap;
+  }
+
+  .finance-root{
+    --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', Arial, sans-serif;
+    --bg: #ffffff;
+    --board: #ffffff;
+    --card: #f7f7f6;
+    --surface: #f7f7f6;
+    --surface-2: #f1f1f0;
+    --surface-3: #ecebe7;
+    --ink: #17181a;
+    --ink-rgb: 23, 24, 26;
+    --ink-2: #3c3b37;
+    --ink-3: #5c5b56;
+    --ink-4: #6f6e68;
+    --ink-5: #85847e;
+    --on-ink: #ffffff;
+    --pane-edge: rgba(23, 24, 26, 0.08);
+    --pane-edge-strong: rgba(23, 24, 26, 0.14);
+    --line-soft: rgba(23, 24, 26, 0.055);
+    --pick: #0d99ff;
+    --signal: #2231dd;
+    --ok: #15803d;
+    --ember: #b8431c;
+    --pos: #15803d;
+    --neg: #b8431c;
+  }
+
+  .finance-root *{ box-sizing: border-box; }
+  .finance-root [hidden]{ display: none !important; }
+  
+  
+  
+  .finance-root button, .finance-root input, .finance-root select, .finance-root textarea{ font: inherit; color: inherit; }
+  .finance-root button{ cursor: pointer; }
+  .finance-root ::selection{ background: #d9ecff; color: var(--ink); }
+  .finance-root :focus-visible{ outline: 2px solid var(--signal); outline-offset: 2px; }
+
+  .finance-root .pos{ color: var(--pos); }
+  .finance-root .neg{ color: var(--neg); }
+  .finance-root .muted{ color: var(--ink-4); }
+  .finance-root .faint{ color: var(--ink-5); }
+  .finance-root .mono{ font-variant-numeric: tabular-nums; }
+
+  /* ══════════════ 应用骨架 ══════════════ */
+  .finance-root .app{
+    display: grid; grid-template-columns: 228px minmax(0, 1fr);
+    max-width: 1480px; margin: 0 auto; min-height: 100vh;
+  }
+
+  /* 侧栏（Kova 风格） */
+  .finance-root .sidebar{
+    position: sticky; top: 0; height: 100vh;
+    display: flex; flex-direction: column;
+    padding: 24px 14px 18px; background: #fff;
+    border-right: 1px solid var(--pane-edge);
+  }
+  .finance-root .brand{ display: flex; align-items: center; gap: 10px; padding: 0 8px 24px; }
+  .finance-root .brand-orb{
+    width: 28px; height: 28px; border-radius: 50%; flex: none;
+    background: radial-gradient(circle at 32% 28%, #8ad8ff 0%, #2ba7ff 32%, #0d99ff 58%, #2456f2 100%);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), 0 2px 6px rgba(13, 153, 255, .28);
+  }
+  .finance-root .brand-name{ font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: var(--ink); }
+  .finance-root .brand-sub{ margin-left: auto; font-size: 11px; color: var(--ink-5); }
+
+  .finance-root .side-nav{ display: flex; flex-direction: column; gap: 2px; }
+  .finance-root .side-btn{
+    display: flex; align-items: center; gap: 10px; width: 100%;
+    height: 38px; padding: 0 10px; border: 0; border-radius: 10px;
+    background: none; color: var(--ink-3);
+    font-size: 13.5px; font-weight: 500; text-align: left; white-space: nowrap;
+    transition: background .15s ease, color .15s ease;
+  }
+  .finance-root .side-btn:hover{ background: var(--surface); color: var(--ink); }
+  .finance-root .side-btn.on{ background: var(--surface-2); color: var(--ink); }
+  .finance-root .side-btn svg{ width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-4); flex: none; }
+  .finance-root .side-btn.on svg{ color: var(--ink); }
+  .finance-root .side-btn .n{ margin-left: auto; font-size: 11.5px; font-weight: 400; color: var(--ink-5); font-variant-numeric: tabular-nums; }
+
+  .finance-root .side-sec{ margin-top: 26px; padding: 0 2px; }
+  .finance-root .side-sec h5{ margin: 0 8px 7px; font-size: 11px; font-weight: 500; color: var(--ink-5); letter-spacing: .02em; }
+  .finance-root .quick-tag{
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: none;
+    text-align: left; font-size: 12.5px; color: var(--ink-3);
+  }
+  .finance-root .quick-tag:hover{ background: var(--surface); color: var(--ink); }
+  .finance-root .quick-tag .n{ margin-left: auto; font-size: 11px; color: var(--ink-5); font-variant-numeric: tabular-nums; }
+
+  .finance-root .side-foot{ margin-top: auto; padding-top: 18px; }
+  .finance-root .side-note{ background: var(--surface); border-radius: 14px; padding: 12px 13px; font-size: 11.5px; color: var(--ink-5); }
+  .finance-root .side-note .row{ display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 3px 0; }
+  .finance-root .side-note .row b{ font-weight: 500; font-size: 12px; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .finance-root .side-note .row b.neg{ color: var(--neg); }
+  .finance-root .side-note .row b.pos{ color: var(--pos); }
+  .finance-root .side-note .hr{ height: 1px; background: var(--pane-edge); margin: 6px 0; }
+
+  /* 主区域 */
+  .finance-root .main{ min-width: 0; padding: 24px 32px 64px; }
+
+  .finance-root .topbar{ position: relative; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+  .finance-root .crumb{ display: flex; align-items: center; gap: 7px; font-size: 13px; color: var(--ink-5); white-space: nowrap; }
+  .finance-root .crumb #crumb-view{ color: var(--ink); font-weight: 500; }
+  .finance-root .crumb i{ font-style: normal; color: #c6c6c2; }
+  .finance-root .crumb-more{ border: 0; background: none; padding: 2px 4px; color: var(--ink-5); font-size: 15px; line-height: 1; border-radius: 6px; }
+  .finance-root .crumb-more:hover{ background: var(--surface); color: var(--ink); }
+  .finance-root .top-actions{ display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+  .finance-root .month-pill{
+    display: inline-flex; align-items: center; gap: 1px; height: 36px; padding: 0 4px;
+    background: var(--surface); border-radius: 999px;
+  }
+  .finance-root .month-pill button{ width: 26px; height: 26px; border: 0; border-radius: 50%; background: none; color: var(--ink-4); font-size: 14px; display: grid; place-items: center; }
+  .finance-root .month-pill button:hover{ background: #fff; color: var(--ink); }
+  .finance-root .month-pill b{ padding: 0 6px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+
+  .finance-root .search{
+    display: flex; align-items: center; gap: 7px; height: 36px; width: 220px; padding: 0 11px;
+    background: var(--surface); border-radius: 999px; color: var(--ink-5);
+    transition: box-shadow .15s ease, background .15s ease;
+  }
+  .finance-root .search:focus-within{ background: #fff; box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 0 0 3px rgba(23, 24, 26, .05); }
+  .finance-root .search svg{ flex: none; }
+  .finance-root .search input{ flex: 1; min-width: 0; border: 0; outline: 0; background: none; font-size: 12.5px; color: var(--ink); }
+  .finance-root .search input::placeholder{ color: var(--ink-5); }
+  .finance-root .search kbd{ padding: 1px 5px; border: 1px solid var(--pane-edge); border-radius: 5px; background: #fff; color: var(--ink-5); font-size: 10px; font-family: var(--font-ui); }
+
+  .finance-root .icon-btn{
+    width: 36px; height: 36px; flex: none; display: grid; place-items: center;
+    border: 0; border-radius: 50%; background: var(--surface); color: var(--ink-3);
+    transition: background .15s, color .15s;
+  }
+  .finance-root .icon-btn:hover{ background: var(--surface-2); color: var(--ink); }
+  .finance-root .icon-btn.on{ background: var(--ink); color: #fff; }
+
+  .finance-root .pill-btn{
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 36px; padding: 0 14px; border: 0; border-radius: 999px;
+    background: var(--ink); color: #fff; font-size: 12.5px; font-weight: 500; white-space: nowrap;
+    transition: background .15s, transform .1s;
+  }
+  .finance-root .pill-btn:hover{ background: #2e2f33; }
+  .finance-root .pill-btn:active{ transform: scale(.98); }
+  .finance-root .pill-btn svg{ width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+
+  /* 通用按钮 */
+  .finance-root .btn{
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 34px; padding: 0 14px; border: 1px solid var(--pane-edge); border-radius: 999px;
+    background: #fff; color: var(--ink-2); font-size: 12.5px; font-weight: 500; white-space: nowrap;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .finance-root .btn:hover{ background: var(--surface); border-color: var(--pane-edge-strong); color: var(--ink); }
+  .finance-root .btn.primary{ background: var(--ink); border-color: var(--ink); color: #fff; }
+  .finance-root .btn.primary:hover{ background: #2e2f33; border-color: #2e2f33; }
+  .finance-root .btn.subtle{ border-color: transparent; background: transparent; color: var(--ink-4); }
+  .finance-root .btn.subtle:hover{ background: var(--surface); color: var(--ink); }
+  .finance-root .btn.sm{ height: 28px; padding: 0 11px; font-size: 11.5px; }
+  .finance-root .btn.icon{ width: 34px; padding: 0; }
+  .finance-root .btn.icon.on{ background: var(--ink); border-color: var(--ink); color: #fff; }
+  .finance-root .link-btn{ border: 0; background: none; padding: 0; color: var(--ink-4); font-size: 12px; }
+  .finance-root .link-btn:hover{ color: var(--ink); }
+
+  .finance-root .view{ display: none; }
+  .finance-root .view.on{ display: block; }
+
+  /* ══════════════ 总览 ══════════════ */
+  .finance-root .kpi-grid{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .finance-root .kpi-card{ background: var(--surface); border-radius: 18px; padding: 16px 18px 15px; min-width: 0; }
+  .finance-root .kpi-head{ display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ink-4); }
+  .finance-root .kpi-badge{ padding: 2px 7px; border-radius: 999px; background: #e5e5e3; color: var(--ink-3); font-size: 10.5px; font-weight: 500; }
+  .finance-root .kpi-sub{ margin-left: auto; font-size: 11.5px; color: var(--ink-5); }
+  .finance-root .kpi-value{
+    margin-top: 11px; font-size: 28px; font-weight: 500; letter-spacing: -.035em; line-height: 1.1;
+    font-variant-numeric: tabular-nums; color: var(--ink); white-space: nowrap;
+  }
+  .finance-root .kpi-value.masked{ letter-spacing: .05em; }
+  .finance-root .kpi-hint{ margin-top: 8px; font-size: 11.5px; color: var(--ink-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .kpi-hint b{ color: var(--ok); font-weight: 500; }
+
+  .finance-root .card{
+    background: #fff; border: 1px solid var(--pane-edge); border-radius: 22px;
+    box-shadow: 0 1px 2px rgba(23, 24, 26, .02);
+  }
+  .finance-root .overview-grid{ display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 16px; margin-bottom: 16px; align-items: stretch; }
+  .finance-root .card-head{ display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 20px 22px 0; }
+  .finance-root .card-head h3{ margin: 0; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--ink); }
+  .finance-root .card-sub{ margin: 4px 0 0; font-size: 12px; color: var(--ink-5); }
+  .finance-root .text-btn{ border: 0; background: none; padding: 2px 0; font-size: 12.5px; color: var(--ink-4); white-space: nowrap; }
+  .finance-root .text-btn:hover{ color: var(--ink); }
+  .finance-root .card-foot{
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 12px 22px; border-top: 1px solid var(--line-soft);
+    font-size: 12px; color: var(--ink-5);
+  }
+  .finance-root .card-foot b{ color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+  /* 支出环（直接对齐 Bencho Arc ring 的几何、描边与过渡） */
+  .finance-root .spending-card{ display: flex; flex-direction: column; }
+  .finance-root .spending-body{ display: grid; grid-template-columns: 268px minmax(0, 1fr); gap: 22px; align-items: center; padding: 14px 22px 24px; flex: 1; }
+  .finance-root .ring-wrap{ position: relative; width: 268px; height: 268px; margin: 0 auto; }
+  .finance-root .ring-svg{ width: 268px; height: 268px; display: block; overflow: visible; }
+  .finance-root .fpr-part{ --glyph: #17181a; cursor: pointer; }
+  .finance-root .fpr-arc{
+    fill: none; stroke: var(--c); stroke-width: var(--thick, 38px); stroke-linecap: round;
+    stroke-dasharray: 1; stroke-dashoffset: 1;
+    animation: fpr-draw .72s cubic-bezier(.22, 1, .36, 1) calc(var(--k, 0) * 90ms) both;
+    transition: stroke-width .42s cubic-bezier(.24, 1.6, .38, 1), stroke .22s ease;
+  }
+  .finance-root .fpr-part[data-hot] .fpr-arc{ stroke-width: 42px; }
+  .finance-root .fpr-part[data-dim] .fpr-arc{ stroke-width: 35px; stroke: #efeeec; }
+  .finance-root .fpr-icon{
+    color: var(--glyph); fill: none; stroke: currentColor; stroke-width: 2;
+    stroke-linecap: round; stroke-linejoin: round; pointer-events: none;
+    animation: fpr-in .26s ease calc(var(--k, 0) * 90ms + .42s) both;
+    transition: color .22s ease;
+  }
+  .finance-root .fpr-num{
+    fill: var(--glyph); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
+    pointer-events: none; opacity: .8;
+    animation: fpr-in .26s ease calc(var(--k, 0) * 90ms + .42s) both;
+    transition: fill .22s ease;
+  }
+  .finance-root .fpr-part[data-dim] .fpr-icon{ color: #c2c2be; }
+  .finance-root .fpr-part[data-dim] .fpr-num{ fill: #c2c2be; }
+  @keyframes fpr-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+  @keyframes fpr-in { from { opacity: 0; } to { opacity: 1; } }
+  .finance-root .fpr-mid{
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; pointer-events: none;
+    padding: 0 48px;
+  }
+  .finance-root .fpr-mid-label{ font-size: 12px; line-height: 16px; color: var(--ink-5); }
+  .finance-root .fpr-mid-label.swap{ animation: labelIn .28s cubic-bezier(.22, 1, .36, 1) both; }
+  .finance-root .fpr-mid-num{
+    margin-top: 3px; font-size: 27px; line-height: 34px; font-weight: 500;
+    letter-spacing: -.045em; color: var(--ink); font-variant-numeric: proportional-nums;
+    white-space: nowrap;
+  }
+  .finance-root .fpr-mid-unit{ margin-top: 2px; font-size: 12px; line-height: 16px; color: var(--ink-5); }
+  .finance-root .fpr-mid-unit.swap{ animation: labelIn .28s cubic-bezier(.22, 1, .36, 1) both; }
+  .finance-root .fpr-roll{ display: inline-flex; }
+  .finance-root .fpr-wheel{ height: 1.1em; display: inline-block; position: relative; overflow: hidden; }
+  .finance-root .fpr-digit{ line-height: 1.1em; display: block; }
+  .finance-root .fpr-digit.roll-in{ animation: digitIn .46s cubic-bezier(.22, 1, .36, 1) both; animation-delay: calc(var(--d, 0) * 18ms); will-change: filter, transform; }
+  @keyframes digitIn {
+    0% { opacity: 0; transform: translateY(62%); filter: blur(3.15px); }
+    60% { opacity: 1; filter: blur(0.84px); }
+    100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+  @keyframes labelIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: none; }
+  }
+  .finance-root .ring-legend{ display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .finance-root .ring-row{
+    display: grid; grid-template-columns: minmax(0, 1fr) auto 44px; align-items: center; gap: 9px;
+    padding: 8px 9px; border-radius: 10px; cursor: pointer; transition: background .15s ease;
+  }
+  .finance-root .ring-row:hover, .finance-root .ring-row.hot{ background: var(--surface); }
+  .finance-root .ring-row .nm{ font-size: 12.5px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .ring-row .amt{ font-size: 12.5px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .finance-root .ring-row .pct{ font-size: 11.5px; color: var(--ink-5); text-align: right; font-variant-numeric: tabular-nums; }
+  .finance-root .ring-empty{ padding: 30px 10px; text-align: center; color: var(--ink-5); font-size: 12.5px; }
+
+  /* 总览账户列表（Payees 风格） */
+  .finance-root .accounts-card{ display: flex; flex-direction: column; min-width: 0; }
+  .finance-root .accounts-card .card-head{ padding-bottom: 6px; }
+  .finance-root .accounts-head-actions{ display: flex; gap: 12px; align-items: center; }
+  .finance-root .mini-acct-list{ padding: 4px 10px 8px; flex: 1; display: flex; flex-direction: column; }
+  .finance-root .ov-account{
+    display: flex; align-items: center; gap: 11px; width: 100%; padding: 7px 12px;
+    border: 0; border-radius: 12px; background: none; text-align: left; transition: background .15s ease;
+  }
+  .finance-root .ov-account:hover{ background: var(--surface); }
+  .finance-root .avatar{
+    width: 36px; height: 36px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; color: #fff; font-size: 13px; font-weight: 600;
+  }
+  .finance-root .ov-acct-main{ flex: 1; min-width: 0; }
+  .finance-root .ov-acct-main b{ display: block; font-size: 13px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .ov-acct-main small{ display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .ov-acct-right{ display: flex; flex-direction: column; align-items: flex-end; gap: 3px; flex: none; }
+  .finance-root .status-pill{ padding: 2px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 500; line-height: 1.35; white-space: nowrap; }
+  .finance-root .status-pill.up{ background: #eaf8ee; color: #15803d; }
+  .finance-root .status-pill.down{ background: #fdf4e5; color: #b45309; }
+  .finance-root .status-pill.muted-pill{ background: var(--surface-2); color: var(--ink-4); }
+  .finance-root .ov-acct-bal{ font-size: 13px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+
+  /* 最近流水 */
+  .finance-root .recent-card{ margin-bottom: 0; }
+  .finance-root .recent-list{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px 10px; padding: 10px 10px 14px; }
+  .finance-root .recent-row{ min-width: 0; overflow: hidden; }
+  .finance-root .recent-amt{ flex: none; }
+  .finance-root .recent-row{
+    display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 12px;
+    cursor: pointer; transition: background .15s ease;
+  }
+  .finance-root .recent-row:hover{ background: var(--surface); }
+  .finance-root .recent-ic{
+    width: 32px; height: 32px; border-radius: 50%; flex: none;
+    display: grid; place-items: center; font-size: 12px; font-weight: 600;
+  }
+  .finance-root .recent-main{ flex: 1; min-width: 0; }
+  .finance-root .recent-main b{ display: block; font-size: 12.5px; font-weight: 500; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .recent-main small{ display: block; margin-top: 2px; font-size: 11.5px; color: var(--ink-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .recent-amt{ font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.01em; white-space: nowrap; }
+
+  /* ══════════════ 子视图头部 ══════════════ */
+  .finance-root .view-head{ display: flex; align-items: flex-end; gap: 10px; margin-bottom: 14px; padding: 0 2px; }
+  .finance-root .view-head h2{ margin: 0; font-size: 17px; font-weight: 500; letter-spacing: -.01em; }
+  .finance-root .view-head p{ margin: 0 0 2px; font-size: 12.5px; color: var(--ink-5); }
+  .finance-root .view-head .right{ margin-left: auto; display: flex; gap: 8px; }
+
+  /* 流水 */
+  .finance-root .panel{
+    background: #fff; border: 1px solid var(--pane-edge); border-radius: 22px;
+    overflow: hidden; box-shadow: 0 1px 2px rgba(23, 24, 26, .02);
+  }
+  .finance-root .panel-toolbar{ display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; }
+  .finance-root .type-tabs{ display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); }
+  .finance-root .type-tabs button{
+    height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: none;
+    color: var(--ink-4); font-size: 12px; font-weight: 500; white-space: nowrap;
+    transition: background .15s, color .15s, box-shadow .15s;
+  }
+  .finance-root .type-tabs button:hover{ color: var(--ink); }
+  .finance-root .type-tabs button.on{ background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(23, 24, 26, .08); }
+  .finance-root .toolbar-right{ margin-left: auto; display: flex; align-items: center; gap: 15px; flex-wrap: wrap; justify-content: flex-end; }
+  .finance-root .month-sum{ display: flex; align-items: baseline; gap: 5px; font-size: 11.5px; color: var(--ink-5); white-space: nowrap; }
+  .finance-root .month-sum b{ font-size: 12.5px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .finance-root .month-sum b.neg{ color: var(--neg); }
+  .finance-root .month-sum b.pos{ color: var(--pos); }
+  .finance-root .filterbar{ display: flex; align-items: center; gap: 8px; padding: 0 20px 12px; flex-wrap: wrap; }
+  .finance-root .select{
+    height: 30px; padding: 0 25px 0 11px; border: 1px solid var(--pane-edge); border-radius: 999px;
+    background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%2385847e' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 9px center;
+    appearance: none; -webkit-appearance: none; font-size: 12px; color: var(--ink-2);
+    transition: border-color .15s, background-color .15s;
+  }
+  .finance-root .select:hover{ border-color: var(--pane-edge-strong); }
+  .finance-root .select:focus{ outline: 0; border-color: var(--ink); }
+  .finance-root .filterbar .clear{ margin-left: auto; }
+  .finance-root .active-tag{
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px;
+    background: var(--surface-2); color: var(--ink-2); font-size: 11.5px;
+  }
+  .finance-root .active-tag button{ border: 0; background: none; padding: 0; color: inherit; font-size: 12px; line-height: 1; }
+
+  .finance-root table.ledger{ width: 100%; border-collapse: collapse; }
+  .finance-root .ledger thead th{
+    padding: 10px 14px; text-align: left; color: var(--ink-5); font-size: 11px; font-weight: 500;
+    letter-spacing: .01em; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--pane-edge);
+    background: #fff; white-space: nowrap;
+  }
+  .finance-root .ledger thead th:first-child, .finance-root .ledger .date-row td, .finance-root .ledger tbody td:first-child{ padding-left: 20px; }
+  .finance-root .ledger thead th:last-child, .finance-root .ledger-foot, .finance-root .ledger tbody td:last-child{ padding-right: 20px; }
+  .finance-root .ledger thead th.r{ text-align: right; }
+  .finance-root .ledger .date-row td{
+    padding: 14px 14px 6px; color: var(--ink-4); font-size: 11.5px; font-weight: 500;
+    border-bottom: 0; background: #fff;
+  }
+  .finance-root .ledger .date-row .stats{ margin-left: 8px; color: var(--ink-5); font-weight: 400; font-size: 11px; }
+  .finance-root .ledger tbody tr.row{ cursor: pointer; }
+  .finance-root .ledger tbody tr.row:hover td{ background: #fafafa; }
+  .finance-root .ledger tbody tr.row td{ padding: 9px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+  .finance-root .ledger td.time{ width: 54px; color: var(--ink-5); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .finance-root .ledger td.desc{ max-width: 310px; }
+  .finance-root .ledger td.desc b{ display: block; font-weight: 500; font-size: 12.5px; color: var(--ink); }
+  .finance-root .ledger td.desc .note{ display: block; margin-top: 2px; color: var(--ink-5); font-size: 11.5px; }
+  .finance-root .ledger td.desc .src{ display: none; }
+  .finance-root .cat{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .finance-root .tags-cell{ display: flex; flex-wrap: wrap; gap: 4px; }
+  .finance-root .tagchip{ display: inline-flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 500; line-height: 1.4; white-space: nowrap; }
+  .finance-root .acct-cell{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-3); white-space: nowrap; }
+  .finance-root .acct-cell .g{ width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 9px; font-weight: 600; flex: none; }
+  .finance-root .ledger td.amt{ text-align: right; font-size: 13px; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .finance-root .ledger td.amt.transfer{ color: var(--ink-4); font-weight: 400; }
+  .finance-root .ledger td.act{ width: 72px; text-align: right; white-space: nowrap; }
+  .finance-root .row-actions{ display: inline-flex; gap: 2px; opacity: 0; transition: opacity .12s; }
+  .finance-root .row:hover .row-actions{ opacity: 1; }
+  .finance-root .act-btn{
+    width: 26px; height: 26px; border: 0; border-radius: 8px; background: none;
+    color: var(--ink-5); display: inline-grid; place-items: center; padding: 0;
+    transition: background .15s, color .15s;
+  }
+  .finance-root .act-btn:hover{ background: var(--surface-2); color: var(--ink); }
+  .finance-root .act-btn.del:hover{ background: #fdeceb; color: #b91c1c; }
+  .finance-root .act-btn svg{ width: 13px; height: 13px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .ledger-foot{ display: flex; align-items: center; justify-content: space-between; padding: 13px 20px; color: var(--ink-5); font-size: 11.5px; background: #fff; }
+  .finance-root .empty{ padding: 46px 20px; text-align: center; color: var(--ink-5); }
+  .finance-root .empty b{ display: block; margin-bottom: 5px; color: var(--ink-2); font-weight: 500; font-size: 13px; }
+
+  /* 账户页 */
+  .finance-root .acct-summary{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
+  .finance-root .as-card{ padding: 15px 18px; border-radius: 18px; background: var(--surface); }
+  .finance-root .as-card span{ display: block; color: var(--ink-4); font-size: 12.5px; }
+  .finance-root .as-card b{ display: block; margin-top: 9px; font-size: 24px; font-weight: 500; letter-spacing: -.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .finance-root .group-lbl{
+    display: flex; align-items: baseline; gap: 6px; padding: 16px 20px 10px;
+    color: var(--ink); font-size: 12.5px; font-weight: 500; border-bottom: 1px solid var(--pane-edge);
+    background: #fff;
+  }
+  .finance-root .group-lbl span{ color: var(--ink-5); font-weight: 400; font-size: 11.5px; }
+  .finance-root table.acct-table{ width: 100%; border-collapse: collapse; }
+  .finance-root .acct-table th{ padding: 10px 14px; text-align: left; color: var(--ink-5); font-size: 11px; font-weight: 500; border-bottom: 1px solid var(--pane-edge); }
+  .finance-root .acct-table th:first-child, .finance-root .acct-table td:first-child{ padding-left: 20px; }
+  .finance-root .acct-table th:last-child, .finance-root .acct-table td:last-child{ padding-right: 20px; }
+  .finance-root .acct-table th.r, .finance-root .acct-table td.r{ text-align: right; }
+  .finance-root .acct-table td{ padding: 10px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
+  .finance-root .acct-table tr:last-child td{ border-bottom: 0; }
+  .finance-root .acct-table tbody tr:hover td{ background: #fafafa; }
+  .finance-root .acct-name{ display: flex; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 500; }
+  .finance-root .acct-name .g{ width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-size: 11px; font-weight: 600; flex: none; }
+  .finance-root .acct-name small{ display: block; margin-top: 1px; color: var(--ink-5); font-weight: 400; font-size: 11px; }
+  .finance-root .acct-table td.amt{ font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .finance-root .acct-table td.delta{ font-size: 12px; font-variant-numeric: tabular-nums; }
+  .finance-root .badge{ display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; background: var(--surface); color: var(--ink-3); font-size: 11px; }
+  .finance-root .acct-actions{ display: inline-flex; gap: 5px; }
+  .finance-root .mini-btn{ height: 27px; padding: 0 10px; border: 1px solid var(--pane-edge); border-radius: 999px; background: #fff; color: var(--ink-3); font-size: 11.5px; }
+  .finance-root .mini-btn:hover{ background: var(--surface); border-color: var(--pane-edge-strong); color: var(--ink); }
+  .finance-root .mini-btn.danger:hover{ color: #b91c1c; border-color: #f1c9c4; background: #fdf6f5; }
+
+  /* 分类页 */
+  .finance-root .cat-cols{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .finance-root .cat-list{ padding: 6px 0; }
+  .finance-root .cat-item{ display: flex; align-items: center; gap: 9px; padding: 9px 20px; font-size: 12.5px; }
+  .finance-root .cat-item:hover{ background: #fafafa; }
+  .finance-root .cat-item .nm{ flex: 1; color: var(--ink); }
+  .finance-root .cat-item .cnt{ color: var(--ink-5); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .finance-root .cat-item .act-btn{ opacity: 0; }
+  .finance-root .cat-item:hover .act-btn{ opacity: 1; }
+  .finance-root .add-inline{ display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line-soft); }
+  .finance-root .add-inline input{ flex: 1; height: 32px; padding: 0 11px; border: 1px solid transparent; border-radius: 10px; background: var(--surface); font-size: 12px; outline: 0; }
+  .finance-root .add-inline input:focus{ background: #fff; border-color: var(--ink); }
+  .finance-root .add-inline input::placeholder{ color: var(--ink-5); }
+
+  /* 标签页 */
+  .finance-root .tag-grid{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 16px 20px 20px; }
+  .finance-root .tag-card{ padding: 14px 16px; border: 1px solid var(--pane-edge); border-radius: 16px; background: #fff; transition: border-color .15s; }
+  .finance-root .tag-card:hover{ border-color: var(--pane-edge-strong); }
+  .finance-root .tag-card .top{ display: flex; align-items: center; gap: 7px; }
+  .finance-root .tag-card .top b{ font-size: 13px; font-weight: 500; }
+  .finance-root .tag-card .top .more{ margin-left: auto; display: flex; gap: 2px; }
+  .finance-root .tag-card .counts{ display: flex; gap: 18px; margin-top: 12px; color: var(--ink-5); font-size: 11.5px; }
+  .finance-root .tag-card .counts b{ display: block; margin-top: 3px; color: var(--ink); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+  .finance-root .tag-card .foot{ margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line-soft); display: flex; }
+  .finance-root .tag-card .foot button{ border: 0; background: none; padding: 0; color: var(--ink-4); font-size: 11.5px; }
+  .finance-root .tag-card .foot button:hover{ color: var(--ink); }
+
+  .finance-root .recent-empty{ grid-column: 1 / -1; padding: 26px 8px; text-align: center; color: var(--ink-5); font-size: 12px; }
+
+  /* ══════════════ 弹层 ══════════════ */
+  .finance-root .overlay{
+    position: fixed; inset: 0; z-index: 2000;
+    display: none; align-items: center; justify-content: center;
+    padding: 24px 20px; overflow-y: auto;
+    background: rgba(23, 24, 26, .28); backdrop-filter: blur(6px);
+  }
+  .finance-root .overlay.on{ display: flex; }
+  .finance-root .modal{
+    position: relative; display: flex; flex-direction: column;
+    width: 100%; max-width: 560px; max-height: calc(100vh - 48px);
+    background: #fff; border-radius: 24px; overflow: hidden;
+    box-shadow: 0 0 0 1px var(--pane-edge), 0 8px 20px rgba(23, 24, 26, .08), 0 32px 70px rgba(23, 24, 26, .18);
+  }
+  .finance-root .m-head{ display: flex; align-items: center; gap: 10px; padding: 20px 22px 14px; }
+  .finance-root .m-head h3{ margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.01em; }
+  .finance-root .m-head .sub{ color: var(--ink-5); font-size: 11.5px; }
+  .finance-root .m-head .close{
+    margin-left: auto; width: 30px; height: 30px; border: 0; border-radius: 50%;
+    background: var(--surface); color: var(--ink-4); font-size: 17px; line-height: 1;
+    display: grid; place-items: center;
+  }
+  .finance-root .m-head .close:hover{ background: var(--surface-2); color: var(--ink); }
+  .finance-root .m-body{ padding: 0 22px 20px; overflow-y: auto; min-height: 0; }
+  .finance-root .m-head, .finance-root .m-foot{ flex: none; }
+  .finance-root .seg{ display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); margin-bottom: 14px; }
+  .finance-root .seg button{ height: 28px; border: 0; background: none; padding: 0 15px; border-radius: 999px; color: var(--ink-4); font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .finance-root .seg button:hover{ color: var(--ink); }
+  .finance-root .seg button.on{ background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(23, 24, 26, .08); }
+  .finance-root .q-amount{ display: flex; align-items: baseline; gap: 8px; padding: 8px 4px 12px; border-bottom: 1px solid var(--pane-edge); }
+  .finance-root .q-amount span{ font-size: 22px; color: var(--ink-5); font-weight: 400; }
+  .finance-root .q-amount input{
+    flex: 1; border: 0; outline: 0; background: none;
+    font-size: 36px; font-weight: 500; letter-spacing: -.035em; color: var(--ink); font-variant-numeric: tabular-nums;
+  }
+  .finance-root .q-amount input::placeholder{ color: #c7c7c3; }
+  .finance-root .q-grid{ display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+  .finance-root .field{ display: flex; flex-direction: column; gap: 6px; }
+  .finance-root .field.full{ grid-column: 1 / -1; }
+  .finance-root .field label{ color: var(--ink-4); font-size: 11.5px; }
+  .finance-root .field input[type="text"], .finance-root .field input[type="date"], .finance-root .field input[type="number"], .finance-root .field select, .finance-root .field textarea{
+    height: 38px; padding: 0 11px; border: 1px solid transparent; border-radius: 10px;
+    background: var(--surface); font-size: 12.5px; outline: 0; width: 100%;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+  }
+  .finance-root .field textarea{ height: 58px; padding: 9px 11px; resize: vertical; line-height: 1.5; }
+  .finance-root .field input:focus, .finance-root .field select:focus, .finance-root .field textarea:focus{
+    background: #fff; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(23, 24, 26, .06);
+  }
+  .finance-root .field input::placeholder, .finance-root .field textarea::placeholder{ color: var(--ink-5); }
+  .finance-root .chip-row{ display: flex; flex-wrap: wrap; gap: 6px; }
+  .finance-root .cat-chip{ border: 0; background: var(--surface); border-radius: 999px; padding: 5px 11px; font-size: 12px; color: var(--ink-3); }
+  .finance-root .cat-chip:hover{ background: var(--surface-2); color: var(--ink); }
+  .finance-root .cat-chip.on{ background: var(--ink); color: #fff; font-weight: 500; }
+  .finance-root .tag-chip-btn{ display: inline-flex; align-items: center; gap: 5px; border: 0; background: var(--surface); border-radius: 8px; padding: 5px 10px; font-size: 12px; color: var(--ink-3); }
+  .finance-root .tag-chip-btn:hover{ background: var(--surface-2); color: var(--ink); }
+  .finance-root .tag-chip-btn.on{ background: var(--ink); color: #fff; font-weight: 500; }
+  .finance-root .tag-chip-btn.add{ background: transparent; box-shadow: inset 0 0 0 1px var(--pane-edge-strong); color: var(--ink-4); }
+  .finance-root .tag-chip-btn.add:hover{ background: var(--surface); color: var(--ink); }
+  .finance-root .inline-add{ display: flex; gap: 6px; margin-top: 8px; }
+  .finance-root .inline-add input{ flex: 1; height: 34px; padding: 0 10px; border: 1px solid var(--pane-edge); border-radius: 10px; background: #fff; font-size: 12px; outline: 0; }
+  .finance-root .inline-add input:focus{ border-color: var(--ink); }
+  .finance-root .form-hint{ margin-top: 12px; color: var(--ink-5); font-size: 11px; line-height: 1.5; }
+  .finance-root .m-foot{ display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 22px 18px; border-top: 1px solid var(--pane-edge); background: #fbfbfa; }
+  .finance-root .m-foot .left{ margin-right: auto; color: var(--ink-5); font-size: 11px; font-family: 'SFMono-Regular', Menlo, monospace; }
+  .finance-root .swatches{ display: flex; gap: 8px; flex-wrap: wrap; }
+  .finance-root .swatch{ width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; background: var(--c); padding: 0; position: relative; }
+  .finance-root .swatch:hover{ transform: scale(1.06); }
+  .finance-root .swatch.on{ border-color: #fff; box-shadow: 0 0 0 2px var(--ink); }
+  .finance-root .toast-wrap{ position: fixed; left: 50%; bottom: 28px; z-index: 200; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; align-items: center; pointer-events: none; }
+  .finance-root .toast{
+    padding: 9px 15px; border-radius: 999px; background: var(--ink); color: #fff;
+    font-size: 12px; font-weight: 500; box-shadow: 0 10px 28px rgba(23, 24, 26, .22);
+    animation: toastIn .22s cubic-bezier(.22, 1, .36, 1);
+  }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
+  @media (prefers-reduced-motion: reduce) { .finance-root *{ transition: none !important; animation: none !important; } }
+
+  /* ══════════════ 动效（Bencho 风格：弹簧 / 滑动指示 / 入场） ══════════════ */
+  .finance-root .pill-btn, .finance-root .btn, .finance-root .icon-btn, .finance-root .mini-btn, .finance-root .text-btn, .finance-root .act-btn, .finance-root .ov-account, .finance-root .recent-row{
+    transition: transform .2s cubic-bezier(.34, 1.56, .64, 1), background .15s, color .15s, border-color .15s, box-shadow .15s;
+  }
+  .finance-root .pill-btn:active, .finance-root .btn:active, .finance-root .icon-btn:active, .finance-root .mini-btn:active{ transform: scale(.94); }
+  .finance-root .text-btn:active{ transform: scale(.95); }
+  .finance-root .act-btn:active{ transform: scale(.88); }
+  .finance-root .kpi-card{ transition: background .2s ease, transform .28s cubic-bezier(.22, 1, .36, 1); }
+  .finance-root .kpi-card:hover{ background: var(--surface-2); }
+  .finance-root .card{ transition: border-color .25s ease, box-shadow .25s ease; }
+  .finance-root .card:hover{ border-color: var(--pane-edge-strong); }
+  .finance-root .avatar, .finance-root .recent-ic, .finance-root .acct-cell .g, .finance-root .acct-name .g{
+    transition: transform .3s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .finance-root .ov-account:hover .avatar, .finance-root .recent-row:hover .recent-ic{ transform: scale(1.07); }
+  .finance-root .acct-table tbody tr:hover .acct-name .g{ transform: scale(1.06); }
+
+  /* 侧栏滑动选中块 */
+  .finance-root .side-nav{ position: relative; }
+  .finance-root .nav-glider{
+    position: absolute; left: 0; right: 0; top: 0; height: 38px; border-radius: 10px;
+    background: var(--surface-2); pointer-events: none; z-index: 0;
+    transition: transform .38s cubic-bezier(.34, 1.56, .64, 1), height .3s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .finance-root .side-btn{ position: relative; z-index: 1; background: transparent; }
+  .finance-root .side-btn:hover{ background: rgba(23, 24, 26, .035); }
+  .finance-root .side-btn.on{ background: transparent; }
+
+  /* 分段控件滑块 */
+  .finance-root .type-tabs, .finance-root .seg{ position: relative; }
+  .finance-root .seg-thumb{
+    position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 999px;
+    background: #fff; box-shadow: 0 1px 2px rgba(23, 24, 26, .08); pointer-events: none; z-index: 0;
+    transition: transform .32s cubic-bezier(.22, 1, .36, 1), width .32s cubic-bezier(.22, 1, .36, 1);
+  }
+  .finance-root .type-tabs button, .finance-root .seg button{ position: relative; z-index: 1; background: transparent; }
+  .finance-root .type-tabs button.on, .finance-root .seg button.on{ background: transparent; box-shadow: none; color: var(--ink); }
+
+  /* 卡片入场 */
+  @keyframes riseIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+  .finance-root .view.on .kpi-card, .finance-root .view.on .overview-grid > .card, .finance-root .view.on .recent-card, .finance-root .view.on > .panel, .finance-root .view.on > .view-head, .finance-root .view.on .cat-cols > .panel, .finance-root .view.on .acct-summary .as-card{
+    animation: riseIn .55s cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .finance-root .view.on .kpi-card:nth-child(1){ animation-delay: .02s; }
+  .finance-root .view.on .kpi-card:nth-child(2){ animation-delay: .06s; }
+  .finance-root .view.on .kpi-card:nth-child(3){ animation-delay: .1s; }
+  .finance-root .view.on .kpi-card:nth-child(4){ animation-delay: .14s; }
+  .finance-root .view.on .overview-grid > .card:nth-child(1){ animation-delay: .08s; }
+  .finance-root .view.on .overview-grid > .card:nth-child(2){ animation-delay: .14s; }
+  .finance-root .view.on .recent-card{ animation-delay: .18s; }
+
+  /* 弹窗与 toast 弹簧入场 */
+  @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes modalIn { from { opacity: 0; transform: translateY(14px) scale(.96); } to { opacity: 1; transform: none; } }
+  .finance-root .overlay.on{ animation: fadeIn .2s ease both; }
+  .finance-root .overlay.on .modal{ animation: modalIn .36s cubic-bezier(.34, 1.45, .64, 1) both; }
+  .finance-root .toast{ animation: toastIn .34s cubic-bezier(.34, 1.56, .64, 1) both; }
+  @keyframes toastIn { from { opacity: 0; transform: translateY(16px) scale(.9); } to { opacity: 1; transform: none; } }
+  .finance-root .m-body .field input, .finance-root .m-body .field select, .finance-root .m-body .field textarea{ transition: border-color .2s, background .2s, box-shadow .2s; }
+  .finance-root .cat-chip, .finance-root .tag-chip-btn{ transition: background .16s ease, color .16s ease, transform .2s cubic-bezier(.34, 1.56, .64, 1); }
+  .finance-root .cat-chip:active, .finance-root .tag-chip-btn:active{ transform: scale(.94); }
+
+  /* ══════════════ 色彩收敛：颜色只出现在标签（以及环形图本身） ══════════════ */
+  .finance-root .pos, .finance-root .neg{ color: inherit; }
+  .finance-root .kpi-hint b{ color: var(--ink); }
+  .finance-root .side-note .row b.neg, .finance-root .side-note .row b.pos{ color: var(--ink); }
+  .finance-root .month-sum b.neg, .finance-root .month-sum b.pos{ color: var(--ink); }
+  .finance-root .status-pill, .finance-root .status-pill.up, .finance-root .status-pill.down{ background: var(--surface-2); color: var(--ink-4); }
+  .finance-root .avatar{ background: var(--surface-2); color: var(--ink-3); }
+  .finance-root .acct-cell .g, .finance-root .acct-name .g{ background: var(--surface-2); color: var(--ink-3); }
+  .finance-root .recent-ic{ background: var(--surface-2); color: var(--ink-3); }
+  .finance-root .ledger td.amt, .finance-root .ledger td.amt .pos, .finance-root .ledger td.amt .neg{ color: var(--ink); }
+  .finance-root .acct-table td.amt, .finance-root .acct-table td.delta, .finance-root .acct-table td.delta.pos, .finance-root .acct-table td.delta.neg, .finance-root .as-card b.neg{ color: var(--ink); }
+  .finance-root .recent-amt, .finance-root .recent-amt.pos, .finance-root .recent-amt.neg{ color: var(--ink); }
+  .finance-root .tag-pill{ display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; line-height: 1.45; }
+  .finance-root .tag-card .top b{ font-size: 13px; font-weight: 500; }
+
+  /* ══════════════ 竖向 Dock 侧栏（复现 GlassDock） ══════════════ */
+  .finance-root .app{ grid-template-columns: 108px minmax(0, 1fr); }
+  .finance-root .sidebar{
+    align-items: center; padding: 24px 12px 20px; background: #fff;
+    z-index: 200; isolation: isolate;
+  }
+  .finance-root .brand{
+    flex-direction: column; gap: 7px; padding: 0 0 22px; align-items: center;
+  }
+  .finance-root .brand-sub{ display: none; }
+  .finance-root .brand-name{ font-size: 13px; font-weight: 600; }
+  .finance-root .side-dock{
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    padding: 12px 10px; border-radius: 28px; background: var(--surface);
+    touch-action: pan-y; z-index: 5;
+  }
+  .finance-root .gdock-item{
+    position: relative; width: 44px; height: 44px; padding: 0; border: 0; background: none;
+    color: var(--ink); opacity: .42; display: grid; place-items: center; cursor: pointer;
+    transition: opacity 220ms ease;
+  }
+  .finance-root .gdock-glyph{
+    display: grid; place-items: center; transform-origin: center center;
+    transition: transform 420ms cubic-bezier(.24, 1.34, .38, 1);
+  }
+  .finance-root .gdock-glyph svg{ width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .gdock-item[data-near="1"]{ opacity: .66; }
+  .finance-root .gdock-item[data-near="0"]{ opacity: 1; }
+  .finance-root .gdock-item[data-active="true"]{ opacity: 1; }
+  .finance-root .gdock-item:focus-visible{ outline: 1.5px solid var(--ink); outline-offset: 3px; border-radius: 10px; }
+  .finance-root .gdock-dot{
+    position: absolute; left: 50%; bottom: 2px; width: 3px; height: 3px; margin-left: -1.5px;
+    border-radius: 50%; background: var(--ink); opacity: 0; transform: scale(.4);
+    transition: opacity 220ms ease, transform 420ms cubic-bezier(.24, 1.34, .38, 1);
+  }
+  .finance-root .gdock-dot[data-on="true"]{ opacity: .55; transform: scale(1); }
+  .finance-root .gdock-tip{
+    position: absolute; left: calc(100% + 12px); top: 0; height: 30px; padding: 0;
+    display: inline-flex; align-items: center; justify-content: center; overflow: hidden;
+    border-radius: 999px; width: 44px;
+    background: var(--ink); color: #fff; font-family: var(--font-ui); font-size: 12px; white-space: nowrap;
+    opacity: 0; pointer-events: none; z-index: 30; letter-spacing: 0;
+    transform: translateY(var(--ty, 0px));
+    transition: transform 160ms cubic-bezier(.22, 1, .36, 1), width 160ms cubic-bezier(.22, 1, .36, 1), opacity 160ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .finance-root .gdock-tip[data-on="true"]{ opacity: 1; }
+  .finance-root .gdock-tip > span{ flex: none; }
+  .finance-root .side-bottom{ margin-top: auto; padding-bottom: 4px; display: grid; place-items: center; }
+  .finance-root .side-bottom .sound-mini{ width: 34px; height: 34px; }
+
+  /* ══════════════ Seek（复现 Seek：搜索图标展开成输入框） ══════════════ */
+  .finance-root .sek{
+    position: relative; display: block; flex: none;
+    width: var(--w, 40px); height: 40px; font-family: var(--font-ui);
+  }
+  .finance-root .sek-skin{
+    position: relative; width: 100%; height: 40px; border-radius: 999px;
+    background: var(--surface); overflow: hidden; isolation: isolate;
+    transform: translate(var(--lx, 0px), var(--ly, 0px)) scale(var(--sk, 1));
+    transition: transform 220ms cubic-bezier(.22, 1, .36, 1), background 220ms ease;
+  }
+  .finance-root .sek[data-open="true"] .sek-skin{
+    background: #fff; cursor: text;
+    box-shadow: inset 0 0 0 1px var(--pane-edge-strong), 0 0 0 3px rgba(23, 24, 26, .05);
+  }
+  .finance-root .sek:not([data-open="true"]) .sek-skin:hover{ --sk: 1.045; background: var(--surface-2); }
+  .finance-root .sek:not([data-open="true"])[data-press="true"] .sek-skin{
+    --sk: .93; transition: transform 160ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .finance-root .sek-lens{
+    position: absolute; left: 11.5px; top: 50%; width: 17px; height: 17px; margin-top: -8.5px;
+    fill: none; stroke: var(--ink-3); stroke-width: 1.5; stroke-linecap: round; pointer-events: none;
+    transition: stroke 220ms ease, stroke-width 220ms ease;
+  }
+  .finance-root .sek-skin:hover .sek-lens{ stroke: var(--ink); }
+  .finance-root .sek[data-open="true"] .sek-lens{ stroke: var(--ink-4); }
+  .finance-root .sek[data-busy="true"] .sek-lens{ stroke: var(--ink-2); stroke-width: 1.8; }
+  .finance-root .sek-field{
+    position: absolute; left: 36px; right: 14px; top: 0; height: 100%; padding: 0;
+    border: 0; background: none; font: inherit; font-size: 13px; letter-spacing: -.01em;
+    color: var(--ink); outline: none; opacity: var(--say, 0);
+    transform: translateX(calc((1 - var(--say, 0)) * -6px));
+    pointer-events: var(--say-hit, none);
+  }
+  .finance-root .sek[data-open="true"] .sek-field{ --say-hit: auto; }
+  .finance-root .sek-field::placeholder{ color: var(--ink-5); }
+  .finance-root .sek-hit{
+    position: absolute; inset: 0; border: 0; border-radius: inherit; background: none;
+    cursor: pointer; z-index: 2;
+  }
+  .finance-root .sek-hit:focus-visible{ outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(23, 24, 26, .4); }
+
+  /* ══════════════ Liquid Create（复现 liq-create） ══════════════ */
+  .finance-root .crt-stage{
+    position: relative; flex: none; height: 36px; width: var(--stage-w, 102px);
+    font-family: var(--font-ui); z-index: 40;
+  }
+  .finance-root .crt-blobs{ position: absolute; inset: 0; pointer-events: none; }
+  .finance-root .crt-body{
+    position: absolute; right: 0; top: 0; width: var(--w, 102px); height: var(--h, 36px);
+    border-radius: var(--r, 18px); background: var(--ink); z-index: 1;
+    box-shadow: 0 2px 6px rgba(23, 24, 26, .14);
+    transition: scale 420ms cubic-bezier(.22, 1, .36, 1), background 200ms ease, box-shadow 240ms ease;
+  }
+  .finance-root .crt-stage[data-open="true"] .crt-body{
+    background: #fff;
+    box-shadow: 0 0 0 1px var(--pane-edge), 0 18px 42px rgba(23, 24, 26, .16);
+  }
+  .finance-root .crt-stage[data-sink="true"] .crt-body, .finance-root .crt-stage[data-sink="true"] .crt-pill{ scale: .94; }
+  .finance-root .crt-stage[data-sink="true"] .crt-body{ transition: scale 160ms cubic-bezier(.22, 1, .36, 1); }
+  .finance-root .crt-pill{
+    position: absolute; right: 0; top: 0; width: 100%; height: 36px;
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    border: 0; background: none; color: #fff; font: inherit; font-size: 12.5px; font-weight: 500;
+    cursor: pointer; z-index: 2; border-radius: 999px;
+    transition: opacity 160ms ease, scale 420ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .finance-root .crt-stage[data-sink="true"] .crt-pill{ transition: scale 160ms cubic-bezier(.22, 1, .36, 1); }
+  .finance-root .crt-stage[data-open="true"] .crt-pill{ opacity: 0; pointer-events: none; }
+  .finance-root .crt-glyph{ display: grid; place-items: center; }
+  .finance-root .crt-glyph svg{ width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+  .finance-root .crt-say{ display: block; overflow: hidden; white-space: nowrap; text-align: left; }
+  .finance-root .crt-say > span{ display: inline-block; }
+  .finance-root .crt-panel{
+    position: absolute; right: 0; top: 0; width: 212px; height: 166px; padding: 12px;
+    pointer-events: none; z-index: 3; opacity: 0; color: var(--ink); font-family: var(--font-ui);
+  }
+  .finance-root .crt-stage[data-open="true"] .crt-panel{ pointer-events: auto; opacity: 1; }
+  .finance-root .crt-menu{ margin: 0; padding: 0; list-style: none; display: grid; align-content: start; gap: 2px; }
+  .finance-root .crt-item{
+    opacity: 0; transform: translateY(6px);
+    transition: opacity 160ms ease, transform 220ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .finance-root .crt-stage[data-open="true"] .crt-item{ opacity: 1; transform: none; }
+  .finance-root .crt-item button{
+    position: relative; isolation: isolate; width: 100%; display: flex; align-items: center; gap: 12px;
+    height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: none;
+    color: var(--ink-3); font-family: var(--font-ui); font-size: 13px; text-align: left; cursor: pointer;
+    transition: color 200ms ease;
+  }
+  .finance-root .crt-item button:hover{ color: var(--ink); }
+  .finance-root .crt-item button::before{
+    content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+    background: var(--surface); opacity: 0; transition: opacity 200ms ease; pointer-events: none;
+  }
+  .finance-root .crt-item button:hover::before{ opacity: 1; }
+  .finance-root .crt-item svg{ width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  /* ══════════════ Label Input（复现 label-input） ══════════════ */
+  .finance-root .lbi{ position: relative; font-family: var(--font-ui); display: block; width: 100%; padding-top: 12px; }
+  .finance-root .lbi-box{ position: relative; width: 100%; height: 52px; cursor: text; }
+  .finance-root .lbi-ring{ position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; display: block; }
+  .finance-root .lbi-ring path{
+    fill: none; stroke: #b8b7b2; stroke-width: 1; stroke-linecap: butt;
+    transition: stroke 220ms ease, stroke-width 220ms ease;
+  }
+  .finance-root .lbi[data-focus="true"] .lbi-ring path{ stroke: var(--ink); stroke-width: 1.5; }
+  .finance-root .lbi-gap{
+    stroke-dasharray: 1 2; stroke-dashoffset: 0;
+    transition: stroke 220ms ease, stroke-width 220ms ease, stroke-dashoffset 420ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .finance-root .lbi[data-up="true"] .lbi-gap{ stroke-dashoffset: -1; }
+  .finance-root .lbi-label{
+    position: absolute; left: var(--lbi-x, 16px); top: 50%; font-family: var(--font-ui);
+    font-size: 14px; line-height: 1; letter-spacing: -.01em; white-space: pre; color: var(--ink-5);
+    transform-origin: left center; transform: translateY(-50%);
+    transition: transform 420ms cubic-bezier(.22, 1, .36, 1), color 220ms ease;
+    cursor: text; pointer-events: none; user-select: none;
+  }
+  .finance-root .lbi[data-up="true"] .lbi-label{ transform: translateY(-50%) translateY(-26px) scale(.78); color: var(--ink-4); }
+  .finance-root .lbi[data-focus="true"] .lbi-label{ color: var(--ink); }
+  .finance-root .lbi-label span{ display: inline-block; }
+  .finance-root .lbi[data-focus="true"] .lbi-label span{
+    animation: lbi-hop 460ms cubic-bezier(.3, .7, .3, 1) both;
+    animation-delay: calc(var(--i) * 24ms);
+  }
+  @keyframes lbi-hop { 0% { transform: translateY(0); } 38% { transform: translateY(-3px); } 100% { transform: translateY(0); } }
+  .finance-root .field .lbi .lbi-field, .finance-root .lbi .lbi-field{
+    position: absolute !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+    padding: 0 0 0 var(--lbi-x, 16px) !important; border: 0 !important; border-radius: inherit !important;
+    background: transparent !important; box-shadow: none !important; font-family: var(--font-ui) !important;
+    font-size: 14px !important; letter-spacing: -.01em; color: var(--ink); outline: none;
+  }
+  .finance-root .field .lbi .lbi-field:focus{ border: 0 !important; background: transparent !important; box-shadow: none !important; }
+  .finance-root .field .lbi-ring path{ stroke: #b8b7b2; }
+  .finance-root .lbi-box:hover .lbi-ring path{ stroke: var(--ink-4); }
+  .finance-root .lbi[data-focus="true"] .lbi-box:hover .lbi-ring path{ stroke: var(--ink); stroke-width: 1.5; }
+
+  /* ══════════════ Stacked bars（复现 StackedBars） ══════════════ */
+  .finance-root .stb{
+    --stb-c1: #17181a;
+    --stb-c2: color-mix(in srgb, #17181a 78%, #fff);
+    --stb-c3: color-mix(in srgb, #17181a 60%, #fff);
+    --stb-c4: color-mix(in srgb, #17181a 44%, #fff);
+    --stb-soft: color-mix(in srgb, #17181a 72%, #fff);
+    --stb-mute: color-mix(in srgb, #17181a 52%, #fff);
+    --stb-faint: color-mix(in srgb, #17181a 32%, #fff);
+    --stb-w6: rgba(23, 24, 26, .06);
+    --stb-w12: rgba(23, 24, 26, .12);
+    --stb-alert: #17181a;
+    --stb-r: 2.5px;
+    --stb-rr: 5.5px;
+    position: relative; box-sizing: border-box; width: 100%; padding: 18px 22px 16px;
+    border: 1px solid var(--pane-edge); border-radius: 22px; background: #fff;
+    color: var(--ink); font-family: var(--font-ui); font-size: 13px; user-select: none;
+    margin-bottom: 16px; box-shadow: 0 1px 2px rgba(23, 24, 26, .02);
+  }
+  .finance-root .stb-head{ display: flex; align-items: center; gap: 12px; }
+  .finance-root .stb-titles{ flex: 1; min-width: 0; }
+  .finance-root .stb-title{ font-size: 15px; font-weight: 500; letter-spacing: -.01em; line-height: 22px; }
+  .finance-root .stb-sub{ font-size: 12px; color: var(--stb-mute); line-height: 18px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .finance-root .stb-seg-ctl{
+    position: relative; display: grid; grid-template-columns: 1fr 1fr; padding: 2px;
+    border-radius: 999px; background: var(--stb-w6);
+  }
+  .finance-root .stb-thumb{
+    position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px);
+    border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(23, 24, 26, .08);
+    transition: transform 220ms cubic-bezier(.22, 1, .36, 1);
+  }
+  .finance-root .stb-seg-ctl[data-mode="Week"] .stb-thumb{ transform: translateX(100%); }
+  .finance-root .stb-tab{
+    position: relative; appearance: none; border: 0; background: none; padding: 0 12px; height: 30px;
+    font: inherit; font-size: 12px; font-weight: 500; color: var(--stb-mute); cursor: pointer;
+    border-radius: 999px; transition: color 160ms ease;
+  }
+  .finance-root .stb-tab[data-on]{ color: var(--ink); }
+  .finance-root .stb-tab:hover:not([data-on]){ color: var(--stb-soft); }
+  .finance-root .stb-figure{ display: flex; align-items: baseline; gap: 8px; margin: 10px 0 4px; }
+  .finance-root .stb-num{
+    font-size: 28px; font-weight: 500; letter-spacing: -.02em; line-height: 32px;
+    font-variant-numeric: proportional-nums; white-space: nowrap;
+  }
+  .finance-root .stb-unit{ font-size: 12px; color: var(--stb-mute); }
+  .finance-root .stb-digit{ display: inline-block; }
+  .finance-root .stb-digit[data-pop]{
+    animation: stb-pop 500ms cubic-bezier(.34, 1.45, .64, 1) both;
+    animation-delay: calc(var(--i, 0) * 70ms);
+  }
+  .finance-root .stb-plot{ position: relative; width: 100%; touch-action: none; cursor: crosshair; }
+  .finance-root .stb-base{ position: absolute; left: 0; right: 0; height: 1px; background: var(--stb-w12); }
+  .finance-root .stb-col{ position: absolute; top: 0; bottom: 0; }
+  .finance-root .stb-bar, .finance-root .stb-esc{
+    position: absolute; left: 0; right: 0; border-radius: var(--stb-r);
+    transition:
+      height 600ms cubic-bezier(.22, 1, .36, 1) calc(var(--i) * 14ms),
+      bottom 600ms cubic-bezier(.22, 1, .36, 1) calc(var(--i) * 14ms),
+      background-color 160ms ease;
+  }
+  .finance-root .stb-bar{ background-color: var(--c); }
+  .finance-root .stb-esc{ background-color: var(--stb-alert); }
+  .finance-root .stb[data-colour="off"] .stb-esc{
+    background-image: repeating-linear-gradient(-45deg, transparent 0 1.5px, #fff 1.5px 3px);
+  }
+  .finance-root .stb[data-scrub] .stb-col:not([data-on]) .stb-bar{
+    background-color: color-mix(in srgb, var(--c) 38%, #fff);
+  }
+  .finance-root .stb[data-scrub] .stb-col:not([data-on]) .stb-esc{
+    background-color: color-mix(in srgb, var(--stb-alert) 38%, #fff);
+  }
+  .finance-root .stb-ring{
+    position: absolute; top: 0; left: 0; box-sizing: border-box; border: 1.5px solid var(--stb-mute);
+    border-radius: var(--stb-rr); pointer-events: none; opacity: 0; transition: opacity 160ms ease;
+  }
+  .finance-root .stb[data-scrub] .stb-ring{ opacity: 1; }
+  .finance-root .stb-tip{
+    position: absolute; top: 0; left: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px;
+    padding: 8px 10px; border-radius: 10px; background: #fff;
+    border: 1px solid rgba(23, 24, 26, .1); font-size: 12px; line-height: 16px;
+    pointer-events: none; opacity: 0; transition: opacity 160ms ease; z-index: 4;
+    box-shadow: 0 6px 18px rgba(23, 24, 26, .07);
+  }
+  .finance-root .stb[data-scrub] .stb-tip{ opacity: 1; }
+  .finance-root .stb-tip-head, .finance-root .stb-tip-row{ display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+  .finance-root .stb-tip-head{ justify-content: space-between; color: var(--stb-mute); margin-bottom: 2px; }
+  .finance-root .stb-tip b{ font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
+  .finance-root .stb-tip-row span{ flex: 1; color: var(--stb-soft); }
+  .finance-root .stb-tip-row b{ font-weight: 400; }
+  .finance-root .stb-tip-row i{ flex: none; width: 8px; height: 8px; border-radius: 2px; background-color: var(--c); }
+  .finance-root .stb-tip-row[data-esc] i{ background-color: var(--stb-alert); }
+  .finance-root .stb-tip-row[data-esc] i{ background-image: repeating-linear-gradient(-45deg, transparent 0 1.5px, #fff 1.5px 3px); }
+  .finance-root .stb-axis{
+    display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; line-height: 14px;
+    color: var(--stb-faint); font-variant-numeric: tabular-nums;
+  }
+  @keyframes stb-pop {
+    0% { transform: translateY(.22em); opacity: 0; filter: blur(2.8px); }
+    60% { opacity: 1; filter: blur(0.84px); }
+    100% { transform: none; opacity: 1; filter: blur(0); }
+  }
+
+  /* ══════════════ Pull（复现 Pull 下拉刷新） ══════════════ */
+  .finance-root #view-overview{ position: relative; }
+  .finance-root .pull-goo{
+    position: absolute; left: 50%; top: 30px; width: 60px; height: 60px; margin: -30px 0 0 -30px;
+    z-index: 0; pointer-events: none; display: grid; place-items: center;
+    opacity: var(--pull-p, 0); scale: calc(.82 + var(--pull-p, 0) * .18);
+  }
+  .finance-root #view-overview[data-phase="work"] .pull-goo{
+    opacity: 1; scale: 1; animation: bal-spin .9s linear infinite;
+  }
+  .finance-root .pull-goo .drop{
+    grid-area: 1 / 1; width: 4px; height: 4px; border-radius: 999px;
+    background: rgba(23, 24, 26, .32);
+    transform: translate(calc(var(--dx, 0) * 1px), calc(var(--dy, 0) * 1px));
+  }
+  @keyframes bal-spin { to { rotate: 360deg; } }
+  .finance-root .pull-sheet{
+    position: relative; z-index: 1; transform: translateY(var(--pull-at, 0px));
+    touch-action: pan-x; background: var(--bg);
+  }
+  .finance-root #view-overview[data-holding="true"] .pull-sheet{ cursor: grabbing; }
+
+  /* 顶部操作区微调 */
+  .finance-root .top-actions{ align-items: center; }
+  .finance-root .crt-stage{ margin-left: 2px; }
+  .finance-root .stb-card-wrap{ margin-bottom: 16px; }
+  .finance-root .stb-card-wrap .stb{ margin-bottom: 0; }
+
+  @media (max-width: 1180px) {
+    .finance-root .app{ grid-template-columns: 196px minmax(0, 1fr); }
+    .finance-root .main{ padding: 20px 22px 60px; }
+    .finance-root .kpi-grid{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .finance-root .overview-grid{ grid-template-columns: 1fr; }
+    .finance-root .recent-list{ grid-template-columns: 1fr; }
+    .finance-root .spending-body{ grid-template-columns: 1fr; justify-items: center; }
+    .finance-root .ring-legend{ width: 100%; max-width: 420px; }
+    .finance-root .tag-grid{ grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 820px) {
+    .finance-root .app{ grid-template-columns: 1fr; }
+    .finance-root .sidebar{ position: static; height: auto; border-right: 0; border-bottom: 1px solid var(--pane-edge); padding: 14px 16px; }
+    .finance-root .brand{ padding-bottom: 12px; }
+    .finance-root .side-nav{ flex-direction: row; flex-wrap: wrap; }
+    .finance-root .side-btn{ width: auto; height: 34px; }
+    .finance-root .nav-glider{ display: none; }
+    .finance-root .side-btn.on{ background: var(--surface-2); }
+    .finance-root .side-sec, .finance-root .side-foot{ display: none; }
+    .finance-root .topbar{ flex-direction: column; align-items: flex-start; }
+    .finance-root .top-actions{ width: 100%; justify-content: flex-start; }
+    .finance-root .search{ flex: 1; min-width: 160px; }
+    .finance-root .cat-cols{ grid-template-columns: 1fr; }
+    .finance-root .tag-grid{ grid-template-columns: 1fr; }
+    .finance-root .acct-summary{ grid-template-columns: 1fr; }
+    .finance-root .month-pill{ display: none; }
+  }
+
+
+  @media (max-width: 820px) {
+    .finance-root .sidebar{ flex-direction: row; align-items: center; gap: 10px; padding: 12px 16px; }
+    .finance-root .brand{ flex-direction: row; padding: 0 8px 0 0; }
+    .finance-root .side-dock{ flex-direction: row; padding: 6px 10px; gap: 4px; }
+    .finance-root .gdock-tip{ display: none; }
+    .finance-root .gdock-item{ width: 38px; height: 38px; }
+    .finance-root .topbar{ z-index: auto; }
+    .finance-root .crt-panel{ top: 42px; }
+  }
+  /* ══════════════ 配色回归：分类与金额上色；账户保持中性 ══════════════ */
+  .finance-root .pos{ color: var(--pos) !important; }
+  .finance-root .neg{ color: var(--neg) !important; }
+  .finance-root .kpi-hint b{ color: var(--pos); }
+  .finance-root .kpi-value.pos{ color: var(--pos); }
+  .finance-root .kpi-value.neg{ color: var(--neg); }
+  .finance-root #ov-exp{ color: var(--neg); }
+  .finance-root #ov-inc{ color: var(--pos); }
+  .finance-root .status-pill.up{ background: #eaf8ee; color: #15803d; }
+  .finance-root .status-pill.down{ background: #fdf4e5; color: #b45309; }
+  .finance-root .ledger td.amt .pos, .finance-root .recent-amt.pos, .finance-root .acct-table td.delta.pos, .finance-root .side-note .row b.pos, .finance-root .month-sum b.pos{ color: var(--pos) !important; }
+  .finance-root .ledger td.amt .neg, .finance-root .recent-amt.neg, .finance-root .acct-table td.delta.neg, .finance-root .side-note .row b.neg, .finance-root .month-sum b.neg{ color: var(--neg) !important; }
+  .finance-root .cat{ font-weight: 500; }
+  .finance-root .cat-chip.on{ background: var(--ink) !important; color: #fff !important; }
+  .finance-root .avatar, .finance-root .acct-cell .g, .finance-root .acct-name .g{ background: var(--surface-2); color: var(--ink-3); }
+
+  /* ══════════════ 紧凑化：整体密度、间距、卡片内边距 ══════════════ */
+  .finance-root .app{ grid-template-columns: 88px minmax(0, 1fr); }
+  .finance-root .sidebar{ padding: 16px 8px 14px; }
+  .finance-root .brand{ padding: 0 0 12px; gap: 4px; }
+  .finance-root .brand-orb{ width: 24px; height: 24px; }
+  .finance-root .brand-name{ font-size: 12px; }
+  .finance-root .side-dock{ padding: 8px 7px; gap: 5px; border-radius: 22px; }
+  .finance-root .gdock-item{ width: 36px; height: 36px; }
+  .finance-root .gdock-glyph svg{ width: 18px; height: 18px; }
+  .finance-root .gdock-dot{ bottom: 1px; }
+  .finance-root .gdock-tip{ left: calc(100% + 8px); height: 26px; font-size: 11px; }
+
+  .finance-root .main{ padding: 15px 20px 40px; }
+  .finance-root .topbar{ margin-bottom: 11px; gap: 10px; }
+  .finance-root .crumb{ font-size: 12px; }
+  .finance-root .top-actions{ gap: 6px; }
+  .finance-root .month-pill{ height: 34px; }
+  .finance-root .month-pill button{ width: 24px; height: 24px; }
+  .finance-root .month-pill b{ font-size: 12px; }
+  .finance-root .icon-btn{ width: 34px; height: 34px; }
+  .finance-root .icon-btn svg{ width: 15px; height: 15px; }
+  .finance-root .sek, .finance-root .sek-skin{ height: 36px; }
+  .finance-root .sek-lens{ left: 10.5px; width: 15px; height: 15px; margin-top: -7.5px; }
+  .finance-root .sek-field{ left: 33px; right: 10px; font-size: 12px; }
+  .finance-root .crt-stage{ height: 36px; }
+  .finance-root .crt-panel{ width: 196px; height: 150px; padding: 10px; }
+  .finance-root .crt-item button{ height: 31px; padding: 0 12px; font-size: 12px; gap: 9px; }
+  .finance-root .crt-item svg{ width: 14px; height: 14px; }
+
+  .finance-root .kpi-grid{ gap: 9px; margin-bottom: 9px; }
+  .finance-root .kpi-card{ padding: 10px 12px 9px; border-radius: 13px; }
+  .finance-root .kpi-head{ font-size: 11px; gap: 6px; }
+  .finance-root .kpi-badge{ font-size: 9.5px; padding: 1px 6px; }
+  .finance-root .kpi-value{ margin-top: 5px; font-size: 21px; letter-spacing: -.03em; }
+  .finance-root .kpi-hint{ margin-top: 4px; font-size: 10px; }
+  .finance-root .kpi-sub{ font-size: 10px; }
+
+  .finance-root .overview-grid{ gap: 9px; margin-bottom: 9px; align-items: start; }
+  .finance-root .card{ border-radius: 15px; }
+  .finance-root .card-head{ padding: 11px 14px 0; }
+  .finance-root .card-head h3{ font-size: 13px; }
+  .finance-root .card-sub{ margin-top: 1px; font-size: 10.5px; }
+  .finance-root .text-btn{ font-size: 11px; }
+  .finance-root .spending-body{ grid-template-columns: 188px minmax(0, 1fr); gap: 6px; padding: 2px 14px 10px; align-items: center; }
+  .finance-root .ring-wrap, .finance-root .ring-svg{ width: 188px; height: 188px; }
+  .finance-root .fpr-mid{ padding: 0 31px; }
+  .finance-root .fpr-mid-label{ font-size: 9.5px; line-height: 12px; }
+  .finance-root .fpr-mid-num{ font-size: 19px; line-height: 23px; margin-top: 1px; letter-spacing: -.045em; }
+  .finance-root .fpr-mid-unit{ font-size: 9.5px; line-height: 12px; margin-top: 1px; }
+  .finance-root .fpr-num{ font-size: 13px; }
+  .finance-root .ring-legend{ gap: 0; }
+  .finance-root .ring-row{ grid-template-columns: minmax(0, 1fr) auto 34px; gap: 6px; padding: 3.5px 6px; border-radius: 7px; }
+  .finance-root .ring-row .nm, .finance-root .ring-row .amt{ font-size: 11px; }
+  .finance-root .ring-row .pct{ font-size: 10px; }
+
+  .finance-root .accounts-card .card-head{ padding: 11px 14px 0; }
+  .finance-root .mini-acct-list{ padding: 2px 5px 3px; }
+  .finance-root .ov-account{ padding: 3px 7px; gap: 8px; border-radius: 8px; }
+  .finance-root .avatar{ width: 27px; height: 27px; font-size: 10.5px; }
+  .finance-root .ov-acct-main b{ font-size: 11.5px; }
+  .finance-root .ov-acct-main small{ font-size: 10px; margin-top: 0; }
+  .finance-root .status-pill{ font-size: 9.5px; padding: 1px 5px; }
+  .finance-root .ov-acct-bal{ font-size: 11.5px; }
+  .finance-root .card-foot{ padding: 7px 14px; font-size: 10.5px; }
+  .finance-root .accounts-head-actions{ gap: 9px; }
+
+  .finance-root .stb{ padding: 10px 14px 8px; border-radius: 15px; margin-bottom: 9px; }
+  .finance-root .stb-head{ gap: 8px; }
+  .finance-root .stb-title{ font-size: 13px; line-height: 17px; }
+  .finance-root .stb-sub{ font-size: 10px; line-height: 14px; margin-top: 0; }
+  .finance-root .stb-seg-ctl{ padding: 2px; }
+  .finance-root .stb-tab{ height: 24px; padding: 0 10px; font-size: 11px; }
+  .finance-root .stb-figure{ margin: 4px 0 0; gap: 5px; }
+  .finance-root .stb-num{ font-size: 21px; line-height: 25px; }
+  .finance-root .stb-unit{ font-size: 10.5px; }
+  .finance-root .stb-axis{ margin-top: 1px; font-size: 10px; line-height: 12px; }
+  .finance-root .stb-tip{ padding: 6px 8px; font-size: 11px; line-height: 14px; gap: 2px; border-radius: 8px; }
+  .finance-root .stb-tip-row i{ width: 6px; height: 6px; }
+
+  .finance-root .recent-card .card-head{ padding: 11px 14px 0; }
+  .finance-root .recent-list{ padding: 3px 5px 6px; gap: 0 6px; }
+  .finance-root .recent-row{ padding: 4px 7px; gap: 8px; border-radius: 8px; }
+  .finance-root .recent-ic{ width: 25px; height: 25px; font-size: 10px; }
+  .finance-root .recent-main b{ font-size: 11.5px; }
+  .finance-root .recent-main small{ font-size: 10px; margin-top: 0; }
+  .finance-root .recent-amt{ font-size: 11.5px; }
+
+  .finance-root .panel{ border-radius: 15px; }
+  .finance-root .panel-toolbar{ padding: 10px 12px 7px; gap: 8px; }
+  .finance-root .type-tabs{ padding: 2px; }
+  .finance-root .type-tabs button{ height: 24px; padding: 0 9px; font-size: 11px; }
+  .finance-root .toolbar-right{ gap: 10px; }
+  .finance-root .month-sum{ font-size: 10px; gap: 3px; }
+  .finance-root .month-sum b{ font-size: 11px; }
+  .finance-root .filterbar{ padding: 0 12px 8px; gap: 6px; }
+  .finance-root .select{ height: 26px; padding: 0 21px 0 8px; font-size: 10.5px; background-position: right 6px center; }
+  .finance-root .active-tag{ padding: 2px 7px; font-size: 10.5px; }
+  .finance-root .ledger thead th{ padding: 7px 9px; font-size: 9.5px; }
+  .finance-root .ledger thead th:first-child, .finance-root .ledger .date-row td, .finance-root .ledger tbody td:first-child{ padding-left: 13px; }
+  .finance-root .ledger thead th:last-child, .finance-root .ledger-foot, .finance-root .ledger tbody td:last-child{ padding-right: 13px; }
+  .finance-root .ledger .date-row td{ padding: 9px 9px 4px; font-size: 10.5px; }
+  .finance-root .ledger .date-row .stats{ font-size: 10px; margin-left: 6px; }
+  .finance-root .ledger tbody tr.row td{ padding: 5.5px 9px; }
+  .finance-root .ledger td.time{ width: 44px; font-size: 10px; }
+  .finance-root .ledger td.desc b{ font-size: 11.5px; }
+  .finance-root .ledger td.desc .note{ font-size: 10px; margin-top: 0; }
+  .finance-root .cat{ font-size: 11px; }
+  .finance-root .tagchip{ font-size: 9.5px; padding: 1.5px 6px; }
+  .finance-root .acct-cell{ font-size: 11px; gap: 5px; }
+  .finance-root .acct-cell .g{ width: 18px; height: 18px; font-size: 8px; }
+  .finance-root .ledger td.amt{ font-size: 11.5px; }
+  .finance-root .ledger-foot{ padding: 8px 13px; font-size: 10px; }
+  .finance-root .act-btn{ width: 23px; height: 23px; }
+
+  .finance-root .view-head{ margin-bottom: 8px; }
+  .finance-root .view-head h2{ font-size: 15px; }
+  .finance-root .view-head p{ font-size: 11px; }
+  .finance-root .btn{ height: 30px; padding: 0 12px; font-size: 11.5px; }
+  .finance-root .btn.sm{ height: 25px; padding: 0 9px; font-size: 10.5px; }
+  .finance-root .acct-summary{ gap: 8px; margin-bottom: 9px; }
+  .finance-root .as-card{ padding: 10px 12px; border-radius: 13px; }
+  .finance-root .as-card span{ font-size: 10.5px; }
+  .finance-root .as-card b{ font-size: 19px; margin-top: 4px; }
+  .finance-root .group-lbl{ padding: 9px 13px 6px; font-size: 11px; }
+  .finance-root .acct-table th{ padding: 7px 9px; font-size: 9.5px; }
+  .finance-root .acct-table th:first-child, .finance-root .acct-table td:first-child{ padding-left: 13px; }
+  .finance-root .acct-table th:last-child, .finance-root .acct-table td:last-child{ padding-right: 13px; }
+  .finance-root .acct-table td{ padding: 6px 9px; }
+  .finance-root .acct-name{ font-size: 11.5px; gap: 8px; }
+  .finance-root .acct-name .g{ width: 24px; height: 24px; font-size: 10px; }
+  .finance-root .acct-name small{ font-size: 10px; }
+  .finance-root .acct-table td.amt{ font-size: 11.5px; }
+  .finance-root .acct-table td.delta{ font-size: 10.5px; }
+  .finance-root .badge{ font-size: 9.5px; padding: 2px 6px; }
+  .finance-root .mini-btn{ height: 23px; padding: 0 8px; font-size: 10px; }
+  .finance-root .cat-cols{ gap: 10px; }
+  .finance-root .cat-list{ padding: 3px 0; }
+  .finance-root .cat-item{ padding: 6px 14px; font-size: 11.5px; }
+  .finance-root .add-inline{ padding: 8px 14px; }
+  .finance-root .add-inline input{ height: 27px; font-size: 11px; }
+  .finance-root .tag-grid{ gap: 8px; padding: 10px 14px 14px; }
+  .finance-root .tag-card{ padding: 9px 11px; border-radius: 12px; }
+  .finance-root .tag-card .counts{ margin-top: 6px; font-size: 10.5px; gap: 12px; }
+  .finance-root .tag-card .counts b{ font-size: 11.5px; margin-top: 1px; }
+  .finance-root .tag-card .foot{ margin-top: 6px; padding-top: 6px; }
+  .finance-root .tag-card .foot button{ font-size: 10.5px; }
+  .finance-root .tag-pill{ padding: 2px 8px; font-size: 11.5px; border-radius: 6px; }
+
+  .finance-root .overlay{ padding: 16px; }
+  .finance-root .modal{ border-radius: 18px; max-width: 500px; }
+  .finance-root .m-head{ padding: 13px 16px 9px; gap: 8px; }
+  .finance-root .m-head h3{ font-size: 14.5px; }
+  .finance-root .m-head .sub{ font-size: 10px; }
+  .finance-root .m-head .close{ width: 26px; height: 26px; font-size: 15px; }
+  .finance-root .m-body{ padding: 0 16px 12px; }
+  .finance-root .seg{ padding: 2px; margin-bottom: 10px; }
+  .finance-root .seg button{ height: 25px; padding: 0 12px; font-size: 11px; }
+  .finance-root .q-amount{ padding: 4px 2px 7px; }
+  .finance-root .q-amount span{ font-size: 18px; }
+  .finance-root .q-amount input{ font-size: 29px; }
+  .finance-root .q-grid{ gap: 7px; margin-top: 9px; }
+  .finance-root .field{ gap: 3px; }
+  .finance-root .field label{ font-size: 10px; }
+  .finance-root .field input[type="text"], .finance-root .field input[type="date"], .finance-root .field input[type="number"], .finance-root .field select{
+    height: 32px; padding: 0 9px; font-size: 11.5px; border-radius: 8px;
+  }
+  .finance-root .chip-row{ gap: 4px; }
+  .finance-root .cat-chip{ padding: 3px 9px; font-size: 11px; }
+  .finance-root .tag-chip-btn{ padding: 3px 8px; font-size: 11px; }
+  .finance-root .inline-add{ margin-top: 5px; }
+  .finance-root .inline-add input{ height: 26px; font-size: 10.5px; }
+  .finance-root .form-hint{ margin-top: 7px; font-size: 9.5px; }
+  .finance-root .m-foot{ padding: 9px 16px 13px; gap: 6px; }
+  .finance-root .lbi{ padding-top: 12px; }
+  .finance-root .lbi-box{ height: 46px; }
+  .finance-root .lbi-label{ font-size: 13px; }
+  .finance-root .lbi[data-up="true"] .lbi-label{ transform: translateY(-50%) translateY(-25px) scale(.78); }
+  .finance-root .lbi .lbi-field, .finance-root .field .lbi .lbi-field{ font-size: 12.5px !important; }
+  .finance-root .toast{ padding: 7px 13px; font-size: 11px; }
+  .finance-root .swatches{ gap: 6px; }
+  .finance-root .swatch{ width: 22px; height: 22px; }
+
+  @media (max-width: 820px) {
+    .finance-root .app{ grid-template-columns: 1fr; }
+    .finance-root .sidebar{ flex-direction: row; align-items: center; gap: 10px; padding: 10px 14px; }
+    .finance-root .brand{ flex-direction: row; padding: 0 8px 0 0; }
+    .finance-root .side-dock{ flex-direction: row; padding: 5px 8px; gap: 3px; }
+    .finance-root .gdock-item{ width: 34px; height: 34px; }
+    .finance-root .gdock-tip{ display: none; }
+    .finance-root .main{ padding: 12px 14px 36px; }
+    .finance-root .kpi-grid{ grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .finance-root .overview-grid{ grid-template-columns: 1fr; }
+    .finance-root .recent-list{ grid-template-columns: 1fr; }
+    .finance-root .topbar{ flex-direction: column; align-items: stretch; }
+    .finance-root .top-actions{ justify-content: flex-start; flex-wrap: wrap; }
+  }
+
+
+  /* ══════════════ 预算布局：支出环 + 节奏 / 账户 + 最近流水 ══════════════ */
+  .finance-root .overview-grid{ grid-template-columns: minmax(0, .88fr) minmax(0, 1.35fr); align-items: stretch; }
+  .finance-root .overview-grid > .card, .finance-root .overview-grid > .stb{ height: 100%; }
+  .finance-root .overview-grid .stb{ margin-bottom: 0; }
+  .finance-root .bottom-grid .recent-card{ display: flex; flex-direction: column; min-width: 0; }
+  .finance-root .bottom-grid .recent-card .recent-list{ flex: 1; align-content: start; }
+  .finance-root .spending-body{ grid-template-columns: 184px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .finance-root .ring-wrap, .finance-root .ring-svg{ width: 184px; height: 184px; }
+  .finance-root .ring-legend{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 6px; align-content: center; }
+  .finance-root .ring-row{ grid-template-columns: minmax(0, 1fr) auto 28px; gap: 4px; padding: 3.5px 5px; }
+  .finance-root .ring-row .nm, .finance-root .ring-row .amt{ font-size: 10.5px; }
+  .finance-root .ring-row .pct{ font-size: 9.5px; }
+  .finance-root .fpr-mid{ padding: 0 30px; }
+  .finance-root .fpr-mid-label, .finance-root .fpr-mid-unit{ font-size: 9.5px; line-height: 12px; }
+  .finance-root .fpr-mid-num{ font-size: 18px; line-height: 22px; margin-top: 1px; }
+  .finance-root .fpr-num{ font-size: 14px; }
+
+  /* 支出节奏恢复颜色（Bencho colour 调色板） */
+  .finance-root .stb{
+    --stb-c1: #3d7bff;
+    --stb-c2: #d77bf2;
+    --stb-c3: #ff7a1a;
+    --stb-c4: #ffbe1a;
+    --stb-alert: #e5484d;
+  }
+  .finance-root .stb-tip-row i{ border-radius: 2px; }
+  .finance-root .stb[data-colour="on"] .stb-esc{
+    background-image: none;
+  }
+
+  @media (max-width: 1180px) {
+    .finance-root .overview-grid{ grid-template-columns: 1fr; }
+  }
+
+
+  /* 标签取消颜色：统一中性胶囊 */
+  .finance-root .tagchip{ background: var(--surface-2) !important; color: var(--ink-3) !important; }
+  .finance-root .tag-card .top b{ font-weight: 500; }
+
+
+
+  /* ══════════════ 年度汇总卡片 + 三列顶栏 ══════════════ */
+  .finance-root .overview-grid.top-grid{
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .finance-root .summary-card{ display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; }
+  .finance-root .summary-card .summary-head{
+    display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+    padding: 11px 14px 0;
+  }
+  .finance-root .summary-card .summary-head h3{ margin: 0; font-size: 13px; font-weight: 500; letter-spacing: -.01em; color: var(--ink); }
+  .finance-root .summary-card .summary-sub{ margin: 1px 0 0; font-size: 10.5px; color: var(--ink-5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .summary-range{ margin-bottom: 0; padding: 2px; flex: none; background: var(--surface-2); }
+  .finance-root .summary-range button{ height: 22px; padding: 0 8px; font-size: 10.5px; }
+  .finance-root .summary-range .seg-thumb{ top: 2px; bottom: 2px; }
+  .finance-root .summary-body{ display: flex; flex-direction: column; gap: 8px; padding: 9px 14px 10px; flex: 1; min-height: 0; }
+  .finance-root .summary-meter{ flex: none; }
+  .finance-root .summary-meter-top{ display: flex; align-items: baseline; justify-content: space-between; font-size: 10.5px; color: var(--ink-5); }
+  .finance-root .summary-meter-top b{ font-size: 12px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .finance-root .summary-meter-track{ height: 6px; margin-top: 5px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .finance-root .summary-meter-track i{ display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ink); transition: width .55s cubic-bezier(.22, 1, .36, 1); }
+  .finance-root .summary-meter-foot{ display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 10px; color: var(--ink-5); }
+  .finance-root .summary-table-wrap{ max-height: 168px; overflow-y: auto; margin: 0 -3px; border-top: 1px solid var(--line-soft); }
+  .finance-root .summary-table{ width: 100%; border-collapse: collapse; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+  .finance-root .summary-table th{
+    position: sticky; top: 0; z-index: 1; background: #fff;
+    padding: 6px 3px 4px; font-weight: 400; font-size: 9.5px; color: var(--ink-5); text-align: left; white-space: nowrap;
+  }
+  .finance-root .summary-table td{ padding: 5px 3px; border-top: 1px solid var(--line-soft); white-space: nowrap; }
+  .finance-root .summary-table .r{ text-align: right; }
+  .finance-root .summary-table tbody tr{ cursor: pointer; transition: background .14s ease; }
+  .finance-root .summary-table tbody tr:hover{ background: var(--surface); }
+  .finance-root .summary-table tbody tr.on{ background: var(--surface-2); }
+  .finance-root .summary-table tbody tr.on td.m{ font-weight: 600; color: var(--ink); }
+  .finance-root .summary-table tbody tr.isEmpty td{ color: var(--ink-5); }
+  .finance-root .summary-table td.m{ color: var(--ink-2); }
+  .finance-root .summary-table tfoot td{
+    position: sticky; bottom: 0; background: #fff; border-top: 1px solid var(--pane-edge);
+    padding: 6px 3px; font-weight: 500;
+  }
+  .finance-root .summary-table tfoot td:first-child{ color: var(--ink-4); font-weight: 400; }
+  .finance-root .summary-table td.neg{ color: var(--neg) !important; }
+  .finance-root .summary-table td.pos{ color: var(--pos) !important; }
+  @media (max-width: 1180px){
+    .finance-root .overview-grid.top-grid{ grid-template-columns: 1fr; }
+    .finance-root .summary-table-wrap{ height: auto; max-height: 220px; }
+  }
+  @media (max-width: 820px){
+    .finance-root .summary-card .summary-head{ padding: 10px 14px 0; }
+  }
+
+
+  .finance-root .overview-grid.top-grid .ring-legend{ grid-template-columns: 1fr; gap: 1px; }
+  .finance-root .overview-grid.top-grid .ring-row{ padding: 4px 6px; }
+  .finance-root .summary-table{ table-layout: fixed; }
+  .finance-root .summary-table-wrap{ height: 168px; max-height: 168px; }
+  .finance-root .summary-total{ flex: none; margin: 0 -3px; border-top: 1px solid var(--pane-edge); }
+  .finance-root .summary-total .summary-table td{ border-top: 0; padding: 6px 3px; font-weight: 500; }
+  .finance-root .summary-total .summary-table td:first-child{ color: var(--ink-4); font-weight: 400; }
+
+
+  /* ══════════════ 年度汇总 / 账户互换 + 顶排高度压缩 20% ══════════════ */
+  .finance-root .overview-grid.top-grid{
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  @media (min-width: 1181px){
+    .finance-root .overview-grid.top-grid{ grid-template-rows: 209px; }
+  }
+  .finance-root .top-grid > .spending-card,
+  .finance-root .top-grid > .stb,
+  .finance-root .top-grid > .accounts-card{ min-height: 0; height: 100%; overflow: hidden; }
+  .finance-root .top-grid .spending-card .card-head{ padding: 9px 14px 0; }
+  .finance-root .top-grid .spending-card .card-head h3{ line-height: 17px; }
+  .finance-root .top-grid .spending-card .card-sub{ line-height: 14px; margin-top: 0; }
+  .finance-root .top-grid .spending-body{ grid-template-columns: 156px minmax(0, 1fr); gap: 8px; padding: 2px 14px 6px; }
+  .finance-root .top-grid .ring-wrap, .finance-root .top-grid .ring-svg{ width: 156px; height: 156px; }
+  .finance-root .top-grid .ring-legend{ grid-template-columns: 1fr; gap: 0; }
+  .finance-root .top-grid .ring-row{ grid-template-columns: minmax(0, 1fr) auto 32px; gap: 4px; padding: 1.5px 5px; }
+  .finance-root .top-grid .ring-row .nm, .finance-root .top-grid .ring-row .amt{ font-size: 10px; }
+  .finance-root .top-grid .ring-row .pct{ font-size: 9px; }
+  .finance-root .top-grid .fpr-mid{ padding: 0 22px; }
+  .finance-root .top-grid .fpr-mid-label, .finance-root .top-grid .fpr-mid-unit{ font-size: 8.5px; line-height: 11px; }
+  .finance-root .top-grid .fpr-mid-num{ font-size: 14px; line-height: 17px; margin-top: 0; }
+
+  .finance-root .top-grid .stb{ padding: 11px 14px 8px; }
+  .finance-root .top-grid .stb-head{ align-items: flex-start; }
+  .finance-root .stb-title{
+    margin: 0; font-family: var(--font-ui); font-size: 13px; font-weight: 500;
+    letter-spacing: -.01em; line-height: 1.4; color: var(--ink);
+  }
+
+  .finance-root .top-grid .accounts-card .card-head{ padding: 8px 14px 0; }
+  .finance-root .top-grid .accounts-card .card-head h3{ line-height: 16px; }
+  .finance-root .top-grid .accounts-card .card-sub{ line-height: 13px; margin-top: 0; }
+  .finance-root .top-grid .mini-acct-list{ padding: 1px 4px 2px; justify-content: center; }
+  .finance-root .top-grid .ov-account{ padding: 3px 6px; gap: 7px; border-radius: 9px; }
+  .finance-root .top-grid .avatar{ width: 24px; height: 24px; font-size: 9.5px; }
+  .finance-root .top-grid .ov-acct-main b{ font-size: 11px; line-height: 14px; }
+  .finance-root .top-grid .ov-acct-main small{ font-size: 9.5px; line-height: 12px; margin-top: 0; }
+  .finance-root .top-grid .status-pill{ font-size: 9px; padding: 0 5px; line-height: 13px; }
+  .finance-root .top-grid .ov-acct-bal{ font-size: 11px; line-height: 14px; }
+  .finance-root .top-grid .ov-acct-right{ gap: 1px; }
+  .finance-root .top-grid .accounts-card .card-foot{ padding: 5px 14px; line-height: 14px; }
+
+  /* ══════════════ 年度汇总翻转（Mobbin / Bencho Holo 风格） ══════════════ */
+  .finance-root .summary-card{
+    position: relative; perspective: 900px;
+    display: flex; flex-direction: column; min-width: 0; padding: 0;
+    overflow: visible; background: transparent; border: 0; box-shadow: none;
+    border-radius: 22px;
+  }
+  .finance-root .summary-card:hover{ border-color: transparent; }
+  .finance-root .summary-flip{
+    position: relative; flex: 1 1 auto; min-height: 0; height: 100%;
+    transform-style: preserve-3d; border-radius: 22px;
+    transition: transform .62s cubic-bezier(.6, -.22, .3, 1.18);
+  }
+  .finance-root .summary-flip[data-side="back"]{ transform: rotateY(180deg); }
+  .finance-root .summary-lift{
+    position: relative; height: 100%; border-radius: 22px;
+    transform-style: preserve-3d;
+  }
+  .finance-root .summary-flip.is-flipping[data-side="back"] .summary-lift{ animation: summaryLiftA .62s ease-in-out both; }
+  .finance-root .summary-flip.is-flipping[data-side="front"] .summary-lift{ animation: summaryLiftB .62s ease-in-out both; }
+  @keyframes summaryLiftA {
+    0%, 100% { transform: translateZ(0) rotateX(0) rotate(0); }
+    50% { transform: translateZ(54px) rotateX(9deg) rotate(-4deg); }
+  }
+  @keyframes summaryLiftB {
+    0%, 100% { transform: translateZ(0) rotateX(0) rotate(0); }
+    50% { transform: translateZ(54px) rotateX(9deg) rotate(4deg); }
+  }
+  .finance-root .summary-face{
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    position: relative; border-radius: 22px; overflow: hidden;
+    background: #fff; border: 1px solid var(--pane-edge);
+    box-shadow: 0 1px 2px rgba(23, 24, 26, .02);
+  }
+  .finance-root .summary-face.summary-front{ display: flex; flex-direction: column; height: 100%; }
+  .finance-root .summary-face.summary-back{
+    position: absolute; inset: 0; transform: rotateY(180deg);
+    background: var(--surface);
+  }
+  .finance-root .summary-shade{
+    position: absolute; inset: 0; opacity: 0; pointer-events: none;
+    background: #000; border-radius: inherit; z-index: 6;
+  }
+  .finance-root .summary-flip.is-flipping[data-side="back"] .summary-front .summary-shade{ animation: summaryShadeOutA .62s linear both; }
+  .finance-root .summary-flip.is-flipping[data-side="back"] .summary-back .summary-shade{ animation: summaryShadeInA .62s linear both; }
+  .finance-root .summary-flip.is-flipping[data-side="front"] .summary-back .summary-shade{ animation: summaryShadeOutB .62s linear both; }
+  .finance-root .summary-flip.is-flipping[data-side="front"] .summary-front .summary-shade{ animation: summaryShadeInB .62s linear both; }
+  @keyframes summaryShadeOutA { 0%, 15% { opacity: 0; } 55%, 100% { opacity: .5; } }
+  @keyframes summaryShadeInA { 0%, 45% { opacity: .5; } 85%, 100% { opacity: 0; } }
+  @keyframes summaryShadeOutB { 0%, 15% { opacity: 0; } 55%, 100% { opacity: .5; } }
+  @keyframes summaryShadeInB { 0%, 45% { opacity: .5; } 85%, 100% { opacity: 0; } }
+
+  .finance-root .summary-card .summary-head{ padding: 11px 14px 0; align-items: flex-start; }
+  .finance-root .summary-title-area{ min-width: 0; cursor: pointer; }
+  .finance-root .summary-head-actions{ display: flex; align-items: center; gap: 8px; flex: none; }
+  .finance-root .summary-flip-btn{
+    width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0;
+    border: 1px solid var(--pane-edge); border-radius: 50%; background: #fff; color: var(--ink-4);
+    transition: background .15s, color .15s, border-color .15s, transform .25s cubic-bezier(.34, 1.56, .64, 1);
+  }
+  .finance-root .summary-flip-btn:hover{ background: var(--surface); color: var(--ink); border-color: var(--pane-edge-strong); }
+  .finance-root .summary-flip-btn:active{ transform: scale(.9); }
+  .finance-root .summary-flip-btn svg{ width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .summary-flip.is-flipping .summary-flip-btn svg{ animation: summaryFlipIcon .62s cubic-bezier(.6, -.22, .3, 1.18) both; }
+  @keyframes summaryFlipIcon { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  .finance-root .summary-flip-btn-back{ background: transparent; }
+
+  /* ══════════════ Balance 背面卡片 ══════════════ */
+  .finance-root .bal{
+    box-sizing: border-box; position: relative; display: flex; flex-direction: column;
+    width: 100%; height: 100%; border-radius: 21px; background: var(--surface);
+    font-family: var(--font-ui);
+    padding-bottom: var(--grow, 8px); margin-bottom: calc(-1 * var(--grow, 8px)); overflow: hidden;
+  }
+  .finance-root .bal-goo{
+    position: absolute; top: 30px; left: 50%; z-index: 1; pointer-events: none;
+    width: 60px; height: 60px; margin: -30px 0 0 -30px; display: grid; place-items: center;
+    opacity: var(--p, 0); scale: calc(.82 + var(--p, 0) * .18);
+  }
+  .finance-root .bal[data-phase="work"] .bal-goo{
+    opacity: 1; scale: 1; animation: bal-spin var(--rpm, .9s) linear infinite;
+  }
+  .finance-root .bal-drop{
+    grid-area: 1 / 1; width: 4px; height: 4px; border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 32%, transparent);
+    transform: translate(calc(var(--dx, 0) * 1px), calc(var(--dy, 0) * 1px));
+  }
+  .finance-root .bal-scroll{
+    position: relative; z-index: 2; flex: 1 1 auto; min-height: 0;
+    transform: translateY(var(--at, 0px)); touch-action: pan-x; background: var(--surface);
+  }
+  .finance-root .bal-scroll:focus-visible{ outline: none; box-shadow: inset 0 0 0 2px rgba(23, 24, 26, .35); border-radius: 21px; }
+  .finance-root .bal-sheet{ height: 100%; padding: 14px 18px 10px; display: flex; flex-direction: column; }
+  .finance-root .bal-top{ display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; cursor: pointer; }
+  .finance-root .bal-title{ font-size: 12px; font-weight: 500; color: var(--ink-4); letter-spacing: -.01em; }
+  .finance-root .bal-sum{
+    margin: 0; display: flex; align-items: baseline; color: var(--ink);
+    font-size: 30px; font-weight: 500; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums;
+  }
+  .finance-root .bal-cur{ font-size: inherit; font-weight: inherit; margin-right: 2px; }
+  .finance-root .bal-dec{ font-size: 20px; font-weight: 500; letter-spacing: -.02em; opacity: .34; }
+  .finance-root .bal-move{
+    margin: 9px 0 0; display: flex; align-items: baseline; gap: 8px;
+    font-size: 12px; font-weight: 400; color: var(--ink-5); font-variant-numeric: tabular-nums;
+  }
+  .finance-root .bal-move[data-up="true"]{ color: var(--ok); }
+  .finance-root .bal-move[data-up="false"]{ color: var(--neg); }
+  .finance-root .bal-when{ color: var(--ink-5); font-variant-numeric: tabular-nums; }
+  .finance-root .bal-plot{
+    --pad-y: 6px; --line: var(--ok); position: relative; display: block;
+    flex: 1 1 auto; min-height: 92px; margin: 10px 0 4px; padding: var(--pad-y) 0;
+    color: var(--line); cursor: crosshair; touch-action: pan-y;
+  }
+  .finance-root .bal-plot[data-up="false"]{ --line: var(--neg); }
+  .finance-root .bal-line{ width: 100%; height: 100%; display: block; overflow: visible; }
+  .finance-root .bal-curve{
+    fill: none; stroke: currentColor; stroke-width: 2.1px; stroke-linecap: round; stroke-linejoin: round;
+    vector-effect: non-scaling-stroke;
+  }
+  .finance-root .bal-guide{
+    position: absolute; top: var(--pad-y, 6px); bottom: var(--pad-y, 6px); width: 1px; margin-left: -.5px;
+    background: currentColor; opacity: 0; pointer-events: none; transition: opacity .16s;
+  }
+  .finance-root .bal-plot[data-scrub] .bal-guide{ opacity: .28; }
+  .finance-root .bal-tip{
+    position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 999px;
+    background: var(--bg); pointer-events: none; box-shadow: 0 0 0 2px currentColor;
+    top: calc(var(--pad-y, 6px) + (100% - 2 * var(--pad-y, 6px)) * var(--tip, 0));
+    transition: scale .16s cubic-bezier(.24, 1.34, .38, 1);
+  }
+  .finance-root .bal-plot[data-scrub] .bal-tip{ scale: 1.18; }
+  .finance-root .bal-win{ position: relative; display: flex; gap: 4px; margin: 10px 0 0; flex: none; }
+  .finance-root .bal-win-pill{
+    position: absolute; top: 0; bottom: 0; left: 0; width: calc((100% - 8px) / 3);
+    border-radius: 999px; background: var(--surface-2);
+    transform: translateX(calc(var(--win, 0) * (100% + 4px)));
+    transition: transform .42s cubic-bezier(.24, 1.34, .38, 1);
+  }
+  .finance-root .bal-win-btn{
+    position: relative; z-index: 1; flex: 1; height: 30px; border: 0; border-radius: 999px;
+    background: none; color: var(--ink-5); font-family: var(--font-ui); font-size: 11.5px; font-weight: 500;
+    letter-spacing: 0; cursor: pointer;
+    transition: color .22s, transform .22s cubic-bezier(.24, 1.34, .38, 1);
+  }
+  .finance-root .bal-win-btn:hover{ color: var(--ink); }
+  .finance-root .bal-win-btn:active{ transform: scale(.96); }
+  .finance-root .bal-win-btn[data-on]{ color: var(--ink); }
+
+
+  /* ══════════════ 年度收支双曲线 + 结余阴影区域 ══════════════ */
+  .finance-root .bal-plot{ color: var(--ink); margin: 6px 0 4px; }
+  .finance-root .bal-curve{ fill: none; stroke-width: 2.1px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .finance-root .bal-curve-inc{ stroke: var(--ok); }
+  .finance-root .bal-curve-exp{ stroke: var(--neg); }
+  .finance-root .bal-area{ stroke: none; }
+  .finance-root .bal-area-pos{ fill: color-mix(in srgb, var(--ok) 15%, transparent); }
+  .finance-root .bal-area-neg{ fill: color-mix(in srgb, var(--neg) 15%, transparent); }
+  .finance-root .bal-legend{ display: flex; align-items: center; gap: 14px; margin-top: 8px; flex: none; font-size: 11px; color: var(--ink-5); font-variant-numeric: tabular-nums; }
+  .finance-root .bal-leg{ display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+  .finance-root .bal-leg i{ width: 7px; height: 7px; border-radius: 2px; flex: none; }
+  .finance-root .bal-leg.inc i{ background: var(--ok); }
+  .finance-root .bal-leg.exp i{ background: var(--neg); }
+  .finance-root .bal-leg b{ color: var(--ink); font-weight: 500; }
+  .finance-root .bal-tip{ box-shadow: 0 0 0 2px var(--ink); }
+  .finance-root .bal-tip-inc{ box-shadow: 0 0 0 2px var(--ok); }
+  .finance-root .bal-tip-exp{ box-shadow: 0 0 0 2px var(--neg); }
+
+  .finance-root .stb-empty{
+    height: 100%; display: grid; place-items: center; color: var(--ink-5);
+    font-size: 11px; letter-spacing: 0;
+  }
+
+
+  /* ══════════════ 隐藏子页面顶栏（账户 / 分类 / 标签） ══════════════ */
+  .finance-root .topbar.is-hidden{ display: none; }
+
+  /* ══════════════ 分类图标 / 分类编辑 ══════════════ */
+  .finance-root .cat-item{ cursor: pointer; }
+  .finance-root .cat-item .cat-ic{
+    width: 27px; height: 27px; border-radius: 8px; flex: none;
+    display: grid; place-items: center;
+    background: color-mix(in srgb, currentColor 11%, transparent);
+  }
+  .finance-root .cat-item .cat-ic svg{ width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .cat-item .cat-actions{ display: inline-flex; align-items: center; gap: 2px; opacity: .42; transition: opacity .12s; }
+  .finance-root .cat-item:hover .cat-actions{ opacity: 1; }
+  .finance-root .cat-item .act-btn{ opacity: 1; }
+  .finance-root .cat-icon-grid{ display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; margin-top: 2px; }
+  .finance-root .cat-icon-opt{
+    height: 36px; padding: 0; border: 1px solid transparent; border-radius: 10px;
+    display: grid; place-items: center; background: var(--surface); color: var(--ink-3);
+    transition: background .15s, color .15s, border-color .15s, transform .15s;
+  }
+  .finance-root .cat-icon-opt:hover{ background: var(--surface-2); color: var(--ink); transform: translateY(-1px); }
+  .finance-root .cat-icon-opt.on{ background: #fff; color: var(--ink); border-color: var(--ink); box-shadow: 0 0 0 2px rgba(23, 24, 26, .08); }
+  .finance-root .cat-icon-opt svg{ width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .cat-chip{ display: inline-flex; align-items: center; gap: 5px; }
+  .finance-root .cat-chip-ic{ display: inline-flex; }
+  .finance-root .cat-chip-ic svg{ width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .cat-ic-sm{ display: inline-flex; margin-right: 4px; }
+  .finance-root .cat-ic-sm svg{ width: 12px; height: 12px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .cat{ display: inline-flex; align-items: center; }
+
+  /* ══════════════ 支出卡片翻转（月度 ↔ 年度） ══════════════ */
+  .finance-root .top-grid > .spending-card.flip-card{
+    position: relative; perspective: 900px; min-width: 0; min-height: 0;
+    height: 100%; padding: 0; display: flex; flex-direction: column;
+    background: transparent; border: 0; box-shadow: none; overflow: visible; border-radius: 15px;
+  }
+  .finance-root .spending-card .spending-flip{
+    position: relative; flex: 1 1 auto; min-height: 0; height: 100%;
+    transform-style: preserve-3d; border-radius: 15px;
+    transition: transform .62s cubic-bezier(.6, -.22, .3, 1.18);
+  }
+  .finance-root .spending-card .spending-flip[data-side="back"]{ transform: rotateY(180deg); }
+  .finance-root .spending-card .spending-lift{
+    position: relative; height: 100%; border-radius: 15px; transform-style: preserve-3d;
+  }
+  .finance-root .spending-card .spending-flip.is-flipping[data-side="back"] .spending-lift{ animation: summaryLiftA .62s ease-in-out both; }
+  .finance-root .spending-card .spending-flip.is-flipping[data-side="front"] .spending-lift{ animation: summaryLiftB .62s ease-in-out both; }
+  .finance-root .spending-face{
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    position: relative; height: 100%; display: flex; flex-direction: column;
+    border-radius: 15px; overflow: hidden; background: #fff;
+    border: 1px solid var(--pane-edge); box-shadow: 0 1px 2px rgba(23, 24, 26, .02);
+  }
+  .finance-root .spending-face-back{ position: absolute; inset: 0; transform: rotateY(180deg); background: #fff; }
+  .finance-root .spending-head-actions{ display: flex; align-items: center; gap: 6px; flex: none; }
+  .finance-root .spending-flip.is-flipping[data-side="back"] .spending-face-front .summary-shade{ animation: summaryShadeOutA .62s linear both; }
+  .finance-root .spending-flip.is-flipping[data-side="back"] .spending-face-back .summary-shade{ animation: summaryShadeInA .62s linear both; }
+  .finance-root .spending-flip.is-flipping[data-side="front"] .spending-face-back .summary-shade{ animation: summaryShadeOutB .62s linear both; }
+  .finance-root .spending-flip.is-flipping[data-side="front"] .spending-face-front .summary-shade{ animation: summaryShadeInB .62s linear both; }
+  .finance-root .spending-flip.is-flipping .summary-flip-btn svg{ animation: summaryFlipIcon .62s cubic-bezier(.6, -.22, .3, 1.18) both; }
+  .finance-root .spending-face .spending-body{ flex: 1; min-height: 0; }
+
+</style>

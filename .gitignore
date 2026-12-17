@@ -32,3 +32,6 @@ ios-plan/
 *.sqlite
 *.sqlite3
 .DS_Store
+
+# Large bundled runtime (not committed)
+vendor/

@@ -10,14 +10,14 @@
     </div>
 
     <div class="bm-stat-grid">
-      <div v-for="metric in metricCards" :key="metric.label" class="bm-stat-card" :class="metric.tone">
+      <div v-for="metric in metricCards" :key="metric.label" class="bm-stat-card" :class="metric.tone" @mouseenter="playStatMotion">
         <div class="bm-stat-content">
           <div>
             <div class="bm-stat-value">{{ metric.value }}</div>
             <div class="bm-stat-label">{{ metric.label }}</div>
             <small class="bm-stat-hint">{{ metric.hint }}</small>
           </div>
-          <div class="bm-stat-icon"><i :class="metric.icon" aria-hidden="true"></i></div>
+          <div class="bm-stat-icon" :data-stat="metric.glyph"><StatGlyph :name="metric.glyph" /></div>
         </div>
       </div>
     </div>
@@ -118,6 +118,7 @@ import { useExpenseStore } from '@stores/expense-store'
 import Heatmap from '@components/charts/Heatmap.vue'
 import WorkClockCard from '@components/work/WorkClockCard.vue'
 import WorkAttendanceDrawer from '@components/work/WorkAttendanceDrawer.vue'
+import StatGlyph from '@components/StatGlyph.vue'
 import { getDashboardAnalytics } from '@utils/dashboard-analytics.js'
 import { format, parseISO, subDays } from 'date-fns'
 
@@ -142,14 +143,25 @@ const dashboardAnalytics = computed(() => getDashboardAnalytics(
 const metricCards = computed(() => {
   const metrics = dashboardAnalytics.value.metrics
   return [
-    { label: '活跃项目', value: metrics.activeProjects, hint: '未开始 / 进行中', icon: 'fas fa-folder', tone: '' },
-    { label: '活跃任务', value: metrics.activeTasks, hint: '活跃项目内未完成', icon: 'fas fa-tasks', tone: 'success' },
-    { label: '逾期任务', value: metrics.overdueTasks, hint: '截止日早于今天', icon: 'fas fa-exclamation-circle', tone: 'danger' },
-    { label: '今日截止', value: metrics.dueToday, hint: '截止日等于今天', icon: 'fas fa-calendar-day', tone: 'warning' },
-    { label: '本周完成', value: metrics.weekCompleted, hint: '周一至今', icon: 'fas fa-chart-line', tone: 'success' },
-    { label: '30天完成', value: metrics.totalCompleted, hint: '项目任务完成记录', icon: 'fas fa-check-circle', tone: 'info' }
+    { label: '活跃项目', value: metrics.activeProjects, hint: '未开始 / 进行中', glyph: 'projects', tone: '' },
+    { label: '活跃任务', value: metrics.activeTasks, hint: '活跃项目内未完成', glyph: 'tasks', tone: 'success' },
+    { label: '逾期任务', value: metrics.overdueTasks, hint: '截止日早于今天', glyph: 'overdue', tone: 'danger' },
+    { label: '今日截止', value: metrics.dueToday, hint: '截止日等于今天', glyph: 'duetoday', tone: 'warning' },
+    { label: '本周完成', value: metrics.weekCompleted, hint: '周一至今', glyph: 'week', tone: 'success' },
+    { label: '30天完成', value: metrics.totalCompleted, hint: '项目任务完成记录', glyph: 'month', tone: 'info' }
   ]
 })
+
+const playStatMotion = event => {
+  const icon = event.currentTarget.querySelector('.bm-stat-icon')
+  if (!icon) return
+  const last = Number(icon.dataset.motion || 0)
+  let motion = 1 + Math.floor(Math.random() * 3)
+  if (motion === last) motion = (motion % 3) + 1
+  icon.removeAttribute('data-motion')
+  void icon.offsetWidth
+  icon.dataset.motion = String(motion)
+}
 
 // Active projects ranking
 const ACTIVE_PROJECT_STATUSES = ['未开始', '进行中']
@@ -285,7 +297,6 @@ onMounted(async () => {
     linear-gradient(90deg, rgba(46, 170, 220, 0.032) 1px, transparent 1px);
   background-size: 8px 8px;
   opacity: 0.42;
-  animation: dashboardPixelDrift 7200ms steps(8, end) infinite;
 }
 
 .bm-stat-card.success::before {
@@ -344,32 +355,136 @@ onMounted(async () => {
   justify-content: center;
   background: var(--bm-bg-hover);
   border-radius: var(--bm-radius-md);
-  font-size: 1rem;
-  color: var(--bm-accent-blue);
-}
-
-.bm-stat-icon::after {
-  content: '';
-  position: absolute;
-  right: 7px;
-  bottom: 7px;
-  width: 5px;
-  height: 5px;
-  background: currentColor;
-  opacity: 0.65;
-  animation: dashboardIconBlink 1500ms steps(2, end) infinite;
+  color: var(--bm-text-primary);
+  --stat-accent: var(--bm-accent-blue);
+  --stat-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .bm-stat-card.success .bm-stat-icon {
-  color: var(--bm-accent-teal);
+  --stat-accent: var(--bm-accent-teal);
 }
 
 .bm-stat-card.info .bm-stat-icon {
-  color: var(--bm-accent-blue);
+  --stat-accent: var(--bm-accent-blue);
 }
 
 .bm-stat-card.danger .bm-stat-icon {
-  color: var(--bm-accent-red);
+  --stat-accent: var(--bm-accent-red);
+}
+
+/* 六枚图标各三版 hover 动效，卡片 mouseenter 时随机抽一版 */
+@media (prefers-reduced-motion: no-preference) {
+  .bm-stat-icon[data-stat="projects"][data-motion="1"] :deep(.ic-tab) { animation: statTab 440ms var(--stat-spring); }
+.bm-stat-icon[data-stat="projects"][data-motion="2"] :deep(.bm-stat-glyph) { animation: statTilt 460ms var(--stat-spring); }
+.bm-stat-icon[data-stat="projects"][data-motion="3"] :deep(.bm-stat-glyph) { animation: statHop 440ms var(--stat-spring); }
+
+.bm-stat-icon[data-stat="tasks"][data-motion="1"] :deep(.ic-check) { animation: statDraw 460ms ease-out; }
+.bm-stat-icon[data-stat="tasks"][data-motion="2"] :deep(.bm-stat-glyph) { animation: statHop 420ms var(--stat-spring); }
+.bm-stat-icon[data-stat="tasks"][data-motion="3"] :deep(.bm-stat-glyph) { animation: statTilt 460ms var(--stat-spring); }
+.bm-stat-icon[data-stat="tasks"][data-motion="3"] :deep(.ic-clip) { animation: statClipLift 460ms var(--stat-spring); }
+
+.bm-stat-icon[data-stat="overdue"][data-motion="1"] :deep(.ic-hands) { animation: statSweep 540ms var(--stat-spring); }
+.bm-stat-icon[data-stat="overdue"][data-motion="2"] :deep(.bm-stat-glyph) { animation: statShake 480ms ease-out; }
+.bm-stat-icon[data-stat="overdue"][data-motion="3"] :deep(.ic-dot) { animation: statAlert 500ms var(--stat-spring); }
+
+.bm-stat-icon[data-stat="duetoday"][data-motion="1"] :deep(.ic-cell) { animation: statStamp 460ms var(--stat-spring); }
+.bm-stat-icon[data-stat="duetoday"][data-motion="2"] :deep(.bm-stat-glyph) { animation: statTilt 460ms var(--stat-spring); }
+.bm-stat-icon[data-stat="duetoday"][data-motion="3"] :deep(.ic-rings) { animation: statRings 440ms var(--stat-spring); }
+.bm-stat-icon[data-stat="duetoday"][data-motion="3"] :deep(.ic-cell) { animation: statStamp 460ms 70ms var(--stat-spring); }
+
+.bm-stat-icon[data-stat="week"][data-motion="1"] :deep(.ic-line) { animation: statDraw 520ms ease-out; }
+.bm-stat-icon[data-stat="week"][data-motion="1"] :deep(.ic-dot) { animation: statDotPop 420ms 200ms var(--stat-spring); }
+.bm-stat-icon[data-stat="week"][data-motion="2"] :deep(.ic-chart) { animation: statLift 480ms var(--stat-spring); }
+.bm-stat-icon[data-stat="week"][data-motion="2"] :deep(.ic-dot) { animation: statDotUp 480ms var(--stat-spring); }
+.bm-stat-icon[data-stat="week"][data-motion="3"] :deep(.ic-dot) { animation: statDotPop 420ms var(--stat-spring); }
+.bm-stat-icon[data-stat="week"][data-motion="3"] :deep(.ic-ring) { animation: statRing 560ms ease-out; }
+
+  .bm-stat-icon[data-stat="month"][data-motion="1"] :deep(.ic-check) { animation: statDraw 460ms ease-out; }
+  .bm-stat-icon[data-stat="month"][data-motion="2"] :deep(.bm-stat-glyph) { animation: statBadgeStamp 520ms var(--stat-spring); }
+  .bm-stat-icon[data-stat="month"][data-motion="3"] :deep(.bm-stat-glyph) { animation: statJelly 520ms var(--stat-spring); }
+}
+
+@keyframes statTab {
+  0%, 100% { transform: translateY(0) scale(1); }
+  42% { transform: translateY(-1.8px) scale(1.14, 1.06); }
+  72% { transform: translateY(0.3px) scale(0.98, 1); }
+}
+@keyframes statDraw { from { stroke-dashoffset: 1; } }
+@keyframes statSweep {
+  0%, 100% { transform: rotate(0deg); }
+  55% { transform: rotate(38deg); }
+}
+@keyframes statAlert {
+  0%, 100% { transform: scale(1); }
+  34% { transform: scale(1.7); }
+  58% { transform: scale(0.88); }
+  78% { transform: scale(1.18); }
+}
+@keyframes statStamp {
+  0%, 100% { transform: scale(1); }
+  38% { transform: scale(1.42); }
+  64% { transform: scale(0.94); }
+  82% { transform: scale(1.06); }
+}
+@keyframes statRings {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-1.6px); }
+  68% { transform: translateY(0.4px); }
+}
+@keyframes statLift {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-1.4px); }
+}
+@keyframes statDotUp {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-2px); }
+}
+@keyframes statDotPop {
+  0%, 100% { transform: scale(1); }
+  40% { transform: scale(1.5); }
+  66% { transform: scale(0.92); }
+  84% { transform: scale(1.1); }
+}
+@keyframes statRing {
+  0% { opacity: 0.75; transform: scale(1); }
+  100% { opacity: 0; transform: scale(2.4); }
+}
+@keyframes statClipLift {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-1.2px); }
+}
+@keyframes statTilt {
+  0%, 100% { transform: rotate(0deg); }
+  38% { transform: rotate(-7deg); }
+  70% { transform: rotate(2.4deg); }
+}
+@keyframes statHop {
+  0%, 100% { transform: translateY(0) scale(1); }
+  35% { transform: translateY(-2.2px) scale(1.04, 0.96); }
+  66% { transform: translateY(0.6px) scale(0.98, 1.02); }
+}
+@keyframes statShake {
+  0%, 100% { transform: translateX(0); }
+  16% { transform: translateX(-1.4px) rotate(-2deg); }
+  34% { transform: translateX(1.4px) rotate(2deg); }
+  50% { transform: translateX(-1.1px) rotate(-1.5deg); }
+  66% { transform: translateX(0.9px) rotate(1deg); }
+  82% { transform: translateX(-0.4px); }
+}
+@keyframes statJelly {
+  0%, 100% { transform: scale(1, 1); }
+  30% { transform: scale(1.16, 0.86); }
+  55% { transform: scale(0.92, 1.08); }
+  78% { transform: scale(1.04, 0.98); }
+}
+@keyframes statBadgeStamp {
+  0%, 100% { transform: rotate(0deg) scale(1); }
+  40% { transform: rotate(-9deg) scale(1.12); }
+  70% { transform: rotate(2deg) scale(0.97); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-stat-card:hover { animation: none; transform: none; }
 }
 
 /* Rank List */
@@ -659,16 +774,6 @@ onMounted(async () => {
   35% { transform: translate(-1px, -4px); }
   70% { transform: translate(-1px, -2px); }
   100% { transform: translate(-1px, -2px); }
-}
-
-@keyframes dashboardPixelDrift {
-  0% { background-position: 0 0, 0 0; }
-  100% { background-position: 32px 24px, 32px 24px; }
-}
-
-@keyframes dashboardIconBlink {
-  0%, 100% { opacity: 0.3; }
-  50% { opacity: 0.8; }
 }
 
 @keyframes dashboardLineSweep {

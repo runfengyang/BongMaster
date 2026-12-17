@@ -4,15 +4,17 @@ import { computed, ref } from 'vue'
 const STORAGE_KEY = 'bongmaster-nav-config'
 
 export const navCatalog = [
-  { path: '/', name: '首页', icon: 'fas fa-home' },
-  { path: '/projects', name: '项目', icon: 'fas fa-folder' },
-  { path: '/calendar', name: '日历', icon: 'fas fa-calendar-alt' },
-  { path: '/expenses', name: '报销', icon: 'fas fa-receipt' },
-  { path: '/tasks', name: '任务', icon: 'fas fa-tasks' },
-  { path: '/reminders', name: '提醒', icon: 'fas fa-bell' },
-  { path: '/habits', name: '习惯', icon: 'fas fa-fire' },
-  { path: '/notepad', name: '便签', icon: 'fas fa-sticky-note' },
-  { path: '/entertainment', name: '娱乐', icon: 'fas fa-gamepad' }
+  { path: '/', name: '首页', glyph: 'overview' },
+  { path: '/projects', name: '项目', glyph: 'projects' },
+  { path: '/ai', name: 'AI 对话', glyph: 'ai' },
+  { path: '/calendar', name: '日历', glyph: 'calendar' },
+  { path: '/finance', name: '财务', glyph: 'finance' },
+  { path: '/expenses', name: '报销', glyph: 'expenses' },
+  { path: '/tasks', name: '任务', glyph: 'tasks' },
+  { path: '/reminders', name: '提醒', glyph: 'reminders' },
+  { path: '/habits', name: '习惯', glyph: 'habits' },
+  { path: '/notepad', name: '便签', glyph: 'notepad' },
+  { path: '/entertainment', name: '娱乐', glyph: 'entertainment' }
 ]
 
 const catalogPaths = navCatalog.map(item => item.path)

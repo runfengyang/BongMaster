@@ -9,6 +9,9 @@ import '@hackernoon/pixel-icon-library/fonts/iconfont.css'
 import 'quill/dist/quill.snow.css'
 import './assets/style.css'
 import './styles/bongmaster.css'
+import './styles/kimi-motion.css'
+import './styles/context-menu.css'
+import './styles/ai-chat-workspace.css'
 import './balatro/balatro.css'
 
 const app = createApp(App)

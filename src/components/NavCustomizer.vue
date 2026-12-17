@@ -38,7 +38,7 @@
             @keydown.up.prevent="navStore.moveBy(item.path, -1)"
             @keydown.down.prevent="navStore.moveBy(item.path, 1)"
           ><i class="fas fa-grip-vertical" aria-hidden="true"></i></button>
-          <i :class="item.icon" class="nc-icon" aria-hidden="true"></i>
+          <NavGlyph class="nc-icon" :name="item.glyph" :size="14" />
           <span class="nc-name">{{ item.name }}</span>
           <button
             type="button"
@@ -59,6 +59,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useNavStore } from '@stores/nav-store'
+import NavGlyph from '@components/NavGlyph.vue'
 
 const navStore = useNavStore()
 const open = ref(false)
@@ -220,6 +221,14 @@ watch(open, value => {
   color: var(--bm-text-tertiary);
 }
 
+.nc-row.is-hidden :deep(.bg-fill) {
+  fill: var(--bm-text-tertiary);
+}
+
+.nc-row.is-hidden :deep(.bg-line) {
+  stroke: var(--bm-text-tertiary);
+}
+
 .nc-grip {
   width: 16px;
   height: 24px;
@@ -241,9 +250,8 @@ watch(open, value => {
 }
 
 .nc-icon {
-  width: 15px;
-  text-align: center;
-  font-size: 0.72rem;
+  width: 14px;
+  height: 14px;
   color: var(--bm-text-muted);
 }
 

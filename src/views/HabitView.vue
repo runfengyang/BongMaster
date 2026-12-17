@@ -18,7 +18,7 @@
         <Transition name="habit-swap" mode="out-in">
           <div :key="selectedHabit.id" class="habit-detail-inner">
             <header class="habit-detail-head">
-              <div class="habit-big-icon"><i :class="selectedHabit.icon || 'fas fa-fire'"></i></div>
+              <div class="habit-big-icon habit-glyph-host"><HabitGlyph :icon="selectedHabit.icon || 'fas fa-fire'" :size="18" /></div>
               <div class="habit-titles">
                 <h1>{{ selectedHabit.name }}</h1>
                 <p>每天 · 已连续 {{ currentStreak }} 天 · 本月 {{ monthCheckins }} 次</p>
@@ -139,7 +139,7 @@
 
       <section v-else class="habit-detail empty-detail">
         <div class="habit-empty">
-          <i class="fas fa-fire"></i>
+          <HabitGlyph icon="fas fa-fire" :size="34" />
           <p>还没有习惯</p>
           <button type="button" class="checkin-primary" @click="openCreateModal">新建第一个习惯</button>
         </div>
@@ -165,11 +165,11 @@
                 v-for="icon in iconOptions"
                 :key="icon"
                 type="button"
-                class="icon-option"
+                class="icon-option habit-glyph-host"
                 :class="{ selected: habitForm.icon === icon }"
                 @click="habitForm.icon = icon"
               >
-                <i :class="icon"></i>
+                <HabitGlyph :icon="icon" :size="16" />
               </button>
             </div>
           </div>
@@ -242,6 +242,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { addDays, format } from 'date-fns'
 import HabitList from '@components/HabitList.vue'
+import HabitGlyph from '@components/HabitGlyph.vue'
 import { useUndoStore } from '@stores/undo-store'
 import { ACCENT_HEXES } from '@utils/color-pairs'
 
@@ -1092,6 +1093,8 @@ onUnmounted(() => {
 .icon-option {
   width: 34px;
   height: 34px;
+  display: grid;
+  place-items: center;
   border: 1px solid var(--bm-border-default);
   border-radius: 8px;
   background: var(--bm-bg-card);

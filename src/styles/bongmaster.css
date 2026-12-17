@@ -9,6 +9,7 @@
   --bm-font-reading: 'Iowan Old Style', 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', Georgia, serif;
   --bm-font-data: 'SFMono-Regular', Menlo, Consolas, 'PT Mono', 'Liberation Mono', Courier, monospace;
   --bm-font-mono: 'SFMono-Regular', Menlo, Consolas, 'PT Mono', 'Liberation Mono', Courier, monospace;
+  --bm-font-body: var(--bm-font-ui);
   --bm-font-brand: var(--bm-font-ui);
   --bm-font-family: var(--bm-font-ui);
   --bm-font-heading: var(--bm-font-display);
@@ -35,6 +36,20 @@
   --bm-accent-teal: #0f7b6c;
   --bm-accent-orange: #fd7e14;
   --bm-accent-yellow: #f5c518;
+
+  /* Ben Design 12-color signal palette: only for small semantic marks */
+  --bp-c1: #0092DD; --bp-c1-soft: #FFFCB9;
+  --bp-c2: #FF5E2B; --bp-c2-soft: #FFF3BF;
+  --bp-c3: #FEA9C8; --bp-c3-soft: #00A88A;
+  --bp-c4: #67B970; --bp-c4-soft: #FCFFE7;
+  --bp-c5: #CBFF8F; --bp-c5-soft: #FFB9DB;
+  --bp-c6: #90D7FE; --bp-c6-soft: #EC5268;
+  --bp-c7: #05A4F9; --bp-c7-soft: #D4FFAF;
+  --bp-c8: #FFD535; --bp-c8-soft: #057E5A;
+  --bp-c9: #96C4FF; --bp-c9-soft: #CBFF8F;
+  --bp-c10: #6D2348; --bp-c10-soft: #D5D0C4;
+  --bp-c11: #E1B839; --bp-c11-soft: #8D2F26;
+  --bp-c12: #A33B3A; --bp-c12-soft: #D7C8A2;
 
   /* Border Colors */
   --bm-border-default: #e3e1db;

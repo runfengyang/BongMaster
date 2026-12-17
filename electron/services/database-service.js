@@ -7,6 +7,24 @@ const SYNC_UUID_NAMESPACE = 'DA7E25A2-8A3F-43D3-93E0-725F92AFD087'
 const SYNC_DEVICE_NAME = 'BongMaster Desktop'
 const SYNC_DEVICE_PLATFORM = 'electron'
 const EXPENSE_STATUSES = ['待凭证', '待提交', '审批中', '已到账', '已退回']
+const FINANCE_CATEGORY_ICON_POOL = [
+  'utensils', 'bag', 'car', 'home', 'music', 'plane', 'graduation', 'medical',
+  'phone', 'repeat', 'trend-up', 'gift', 'briefcase', 'sparkles', 'dots', 'transfer',
+  'scale', 'trend-down', 'wallet', 'coins', 'clock', 'plus-circle', 'transfer-in', 'heart',
+  'refresh', 'percent', 'refund', 'tag', 'star', 'shield', 'book', 'leaf'
+]
+const FINANCE_DEFAULT_CATEGORY_ICONS = {
+  expense: {
+    '餐饮': 'utensils', '购物': 'bag', '交通': 'car', '住房': 'home', '娱乐': 'music',
+    '旅游': 'plane', '教育': 'graduation', '医疗': 'medical', '通讯': 'phone', '订阅': 'repeat',
+    '投资': 'trend-up', '人情': 'gift', '办公': 'briefcase', '个人护理': 'sparkles', '其他': 'dots',
+    '转账': 'transfer', '余额校准': 'scale', '资产折旧': 'trend-down'
+  },
+  income: {
+    '工资收入': 'wallet', '投资收入': 'coins', '兼职收入': 'clock', '其他收入': 'plus-circle',
+    '转账': 'transfer-in', '人情': 'heart', '余额校准': 'refresh', '利息收入': 'percent', '退款收入': 'refund'
+  }
+}
 const archiver = require('archiver')
 const extractZip = require('extract-zip')
 const { parseISO, isValid, getISODay, getDate, isWeekend, addDays, addMonths, addYears, format } = require('date-fns')
@@ -105,9 +123,26 @@ class DatabaseService {
   initialize() {
     this.migrateFromOldApp()
     this.db = new Database(this.dbPath)
+    this.db.pragma('busy_timeout = 5000')
     this.db.pragma('journal_mode = WAL')
     this.db.pragma('foreign_keys = ON')
+    this._backupBeforeUpgrade()
     this.runMigrations()
+  }
+
+  _backupBeforeUpgrade() {
+    try {
+      const backupPath = `${this.dbPath}.pre-v6.backup`
+      if (fs.existsSync(backupPath)) return
+      const hasTables = this.db.prepare(
+        "SELECT COUNT(*) AS c FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+      ).get().c > 0
+      if (!hasTables) return
+      this.db.exec(`VACUUM INTO '${String(backupPath).replace(/'/g, "''")}'`)
+      console.log('[Migration] Pre-upgrade database backup created:', backupPath)
+    } catch (err) {
+      console.warn('[Migration] Pre-upgrade backup skipped:', err.message)
+    }
   }
 
   migrateFromOldApp() {
@@ -802,6 +837,11 @@ class DatabaseService {
         value TEXT
       )
     `)
+
+    // 财务（本地账本）
+    this._initializeFinanceSchema()
+    this._ensureFinanceCategoryIcons()
+    this._initializeFinanceRulesAndSkills()
 
     // 迁移：将现有的已完成任务导入到 task_completions 表
     this._migrateCompletedTasks()
@@ -5987,6 +6027,440 @@ class DatabaseService {
       }
     }
   }
+  // ===== 财务（本地账本） =====
+  _initializeFinanceSchema() {
+    try {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS finance_accounts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE,
+          type TEXT NOT NULL DEFAULT 'bank',
+          glyph TEXT DEFAULT '',
+          balance REAL NOT NULL DEFAULT 0,
+          note TEXT DEFAULT '',
+          month_change REAL NOT NULL DEFAULT 0,
+          sort_order INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS finance_categories (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          kind TEXT NOT NULL,
+          name TEXT NOT NULL,
+          icon TEXT DEFAULT '',
+          sort_order INTEGER DEFAULT 0,
+          UNIQUE(kind, name)
+        );
+        CREATE TABLE IF NOT EXISTS finance_tags (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL UNIQUE,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS finance_transactions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          date TEXT NOT NULL,
+          time TEXT DEFAULT '',
+          description TEXT DEFAULT '',
+          note TEXT DEFAULT '',
+          type TEXT NOT NULL DEFAULT 'expense',
+          amount REAL NOT NULL DEFAULT 0,
+          category TEXT DEFAULT '',
+          account_id INTEGER NOT NULL,
+          to_account_id INTEGER,
+          source TEXT DEFAULT '',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS finance_transaction_tags (
+          transaction_id INTEGER NOT NULL,
+          tag_id INTEGER NOT NULL,
+          PRIMARY KEY (transaction_id, tag_id)
+        );
+      `)
+      // 兼容旧版本/半升级的财务表结构：逐列补齐，避免启动迁移失败
+      this.ensureColumn('finance_accounts', 'type', "TEXT NOT NULL DEFAULT 'bank'")
+      this.ensureColumn('finance_accounts', 'glyph', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_accounts', 'balance', 'REAL NOT NULL DEFAULT 0')
+      this.ensureColumn('finance_accounts', 'note', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_accounts', 'month_change', 'REAL NOT NULL DEFAULT 0')
+      this.ensureColumn('finance_accounts', 'sort_order', 'INTEGER DEFAULT 0')
+      this.ensureColumn('finance_accounts', 'created_at', 'DATETIME')
+      this.ensureColumn('finance_accounts', 'updated_at', 'DATETIME')
+      this.ensureColumn('finance_categories', 'icon', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_categories', 'sort_order', 'INTEGER DEFAULT 0')
+      this.ensureColumn('finance_tags', 'created_at', 'DATETIME')
+      this.ensureColumn('finance_transactions', 'time', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_transactions', 'description', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_transactions', 'note', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_transactions', 'type', "TEXT NOT NULL DEFAULT 'expense'")
+      this.ensureColumn('finance_transactions', 'amount', 'REAL NOT NULL DEFAULT 0')
+      this.ensureColumn('finance_transactions', 'category', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_transactions', 'account_id', 'INTEGER DEFAULT 0')
+      this.ensureColumn('finance_transactions', 'to_account_id', 'INTEGER')
+      this.ensureColumn('finance_transactions', 'source', "TEXT DEFAULT ''")
+      this.ensureColumn('finance_transactions', 'created_at', 'DATETIME')
+      this.ensureColumn('finance_transactions', 'updated_at', 'DATETIME')
+      this.ensureColumn('finance_transaction_tags', 'transaction_id', 'INTEGER')
+      this.ensureColumn('finance_transaction_tags', 'tag_id', 'INTEGER')
+      this.db.exec(`
+        CREATE INDEX IF NOT EXISTS idx_finance_tx_date ON finance_transactions(date, time);
+        CREATE INDEX IF NOT EXISTS idx_finance_tx_account ON finance_transactions(account_id);
+      `)
+    } catch (err) {
+      console.error('[Finance] Schema initialization failed:', err)
+      return
+    }
+  }
+
+  _initializeFinanceRulesAndSkills() {
+    try {
+      this.db.exec(`
+        CREATE TABLE IF NOT EXISTS finance_rules (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          scope TEXT NOT NULL DEFAULT 'mapping',
+          source TEXT DEFAULT '',
+          match_type TEXT NOT NULL DEFAULT 'keyword',
+          pattern TEXT NOT NULL,
+          exclude_pattern TEXT DEFAULT '',
+          action TEXT NOT NULL DEFAULT 'map_category',
+          target TEXT DEFAULT '',
+          priority INTEGER DEFAULT 0,
+          enabled INTEGER DEFAULT 1,
+          note TEXT DEFAULT '',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_finance_rules_unique
+          ON finance_rules(scope, source, match_type, pattern, action, target);
+        CREATE TABLE IF NOT EXISTS ai_skills (
+          name TEXT PRIMARY KEY,
+          title TEXT DEFAULT '',
+          description TEXT DEFAULT '',
+          content TEXT NOT NULL,
+          enabled INTEGER DEFAULT 1,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+      `)
+    } catch (err) {
+      console.error('[Finance] Rules/skill schema initialization failed:', err)
+    }
+  }
+
+  listFinanceRules(filters = {}) {
+    const scope = filters && filters.scope ? String(filters.scope) : ''
+    const sql = `SELECT id, scope, source, match_type AS matchType, pattern, exclude_pattern AS excludePattern,
+      action, target, priority, enabled, note FROM finance_rules
+      WHERE enabled = 1 ${scope ? 'AND scope = ?' : ''}
+      ORDER BY priority DESC, id ASC`
+    return scope ? this.db.prepare(sql).all(scope) : this.db.prepare(sql).all()
+  }
+
+  resolveFinanceCategory(input = {}) {
+    const text = String(input.text || '')
+    const source = String(input.source || '').toLowerCase()
+    const sourceCategory = String(input.sourceCategory || input.source_category || '')
+    const txnType = String(input.txnType || input.txn_type || '')
+    const lower = text.toLowerCase()
+    const rules = this.listFinanceRules().filter(r =>
+      r.scope !== 'stats' && (!r.source || r.source === 'all' || !source || r.source === source)
+    )
+    for (const rule of rules) {
+      let matched = false
+      if (rule.matchType === 'category') {
+        matched = !!sourceCategory && sourceCategory === rule.pattern
+      } else if (rule.matchType === 'txn_type') {
+        matched = !!txnType && txnType === rule.pattern
+      } else if (rule.matchType === 'regex') {
+        try { matched = new RegExp(rule.pattern, 'i').test(text) } catch { matched = false }
+      } else if (rule.matchType === 'keyword') {
+        const pattern = String(rule.pattern || '').toLowerCase()
+        if (!pattern || !lower.includes(pattern)) continue
+        if (rule.excludePattern && lower.includes(String(rule.excludePattern).toLowerCase())) continue
+        matched = true
+      }
+      if (!matched) continue
+      const isMap = rule.action === 'map_category' || rule.action === 'map_income_category'
+      return {
+        category: isMap ? rule.target : '',
+        action: rule.action,
+        matchedRule: rule,
+        note: rule.note
+      }
+    }
+    const fallback = txnType === 'income' ? '其他收入' : '其他'
+    return { category: fallback, action: 'fallback', matchedRule: null, note: '未命中规则，使用默认分类' }
+  }
+
+  resolveFinanceAccount(payment) {
+    const text = String(payment || '')
+    const rules = this.listFinanceRules().filter(r => r.action === 'map_account')
+    for (const rule of rules) {
+      let matched = false
+      if (String(rule.pattern).includes('.*')) {
+        try { matched = new RegExp(rule.pattern, 'i').test(text) } catch { matched = false }
+      } else {
+        matched = text.includes(rule.pattern)
+      }
+      if (matched) return { account: rule.target || '', matchedRule: rule, note: rule.note }
+    }
+    return { account: null, matchedRule: null, note: '未命中账户映射规则' }
+  }
+
+  listAiSkills() {
+    return this.db.prepare(`SELECT name, title, description, content, updated_at AS updatedAt
+      FROM ai_skills WHERE enabled = 1 ORDER BY name`).all()
+  }
+
+  listFinanceData() {
+    const accounts = this.db.prepare('SELECT id, name, type, glyph, balance, note, month_change AS monthChange FROM finance_accounts ORDER BY sort_order, id').all()
+    const categoryRows = this.db.prepare('SELECT kind, name, icon FROM finance_categories ORDER BY sort_order, id').all()
+    const categories = { expense: [], income: [] }
+    const categoryIcons = { expense: {}, income: {} }
+    for (const row of categoryRows) {
+      if (row.kind === 'expense' || row.kind === 'income') {
+        categories[row.kind].push(row.name)
+        categoryIcons[row.kind][row.name] = row.icon || ''
+      }
+    }
+    const tags = this.db.prepare('SELECT id, name FROM finance_tags ORDER BY id').all()
+    const txRows = this.db.prepare(`SELECT id, date, time, description, note, type, amount, category, account_id, to_account_id, source FROM finance_transactions ORDER BY date DESC, time DESC, id DESC`).all()
+    const tagLinks = this.db.prepare('SELECT transaction_id, tag_id FROM finance_transaction_tags').all()
+    const tagsByTx = new Map()
+    for (const link of tagLinks) {
+      if (!tagsByTx.has(link.transaction_id)) tagsByTx.set(link.transaction_id, [])
+      tagsByTx.get(link.transaction_id).push(link.tag_id)
+    }
+    const transactions = txRows.map(r => ({
+      id: r.id,
+      date: r.date,
+      time: r.time || '',
+      desc: r.description || '',
+      note: r.note || '',
+      type: r.type,
+      amount: r.amount,
+      category: r.category || '',
+      accountId: r.account_id,
+      toAccountId: r.to_account_id == null ? null : r.to_account_id,
+      tags: tagsByTx.get(r.id) || [],
+      src: r.source || ''
+    }))
+    return { accounts, categories, categoryIcons, tags, transactions }
+  }
+
+  _financeApplyTxEffect(tx, sign) {
+    const amount = Number(tx.amount) || 0
+    const type = tx.type
+    const applyDelta = (accountId, delta) => {
+      if (!accountId) return
+      this.db.prepare('UPDATE finance_accounts SET balance = balance + ?, month_change = month_change + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(sign * delta, sign * delta, accountId)
+    }
+    if (type === 'expense') applyDelta(tx.accountId, -amount)
+    else if (type === 'income') applyDelta(tx.accountId, amount)
+    else if (type === 'transfer') {
+      applyDelta(tx.accountId, -amount)
+      applyDelta(tx.toAccountId, amount)
+    }
+  }
+
+  createFinanceTransaction(data = {}) {
+    const payload = this._normalizeFinanceTx(data)
+    const run = this.db.transaction(() => {
+      const res = this.db.prepare(`INSERT INTO finance_transactions (date, time, description, note, type, amount, category, account_id, to_account_id, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(payload.date, payload.time, payload.desc, payload.note, payload.type, payload.amount, payload.category, payload.accountId, payload.toAccountId, payload.src)
+      const id = Number(res.lastInsertRowid)
+      const insLink = this.db.prepare('INSERT OR IGNORE INTO finance_transaction_tags (transaction_id, tag_id) VALUES (?, ?)')
+      for (const tagId of payload.tagIds) insLink.run(id, tagId)
+      this._financeApplyTxEffect({ ...payload, id }, 1)
+      return id
+    })
+    run()
+    return this.listFinanceData()
+  }
+
+  updateFinanceTransaction(id, data = {}) {
+    const old = this.db.prepare('SELECT id, type, amount, account_id AS accountId, to_account_id AS toAccountId FROM finance_transactions WHERE id = ?').get(id)
+    if (!old) throw new Error('流水不存在')
+    const payload = this._normalizeFinanceTx(data, old)
+    const run = this.db.transaction(() => {
+      this._financeApplyTxEffect(old, -1)
+      this.db.prepare(`UPDATE finance_transactions SET date = ?, time = ?, description = ?, note = ?, type = ?, amount = ?, category = ?, account_id = ?, to_account_id = ?, source = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(payload.date, payload.time, payload.desc, payload.note, payload.type, payload.amount, payload.category, payload.accountId, payload.toAccountId, payload.src, id)
+      this.db.prepare('DELETE FROM finance_transaction_tags WHERE transaction_id = ?').run(id)
+      const insLink = this.db.prepare('INSERT OR IGNORE INTO finance_transaction_tags (transaction_id, tag_id) VALUES (?, ?)')
+      for (const tagId of payload.tagIds) insLink.run(id, tagId)
+      this._financeApplyTxEffect({ ...payload, id }, 1)
+    })
+    run()
+    return this.listFinanceData()
+  }
+
+  deleteFinanceTransaction(id) {
+    const old = this.db.prepare('SELECT id, type, amount, account_id AS accountId, to_account_id AS toAccountId FROM finance_transactions WHERE id = ?').get(id)
+    if (!old) throw new Error('流水不存在')
+    const run = this.db.transaction(() => {
+      this._financeApplyTxEffect(old, -1)
+      this.db.prepare('DELETE FROM finance_transaction_tags WHERE transaction_id = ?').run(id)
+      this.db.prepare('DELETE FROM finance_transactions WHERE id = ?').run(id)
+    })
+    run()
+    return this.listFinanceData()
+  }
+
+  _normalizeFinanceTx(data = {}, old = null) {
+    const amount = Number(data.amount)
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('请输入正确的金额')
+    const type = ['expense', 'income', 'transfer'].includes(data.type) ? data.type : 'expense'
+    const date = String(data.date || new Date().toISOString().slice(0, 10))
+    const accountId = Number(data.accountId)
+    if (!accountId) throw new Error('请选择账户')
+    let toAccountId = type === 'transfer' ? Number(data.toAccountId) : null
+    if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) throw new Error('转出和转入账户不能相同')
+    if (!toAccountId) toAccountId = null
+    const tagIds = Array.isArray(data.tags) ? data.tags.map(Number).filter(n => Number.isFinite(n)) : []
+    return {
+      date,
+      time: data.time != null ? String(data.time) : (old ? '' : new Date().toTimeString().slice(0, 5)),
+      desc: String(data.desc || '').trim() || (type === 'transfer' ? '账户互转' : String(data.category || '手动记账')),
+      note: String(data.note || '').trim(),
+      type,
+      amount,
+      category: type === 'transfer' ? '' : String(data.category || '其他'),
+      accountId,
+      toAccountId,
+      tagIds,
+      src: String(data.src || '')
+    }
+  }
+
+  createFinanceAccount(data = {}) {
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写账户名称')
+    if (this.db.prepare('SELECT id FROM finance_accounts WHERE name = ?').get(name)) throw new Error('已有同名账户')
+    const type = ['bank', 'payment', 'invest', 'cash', 'credit', 'other'].includes(data.type) ? data.type : 'bank'
+    let balance = Number(data.balance) || 0
+    if (type === 'credit' && balance > 0) balance = -balance
+    const maxOrder = this.db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM finance_accounts').get().m
+    this.db.prepare(`INSERT INTO finance_accounts (name, type, glyph, balance, note, month_change, sort_order) VALUES (?, ?, ?, ?, ?, 0, ?)`).run(name, type, name.slice(0, 1), balance, String(data.note || '').trim(), maxOrder + 1)
+    return this.listFinanceData()
+  }
+
+  updateFinanceAccount(id, data = {}) {
+    const current = this.db.prepare('SELECT * FROM finance_accounts WHERE id = ?').get(id)
+    if (!current) throw new Error('账户不存在')
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写账户名称')
+    const dup = this.db.prepare('SELECT id FROM finance_accounts WHERE name = ? AND id <> ?').get(name, id)
+    if (dup) throw new Error('已有同名账户')
+    const type = ['bank', 'payment', 'invest', 'cash', 'credit', 'other'].includes(data.type) ? data.type : 'bank'
+    let balance = data.balance === undefined ? current.balance : Number(data.balance) || 0
+    if (type === 'credit' && balance > 0) balance = -balance
+    this.db.prepare(`UPDATE finance_accounts SET name = ?, type = ?, glyph = ?, balance = ?, note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(name, type, name.slice(0, 1), balance, String(data.note || '').trim(), id)
+    return this.listFinanceData()
+  }
+
+  deleteFinanceAccount(id) {
+    const used = this.db.prepare('SELECT COUNT(*) AS c FROM finance_transactions WHERE account_id = ? OR to_account_id = ?').get(id, id).c
+    if (used > 0) throw new Error('还有关联流水，先保留它')
+    this.db.prepare('DELETE FROM finance_accounts WHERE id = ?').run(id)
+    return this.listFinanceData()
+  }
+
+  _ensureFinanceCategoryIcons() {
+    try {
+      const rows = this.db.prepare('SELECT id, kind, name, icon FROM finance_categories ORDER BY sort_order, id').all()
+      const used = { expense: new Set(), income: new Set() }
+      for (const row of rows) {
+        if (row.icon) used[row.kind]?.add(row.icon)
+      }
+      const update = this.db.prepare('UPDATE finance_categories SET icon = ? WHERE id = ?')
+      for (const row of rows) {
+        if (row.icon) continue
+        let icon = FINANCE_DEFAULT_CATEGORY_ICONS[row.kind]?.[row.name]
+        if (!icon || used[row.kind]?.has(icon)) {
+          icon = FINANCE_CATEGORY_ICON_POOL.find(k => !used[row.kind]?.has(k)) || 'tag'
+        }
+        used[row.kind]?.add(icon)
+        update.run(icon, row.id)
+      }
+    } catch (err) {
+      console.error('[Finance] Category icon initialization failed:', err)
+    }
+  }
+
+  createFinanceCategory(data = {}) {
+    const kind = data.kind === 'income' ? 'income' : 'expense'
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写分类名称')
+    if (this.db.prepare('SELECT id FROM finance_categories WHERE kind = ? AND name = ?').get(kind, name)) throw new Error('这个分类已经存在')
+    const maxOrder = this.db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM finance_categories WHERE kind = ?').get(kind).m
+    let icon = String(data.icon || '').trim()
+    if (!icon) {
+      const used = new Set(this.db.prepare("SELECT icon FROM finance_categories WHERE icon IS NOT NULL AND icon <> ''").all().map(r => r.icon))
+      const preferred = FINANCE_DEFAULT_CATEGORY_ICONS[kind]?.[name]
+      icon = preferred && !used.has(preferred)
+        ? preferred
+        : (FINANCE_CATEGORY_ICON_POOL.find(k => !used.has(k)) || 'tag')
+    }
+    this.db.prepare('INSERT INTO finance_categories (kind, name, icon, sort_order) VALUES (?, ?, ?, ?)').run(kind, name, icon, maxOrder + 1)
+    return this.listFinanceData()
+  }
+
+  updateFinanceCategory(kindInput, oldNameInput, data = {}) {
+    const kind = kindInput === 'income' ? 'income' : 'expense'
+    const oldName = String(oldNameInput || '').trim()
+    if (!oldName) throw new Error('分类不存在')
+    const current = this.db.prepare('SELECT id, name, icon FROM finance_categories WHERE kind = ? AND name = ?').get(kind, oldName)
+    if (!current) throw new Error('分类不存在')
+    const name = data.name !== undefined ? String(data.name || '').trim() : current.name
+    if (!name) throw new Error('请填写分类名称')
+    if (name !== oldName && this.db.prepare('SELECT id FROM finance_categories WHERE kind = ? AND name = ?').get(kind, name)) {
+      throw new Error('已有同名分类')
+    }
+    const icon = data.icon !== undefined ? (String(data.icon || '').trim() || current.icon || 'tag') : (current.icon || 'tag')
+    const run = this.db.transaction(() => {
+      if (name !== oldName) {
+        this.db.prepare('UPDATE finance_transactions SET category = ?, updated_at = CURRENT_TIMESTAMP WHERE type = ? AND category = ?').run(name, kind, oldName)
+      }
+      this.db.prepare('UPDATE finance_categories SET name = ?, icon = ? WHERE id = ?').run(name, icon, current.id)
+    })
+    run()
+    return this.listFinanceData()
+  }
+
+  deleteFinanceCategory(data = {}) {
+    const kind = data.kind === 'income' ? 'income' : 'expense'
+    const name = String(data.name || '').trim()
+    const used = this.db.prepare('SELECT COUNT(*) AS c FROM finance_transactions WHERE type = ? AND category = ?').get(kind, name).c
+    if (used > 0) throw new Error('下面还有流水，不能删除')
+    this.db.prepare('DELETE FROM finance_categories WHERE kind = ? AND name = ?').run(kind, name)
+    return this.listFinanceData()
+  }
+
+  createFinanceTag(data = {}) {
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写标签名称')
+    if (this.db.prepare('SELECT id FROM finance_tags WHERE name = ?').get(name)) throw new Error('已有同名标签')
+    this.db.prepare('INSERT INTO finance_tags (name) VALUES (?)').run(name)
+    return this.listFinanceData()
+  }
+
+  updateFinanceTag(id, data = {}) {
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写标签名称')
+    const dup = this.db.prepare('SELECT id FROM finance_tags WHERE name = ? AND id <> ?').get(name, id)
+    if (dup) throw new Error('已有同名标签')
+    this.db.prepare('UPDATE finance_tags SET name = ? WHERE id = ?').run(name, id)
+    return this.listFinanceData()
+  }
+
+  deleteFinanceTag(id) {
+    const run = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM finance_transaction_tags WHERE tag_id = ?').run(id)
+      this.db.prepare('DELETE FROM finance_tags WHERE id = ?').run(id)
+    })
+    run()
+    return this.listFinanceData()
+  }
+
 }
 
 module.exports = { DatabaseService }

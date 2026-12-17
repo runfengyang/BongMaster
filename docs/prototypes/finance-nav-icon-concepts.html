@@ -1,0 +1,434 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>财务 · 导航图标方案</title>
+<style>
+  :root {
+    --bm-bg-page: #f7f6f3;
+    --bm-bg-card: #ffffff;
+    --bm-bg-hover: #efedea;
+    --bm-text-primary: #37352f;
+    --bm-text-secondary: rgba(55, 53, 47, 0.65);
+    --bm-text-muted: rgba(55, 53, 47, 0.5);
+    --bm-text-tertiary: rgba(55, 53, 47, 0.4);
+    --bm-accent-blue: #2eaadc;
+    --bm-border-default: #e3e1db;
+    --bm-border-subtle: rgba(55, 53, 47, 0.08);
+    --bm-radius-md: 6px;
+    --bm-radius-lg: 8px;
+    --nav-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --bm-font-ui: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', 'Hiragino Sans GB', 'Helvetica Neue', Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bm-bg-page);
+    color: var(--bm-text-primary);
+    font-family: var(--bm-font-ui);
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  .page { max-width: 1220px; margin: 0 auto; padding: 34px 28px 72px; }
+  .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 22px; }
+  .top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.02em; }
+  .top p { margin: 6px 0 0; color: var(--bm-text-muted); font-size: 12.5px; }
+  .top-meta { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .chip { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border: 1px solid var(--bm-border-default); border-radius: 999px; background: var(--bm-bg-card); color: var(--bm-text-secondary); font-size: 11.5px; white-space: nowrap; }
+
+  /* 导航栏实景条 */
+  .navbar-strip {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 10px 14px; margin-bottom: 20px;
+    background: linear-gradient(to bottom, #ffffff 0%, #fbfbfd 100%);
+    border: 1px solid var(--bm-border-default); border-radius: 12px;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(55, 53, 47, 0.035);
+  }
+  .strip-label { color: var(--bm-text-tertiary); font-size: 11px; margin-right: 4px; white-space: nowrap; }
+  .strip-item { display: inline-flex; align-items: center; }
+  .strip-name { font-size: 10.5px; color: var(--bm-text-muted); margin: 2px 0 0 4px; }
+  .strip-cell { display: flex; flex-direction: column; align-items: center; padding: 4px 8px 2px; border-radius: 8px; transition: background 150ms ease; }
+  .strip-cell:hover { background: var(--bm-bg-hover); }
+
+  /* 当前方案基准 */
+  .baseline {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 16px; margin-bottom: 20px;
+    background: var(--bm-bg-card); border: 1px solid var(--bm-border-default); border-radius: 14px;
+  }
+  .baseline .big-old { width: 58px; height: 58px; display: grid; place-items: center; border-radius: 12px; background: var(--bm-bg-page); flex: none; }
+  .baseline-copy { min-width: 0; flex: 1; }
+  .baseline-copy b { font-size: 13px; font-weight: 600; }
+  .baseline-copy p { margin: 3px 0 0; color: var(--bm-text-muted); font-size: 12px; }
+  .baseline-tag { padding: 2px 8px; border-radius: 999px; background: rgba(235, 87, 87, 0.1); color: #b44343; font-size: 10.5px; font-weight: 500; white-space: nowrap; }
+
+  /* 方案网格 */
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .concept {
+    background: var(--bm-bg-card);
+    border: 1px solid var(--bm-border-default);
+    border-radius: 16px;
+    padding: 16px 16px 14px;
+    box-shadow: 0 1px 2px rgba(55, 53, 47, 0.03);
+    transition: border-color 180ms ease, box-shadow 180ms ease;
+  }
+  .concept:hover { border-color: rgba(55, 53, 47, 0.16); box-shadow: 0 6px 22px rgba(55, 53, 47, 0.06); }
+  .concept-head { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 12px; }
+  .letter {
+    width: 26px; height: 26px; flex: none; display: grid; place-items: center;
+    border-radius: 8px; background: #f0efec; color: var(--bm-text-secondary);
+    font-size: 11.5px; font-weight: 600;
+  }
+  .concept-title { min-width: 0; flex: 1; }
+  .concept-title h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.35; }
+  .concept-title h2 small { margin-left: 6px; color: var(--bm-text-tertiary); font-size: 10.5px; font-weight: 500; letter-spacing: 0; }
+  .concept-title p { margin: 2px 0 0; color: var(--bm-text-muted); font-size: 11.5px; }
+  .rec {
+    padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(46, 170, 220, 0.28);
+    background: rgba(46, 170, 220, 0.08); color: #1e7fa8; font-size: 10px; font-weight: 500; white-space: nowrap;
+  }
+
+  .showcase {
+    display: flex; align-items: center; gap: 14px;
+    padding: 12px 14px; margin-bottom: 12px;
+    border-radius: 12px; background: var(--bm-bg-page);
+    border: 1px solid rgba(55, 53, 47, 0.05);
+  }
+  .big-icon {
+    width: 78px; height: 78px; flex: none; display: grid; place-items: center;
+    border-radius: 15px; background: #fff; border: 1px solid rgba(55, 53, 47, 0.07);
+    box-shadow: 0 1px 2px rgba(55, 53, 47, 0.03);
+  }
+  .big-icon .bm-nav-link { padding: 8px; min-height: 0; background: transparent; transform: none !important; }
+  .big-icon .bm-nav-link:hover { background: transparent; transform: none !important; }
+  .actual-wrap { flex: 1; min-width: 0; }
+  .actual-label { font-size: 10.5px; color: var(--bm-text-tertiary); margin-bottom: 7px; }
+  .actual-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .actual-line .bm-nav-link { background: #fff; border: 1px solid rgba(55, 53, 47, 0.07); padding: 4px 9px; }
+  .actual-line .solo { padding: 5px 7px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; border-radius: 7px; background: #fff; border: 1px solid rgba(55, 53, 47, 0.07); }
+  .size-tag { font-size: 9.5px; color: var(--bm-text-tertiary); margin-left: 1px; }
+
+  .notes { display: grid; gap: 4px; margin: 0 0 12px; padding: 0; list-style: none; }
+  .notes li { display: flex; gap: 7px; font-size: 11.5px; color: var(--bm-text-secondary); line-height: 1.55; }
+  .notes li b { color: var(--bm-text-primary); font-weight: 600; flex: none; }
+  .notes li span { min-width: 0; }
+
+  .controls { display: flex; align-items: center; gap: 8px; }
+  .btn {
+    height: 28px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--bm-border-default);
+    background: #fff; color: var(--bm-text-secondary); font-size: 11px; font-weight: 500;
+    transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 180ms var(--nav-spring);
+  }
+  .btn:hover { background: var(--bm-bg-hover); border-color: rgba(55, 53, 47, 0.16); color: var(--bm-text-primary); }
+  .btn:active { transform: scale(0.95); }
+  .btn.primary { background: var(--bm-text-primary); border-color: var(--bm-text-primary); color: #fff; }
+  .btn.primary:hover { background: #2c2a25; }
+  .btn[aria-pressed="true"] { background: var(--bm-accent-blue); border-color: var(--bm-accent-blue); color: #fff; }
+  .hint { margin-left: auto; font-size: 10px; color: var(--bm-text-tertiary); white-space: nowrap; }
+
+  .footnote { margin-top: 18px; color: var(--bm-text-tertiary); font-size: 11px; line-height: 1.6; }
+
+  /* ══════════ 导航图标基础样式（与 App.vue 一致） ══════════ */
+  .bm-nav-link {
+    position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px;
+    flex: 0 0 auto; min-height: 30px; padding: 4px 9px;
+    color: var(--bm-text-secondary); text-decoration: none;
+    font-size: 0.78125rem; font-weight: 500; white-space: nowrap;
+    border-radius: var(--bm-radius-md);
+    transition: all 150ms ease-in-out;
+  }
+  .bm-nav-link:hover { color: var(--bm-text-primary); transform: translateY(-1px); }
+  .bm-nav-link.active { color: var(--bm-text-primary); }
+  .bm-glyph {
+    display: block; flex: 0 0 auto; fill: none; stroke: currentColor;
+    stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; overflow: visible;
+  }
+  .bm-glyph-ghost { opacity: 0.18; transform: translate(1px, 1.1px); }
+  .bg-fill { fill: color-mix(in srgb, var(--bm-accent-blue) 66%, var(--bm-text-primary)); stroke: none; transition: fill 180ms ease, transform 320ms var(--nav-spring); }
+  .bg-line { fill: none; stroke: color-mix(in srgb, var(--bm-accent-blue) 66%, var(--bm-text-primary)); stroke-width: 1.9; transition: stroke 180ms ease; }
+  .bm-nav-link:hover .bg-fill, .bm-nav-link:focus-visible .bg-fill, .bm-nav-link.active .bg-fill, .bm-nav-link.play .bg-fill { fill: var(--bm-accent-blue); }
+  .bm-nav-link:hover .bg-line, .bm-nav-link:focus-visible .bg-line, .bm-nav-link.active .bg-line, .bm-nav-link.play .bg-line { stroke: var(--bm-accent-blue); }
+
+  /* ══════════ 方案 A · 钱包开合 ══════════ */
+  .fn-a-body, .fn-a-flap, .fn-a-card, .fn-a-dot {
+    transition: transform 380ms var(--nav-spring);
+    transform-box: fill-box; transform-origin: center;
+  }
+  .fn-a-body { transform-box: view-box; transform-origin: 12px 15.5px; }
+  .fn-a-flap { transform-box: view-box; transform-origin: 19.6px 14.5px; }
+  .fn-a-card { transform-origin: center bottom; }
+  .bm-nav-link:hover .fn-a-body, .bm-nav-link.play .fn-a-body { transform: rotate(-4.5deg) scale(1.04); }
+  .bm-nav-link:hover .fn-a-flap, .bm-nav-link.play .fn-a-flap { transform: translateX(1px); }
+  .bm-nav-link:hover .fn-a-card, .bm-nav-link.play .fn-a-card { transform: translateY(-2.7px) scaleY(1.12); }
+  .bm-nav-link:hover .fn-a-dot, .bm-nav-link.play .fn-a-dot { transform: scale(1.4); }
+
+  /* ══════════ 方案 B · 账簿翻页 ══════════ */
+  .fn-b-book, .fn-b-ribbon, .fn-b-line {
+    transition: transform 380ms var(--nav-spring);
+  }
+  .fn-b-book { transform-box: view-box; transform-origin: 12px 12px; }
+  .fn-b-ribbon { transform-box: view-box; transform-origin: 15.7px 4.2px; }
+  .fn-b-line { transform-box: fill-box; transform-origin: left center; }
+  .bm-nav-link:hover .fn-b-book, .bm-nav-link.play .fn-b-book { transform: rotate(-4deg) translateY(-1px) scale(1.03); }
+  .bm-nav-link:hover .fn-b-ribbon, .bm-nav-link.play .fn-b-ribbon { transform: rotate(-13deg) translateY(-0.6px); }
+  .bm-nav-link:hover .fn-b-line, .bm-nav-link.play .fn-b-line { animation: fnLineDraw 440ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .bm-nav-link:hover .fn-b-line-2, .bm-nav-link.play .fn-b-line-2 { animation-delay: 60ms; }
+  @keyframes fnLineDraw { 0% { transform: scaleX(0.25); opacity: 0.3; } 60% { opacity: 1; } 100% { transform: scaleX(1); opacity: 1; } }
+
+  /* ══════════ 方案 C · 硬币翻转 ══════════ */
+  .fn-c-coin, .fn-c-yen, .fn-c-shine { transform-box: view-box; transform-origin: 12px 12px; }
+  .fn-c-yen { stroke: #fff; stroke-width: 2; }
+  .fn-c-shine { stroke: rgba(255, 255, 255, 0.62); stroke-width: 1.2; }
+  .bm-nav-link:hover .fn-c-coin, .bm-nav-link.play .fn-c-coin { animation: fnCoinFlip 560ms cubic-bezier(0.3, 0.7, 0.3, 1) both; }
+  .bm-nav-link:hover .fn-c-yen, .bm-nav-link.play .fn-c-yen { animation: fnYenFade 560ms ease both; }
+  .bm-nav-link:hover .fn-c-shine, .bm-nav-link.play .fn-c-shine { animation: fnCoinShine 560ms ease both; }
+  @keyframes fnCoinFlip {
+    0% { transform: none; }
+    38% { transform: translateY(-2.4px) rotateY(180deg) scale(1.05); }
+    68% { transform: translateY(-1px) rotateY(180deg) scale(1); }
+    100% { transform: translateY(-1.6px) rotateY(360deg) scale(1.03); }
+  }
+  @keyframes fnYenFade { 0%, 26% { opacity: 1; } 34%, 60% { opacity: 0; } 72%, 100% { opacity: 1; } }
+  @keyframes fnCoinShine { 0% { opacity: 0; transform: rotate(-18deg) scale(0.7); } 45% { opacity: 1; } 100% { opacity: 0.65; transform: rotate(12deg) scale(1.05); } }
+
+  /* ══════════ 方案 D · 算盘拨珠 ══════════ */
+  .fn-d-frame { transform-box: view-box; transform-origin: 12px 12px; transition: transform 360ms var(--nav-spring); }
+  .fn-d-bead { transform-box: fill-box; transition: transform 380ms var(--nav-spring); }
+  .fn-d-bead-1 { transition-delay: 0ms; }
+  .fn-d-bead-2 { transition-delay: 45ms; }
+  .fn-d-bead-3 { transition-delay: 90ms; }
+  .bm-nav-link:hover .fn-d-frame, .bm-nav-link.play .fn-d-frame { transform: scale(1.04); }
+  .bm-nav-link:hover .fn-d-bead-1, .bm-nav-link.play .fn-d-bead-1 { transform: translateY(2.1px); }
+  .bm-nav-link:hover .fn-d-bead-2, .bm-nav-link.play .fn-d-bead-2 { transform: translateY(-1.8px); }
+  .bm-nav-link:hover .fn-d-bead-3, .bm-nav-link.play .fn-d-bead-3 { transform: translateY(-3px); }
+
+  /* ══════════ 方案 E · 资产卡 ══════════ */
+  .fn-e-card, .fn-e-chip, .fn-e-dot, .fn-e-stripe {
+    transition: transform 380ms var(--nav-spring);
+    transform-box: fill-box; transform-origin: center;
+  }
+  .fn-e-card { transform-box: view-box; transform-origin: 12px 12px; }
+  .bm-nav-link:hover .fn-e-card, .bm-nav-link.play .fn-e-card { transform: rotate(-6deg) translateY(-1.2px) scale(1.03); }
+  .bm-nav-link:hover .fn-e-chip, .bm-nav-link.play .fn-e-chip { transform: scale(1.14); }
+  .bm-nav-link:hover .fn-e-dot, .bm-nav-link.play .fn-e-dot { transform: translate(0.6px, -1.1px) scale(1.35); }
+  .bm-nav-link:hover .fn-e-stripe, .bm-nav-link.play .fn-e-stripe { transform: translateX(0.9px); }
+
+  @media (max-width: 860px) {
+    .grid { grid-template-columns: 1fr; }
+    .top { flex-direction: column; align-items: flex-start; }
+    .top-meta { justify-content: flex-start; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <div>
+      <h1>财务 · 导航图标方案</h1>
+      <p>16px 导航尺寸 / 放大细节 / 悬停与激活动效。点击「播放动效」或直接悬停预览。</p>
+    </div>
+    <div class="top-meta">
+      <span class="chip">16 × 16 导航尺寸</span>
+      <span class="chip">1.8px 线条 · 主题蓝色强调件</span>
+      <span class="chip">~380–560ms 动效</span>
+    </div>
+  </div>
+
+  <div id="navbar-strip" class="navbar-strip">
+    <span class="strip-label">16px 导航栏实景对比</span>
+  </div>
+
+  <div class="baseline">
+    <div class="big-old" id="old-big"></div>
+    <div class="baseline-copy">
+      <b>当前方案</b>
+      <p>圆环内塞入 4 条 ¥ 笔画，16px 下线条挤在一起；没有独立动效层，悬停只变色，识别度和记忆点都不够。</p>
+    </div>
+    <span class="baseline-tag">待替换</span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <div class="footnote">
+    说明：以上动效均复用现有导航栏的 spring 曲线与「墨线图标 + 蓝色强调件」体系；选中方案后可继续细调线条粗细、动效时长与激活态。
+  </div>
+</div>
+
+<script>
+const OLD_ICON = `
+  <circle cx="12" cy="12" r="8.5"/>
+  <path d="M8.8 8.2l3.2 4.1 3.2-4.1M12 12.3v4.4M8.7 12.9h6.6M8.7 15.2h6.6"/>`;
+
+const CONCEPTS = [
+  {
+    id: 'a', letter: 'A', name: '钱包开合', en: 'Wallet Pop', rec: true,
+    tagline: '账户 / 资产钱包，卡片从钱包里探出',
+    notes: [
+      ['语义', '钱包直接指向账户与余额，和「报销」票据图标区分明显'],
+      ['小尺寸', '单一圆角外轮廓 + 右上角蓝色卡片，16px 下轮廓仍然完整'],
+      ['动效', '悬停时钱包轻转，蓝色卡片向上弹出，搭扣圆点回弹放大']
+    ],
+    svg: `
+      <path class="bg-fill fn-a-card" d="M8.4 4.2h6.8a1.3 1.3 0 0 1 1.3 1.3v1.2H8.4Z"/>
+      <rect class="fn-a-body" x="4.3" y="6.2" width="15.4" height="13.2" rx="2.6"/>
+      <path class="fn-a-flap" d="M19.7 11.8h-4.6a2.7 2.7 0 0 0 0 5.4h4.6"/>
+      <circle class="bg-fill fn-a-dot" cx="14.8" cy="14.5" r="1.25"/>`
+  },
+  {
+    id: 'b', letter: 'B', name: '账簿翻页', en: 'Ledger Flip', rec: true,
+    tagline: '装订账簿 + 书签，记账语义最直接',
+    notes: [
+      ['语义', '账本 / 账簿是财务最经典的隐喻，和便签、报销都有足够差异'],
+      ['小尺寸', '左侧书脊线 + 右上蓝色书签，两块大面积留白，不拥挤'],
+      ['动效', '悬停时账本微倾，书签摆动，账目线条依次向左展开画线']
+    ],
+    svg: `
+      <rect class="fn-b-book" x="4.8" y="4.2" width="14.4" height="15.6" rx="2.4"/>
+      <path class="fn-b-spine" d="M8.7 4.5v15"/>
+      <path class="bg-fill fn-b-ribbon" d="M14.3 4.2h2.8v5.4l-1.4-.95-1.4.95Z"/>
+      <path class="bg-line fn-b-line fn-b-line-1" d="M11.2 11h5.2"/>
+      <path class="fn-b-line fn-b-line-2" d="M11.2 14.4h3.4"/>`
+  },
+  {
+    id: 'c', letter: 'C', name: '硬币翻转', en: 'Yen Coin', rec: false,
+    tagline: '实心硬币 + 白色 ¥，最直白也最醒目',
+    notes: [
+      ['语义', '¥ 硬币是通用货币符号，一眼知道是钱相关'],
+      ['小尺寸', '蓝色实心圆 + 白色粗 ¥，对比度最高，缩到 16px 仍清楚'],
+      ['动效', '悬停时硬币沿 Y 轴翻转一圈并轻弹，高光随之扫过']
+    ],
+    svg: `
+      <circle class="bg-fill fn-c-coin" cx="12" cy="12" r="8.4"/>
+      <path class="fn-c-shine" d="M8.7 7.7a4.9 4.9 0 0 1 3.4-1.4"/>
+      <path class="fn-c-yen" d="M8.7 8.3 12 12.2l3.3-3.9M12 12.2v4.2M8.9 12.9h6.2M8.9 15.1h6.2"/>`
+  },
+  {
+    id: 'd', letter: 'D', name: '算盘拨珠', en: 'Abacus Slide', rec: false,
+    tagline: '两档算盘 + 蓝色算珠，精打细算的中式表达',
+    notes: [
+      ['语义', '算盘 = 算账 / 财务，有辨识度且不落俗套'],
+      ['小尺寸', '外框 + 横梁 + 两档竖杆，蓝色算珠提供重点'],
+      ['动效', '悬停时三颗算珠依次上下拨动，像真的在算账']
+    ],
+    svg: `
+      <rect class="fn-d-frame" x="4.2" y="4.3" width="15.6" height="15.4" rx="2.4"/>
+      <path class="fn-d-bar" d="M4.5 9.3h15"/>
+      <path class="fn-d-rod" d="M8.6 4.5v15M15.4 4.5v15"/>
+      <rect class="bg-fill fn-d-bead fn-d-bead-1" x="6.95" y="5.2" width="3.3" height="2.35" rx="1.17"/>
+      <rect class="bg-fill fn-d-bead fn-d-bead-2" x="6.95" y="10.8" width="3.3" height="2.35" rx="1.17"/>
+      <rect class="bg-fill fn-d-bead fn-d-bead-3" x="13.75" y="13.7" width="3.3" height="2.35" rx="1.17"/>`
+  },
+  {
+    id: 'e', letter: 'E', name: '资产卡', en: 'Finance Card', rec: false,
+    tagline: '银行卡 / 资产卡，偏现代支付与账户',
+    notes: [
+      ['语义', '卡片代表账户、支付与资产，适合偏现代的产品气质'],
+      ['小尺寸', '圆角矩形轮廓 + 蓝色磁条 + 芯片点，和便签区分开'],
+      ['动效', '悬停时卡片轻斜，芯片与圆点弹起，蓝色磁条轻微滑动']
+    ],
+    svg: `
+      <rect class="fn-e-card" x="3.6" y="5.2" width="16.8" height="13.6" rx="2.8"/>
+      <rect class="bg-fill fn-e-stripe" x="4.5" y="9.2" width="15" height="2.1"/>
+      <rect class="fn-e-chip" x="7" y="13.5" width="3.8" height="2.4" rx="0.8"/>
+      <circle class="bg-fill fn-e-dot" cx="16.3" cy="14.7" r="1.3"/>`
+  }
+];
+
+const glyphHtml = (markup, size) => `
+  <svg class="bm-glyph" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">
+    <g class="bm-glyph-ghost">${markup}</g>
+    <g>${markup}</g>
+  </svg>`;
+
+/* 顶部 16px 实景对比 */
+const strip = document.getElementById('navbar-strip');
+CONCEPTS.forEach(c => {
+  const cell = document.createElement('div');
+  cell.className = 'strip-cell';
+  cell.innerHTML = `
+    <span class="bm-nav-link demo-link" style="min-height:26px;padding:3px 7px;gap:5px">
+      ${glyphHtml(c.svg, 16)}<span>财务</span>
+    </span>
+    <span class="strip-name">${c.letter} · ${c.name}</span>`;
+  strip.appendChild(cell);
+});
+
+/* 当前方案 */
+document.getElementById('old-big').innerHTML = `
+  <span class="bm-nav-link" style="padding:6px">
+    ${glyphHtml(OLD_ICON, 42)}
+  </span>`;
+document.getElementById('old-big').querySelector('.bm-glyph').style.color = 'var(--bm-text-secondary)';
+
+/* 方案卡片 */
+const grid = document.getElementById('grid');
+CONCEPTS.forEach(c => {
+  const card = document.createElement('article');
+  card.className = 'concept';
+  card.dataset.id = c.id;
+  card.innerHTML = `
+    <div class="concept-head">
+      <span class="letter">${c.letter}</span>
+      <div class="concept-title">
+        <h2>${c.name}<small>${c.en}</small></h2>
+        <p>${c.tagline}</p>
+      </div>
+      ${c.rec ? '<span class="rec">推荐</span>' : ''}
+    </div>
+    <div class="showcase">
+      <div class="big-icon">
+        <span class="bm-nav-link demo-link" aria-label="${c.name}">${glyphHtml(c.svg, 54)}</span>
+      </div>
+      <div class="actual-wrap">
+        <div class="actual-label">16px 实际导航栏尺寸（悬停试试）</div>
+        <div class="actual-line">
+          <span class="bm-nav-link demo-link">${glyphHtml(c.svg, 16)}<span>财务</span></span>
+          <span class="solo demo-link">${glyphHtml(c.svg, 16)}</span>
+          <span class="size-tag">16</span>
+          <span class="solo demo-link">${glyphHtml(c.svg, 20)}</span>
+          <span class="size-tag">20</span>
+          <span class="solo demo-link">${glyphHtml(c.svg, 24)}</span>
+          <span class="size-tag">24</span>
+        </div>
+      </div>
+    </div>
+    <ul class="notes">
+      ${c.notes.map(([k, v]) => `<li><b>${k}</b><span>${v}</span></li>`).join('')}
+    </ul>
+    <div class="controls">
+      <button type="button" class="btn primary" data-play>播放动效</button>
+      <button type="button" class="btn" data-active aria-pressed="false">设为激活</button>
+      <span class="hint">悬停大图 / 小图标均可触发</span>
+    </div>`;
+  grid.appendChild(card);
+});
+
+/* 事件：播放动效 & 激活态 */
+document.addEventListener('click', e => {
+  const playBtn = e.target.closest('[data-play]');
+  if (playBtn) {
+    const card = playBtn.closest('.concept');
+    card.querySelectorAll('.demo-link').forEach(el => {
+      el.classList.remove('play');
+      void el.offsetWidth;
+      el.classList.add('play');
+    });
+    clearTimeout(card._playTimer);
+    card._playTimer = setTimeout(() => card.querySelectorAll('.demo-link').forEach(el => el.classList.remove('play')), 900);
+    return;
+  }
+  const activeBtn = e.target.closest('[data-active]');
+  if (activeBtn) {
+    const card = activeBtn.closest('.concept');
+    const on = activeBtn.getAttribute('aria-pressed') !== 'true';
+    activeBtn.setAttribute('aria-pressed', String(on));
+    activeBtn.textContent = on ? '取消激活' : '设为激活';
+    card.querySelectorAll('.demo-link').forEach(el => el.classList.toggle('active', on));
+  }
+});
+</script>
+</body>
+</html>
