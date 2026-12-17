@@ -639,6 +639,15 @@ let financeChangedTimer = 0;
     '订阅': '#14b8a6', '投资': '#7c3aed', '个人护理': '#ec4899', '转账': '#64748b',
     '余额校准': '#ca8a04', '资产折旧': '#e5484d'
   };
+  const categoryColor = name => {
+    const known = RING_COLORS[name] || CAT_COLORS[name];
+    if (known) return known;
+    const text = String(name || '未分类');
+    if (!name || text === '未分类') return '#b9b9b5';
+    let hash = 0;
+    for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) >>> 0;
+    return `hsl(${hash % 360} 64% 56%)`;
+  };
   const SWATCHES = ['#0d99ff', '#3d7bff', '#6366f1', '#c168f5', '#34c759', '#ffbe1a', '#ff7a1a', '#17181a'];
 
   /* ══════════════ 数据 ══════════════ */
@@ -1097,7 +1106,7 @@ let financeChangedTimer = 0;
     const shortAmt = i => '¥' + Math.round(entries[i].amount).toLocaleString('zh-CN');
     let partsHtml = '';
     entries.forEach((e, i) => {
-      const color = RING_COLORS[e.name] || CAT_COLORS[e.name] || '#b9b9b5';
+      const color = categoryColor(e.name);
       partsHtml += `
         <g class="fpr-part" data-ring-part="${i}" style="--c:${color};--k:${i};--thick:${SW}px">
           <path class="fpr-arc" pathLength="1" d=""></path>
@@ -1271,7 +1280,7 @@ let financeChangedTimer = 0;
       if (t.type === 'income') amt = `<span class="recent-amt pos">+${money(t.amount)}</span>`;
       else if (t.type === 'expense') amt = `<span class="recent-amt">−${money(t.amount)}</span>`;
       else amt = `<span class="recent-amt muted">${money(t.amount)}</span>`;
-      const color = t.type === 'transfer' ? '#9a9a96' : (CAT_COLORS[t.category] || '#9a9a96');
+      const color = t.type === 'transfer' ? '#9a9a96' : categoryColor(t.category);
       const glyph = t.type === 'transfer' ? '转' : (t.category || '记').slice(0, 1);
       const meta = `${t.time || ''} · ${acct ? acct.name : ''} · ${t.type === 'transfer' ? '账户互转' : t.category}`;
       return `<div class="recent-row" data-ov-tx="${t.id}">
@@ -2992,13 +3001,18 @@ let financeChangedTimer = 0;
   }
 
   /* ══════════════ Stacked bars（复现 StackedBars 的堆叠柱、悬停环/提示与日周切换） ══════════════ */
-  const STB_MAX_CATS = 6;
   const stbState = { mode: 'Day', n: 20, at: null, rs: null };
   function stbCategories() {
-    return ringData('month').entries.slice(0, STB_MAX_CATS).map(e => ({
-      name: e.name,
-      color: RING_COLORS[e.name] || CAT_COLORS[e.name] || '#b9b9b5'
-    }));
+    const totals = new Map();
+    for (const t of state.transactions) {
+      if (t.type !== 'expense' || !inMonth(t)) continue;
+      const name = t.category || '未分类';
+      totals.set(name, (totals.get(name) || 0) + (Number(t.amount) || 0));
+    }
+    return [...totals.entries()]
+      .filter(([, amount]) => amount > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([name]) => ({ name, color: categoryColor(name) }));
   }
   function makeStbBars(mode, cats) {
     const [yy, mm] = state.month.split('-').map(Number);
@@ -3052,7 +3066,7 @@ let financeChangedTimer = 0;
         idx = Math.floor((ms - monthStart) / (7 * DAY));
         if (idx < 0 || idx >= out.length) continue;
       }
-      let cat = idxByName.get(t.category);
+      let cat = idxByName.get(t.category || '未分类');
       if (cat === undefined && otherIdx !== undefined) cat = otherIdx;
       if (cat === undefined) continue;
       out[idx].vals[cat] += Number(t.amount) || 0;
@@ -3091,20 +3105,20 @@ let financeChangedTimer = 0;
     const totals = data.map(b => b.vals.reduce((s, v) => s + v, 0));
     const maxLog = Math.max(1e-6, ...totals.map(v => Math.log1p(v || 0)));
     const maxBarHeight = CH - LIFT - 2;
-    const distributeHeights = (vals, budget) => {
+    const distributeHeights = (vals, budget, minH) => {
       const heights = vals.map(() => 0);
       let unresolved = vals.map((v, k) => ({ v, k })).filter(x => x.v > 0);
       if (!unresolved.length) return heights;
-      let remaining = Math.max(budget, unresolved.length * 2);
+      let remaining = Math.max(budget, unresolved.length * minH);
       while (unresolved.length) {
         const sumV = unresolved.reduce((s, x) => s + x.v, 0) || 1;
         const next = [];
         let fixed = false;
         for (const item of unresolved) {
           const h = remaining * item.v / sumV;
-          if (h < 2) {
-            heights[item.k] = 2;
-            remaining -= 2;
+          if (h < minH) {
+            heights[item.k] = minH;
+            remaining -= minH;
             fixed = true;
           } else {
             next.push(item);
@@ -3125,18 +3139,22 @@ let financeChangedTimer = 0;
       if (!(total > 0) || !posCount) {
         return { segs: b.vals.map(() => ({ bottom: 0, h: 0 })), top: 0 };
       }
+      const minH = posCount > 10 ? 1.5 : 2;
+      const segGap = posCount > 1
+        ? Math.min(SEG_GAP, Math.max(0.5, (maxBarHeight - posCount * minH) / (posCount - 1)))
+        : 0;
       const dayHeight = (Math.log1p(total) / maxLog) * maxBarHeight;
-      const segmentBudget = Math.max(posCount * 2, dayHeight - SEG_GAP * (posCount - 1));
-      const heights = distributeHeights(b.vals, segmentBudget);
+      const segmentBudget = Math.max(posCount * minH, dayHeight - segGap * (posCount - 1));
+      const heights = distributeHeights(b.vals, segmentBudget, minH);
       let y = 0;
       const segs = b.vals.map((v, k) => {
         if (!(v > 0)) return { bottom: y, h: 0 };
         const h = heights[k];
         const s = { bottom: y, h };
-        y += h + SEG_GAP;
+        y += h + segGap;
         return s;
       });
-      return { segs, top: y > 0 ? Math.max(0, y - SEG_GAP) : 0 };
+      return { segs, top: y > 0 ? Math.max(0, y - segGap) : 0 };
     });
     const total = totals.reduce((s, v) => s + v, 0);
     numEl.innerHTML = [...money(total)].map((ch, i) =>
@@ -3169,7 +3187,7 @@ let financeChangedTimer = 0;
         </div>`;
       });
       colsHtml += `<span class="stb-ring" id="stb-ring" aria-hidden="true" style="width:${(bw + 6).toFixed(2)}px;transform:translate(0px,0px);height:0px"></span>
-        <div class="stb-tip" id="stb-tip" style="width:${TIP_W}px;transform:translate(0px,0px)" aria-hidden="true"></div>`;
+        <div class="stb-tip" id="stb-tip" style="width:${TIP_W}px;transform:translate(0px,var(--ty,0px))" aria-hidden="true"></div>`;
       plot.innerHTML = colsHtml;
       plot.style.height = (CH + 1) + 'px';
       requestAnimationFrame(() => requestAnimationFrame(() => { if (plot.isConnected) applyBarGeom(); }));
@@ -3178,7 +3196,7 @@ let financeChangedTimer = 0;
     const ringX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) ringEl.style.transform = `translate(${v.toFixed(2)}px, ${ringH.current().toFixed(2)}px)`; });
     const ringY = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) ringEl.style.transform = `translate(${ringX.current().toFixed(2)}px, ${v.toFixed(2)}px)`; });
     const ringH = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) { ringEl.style.height = v.toFixed(2) + 'px'; } });
-    const tipX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (tipEl) tipEl.style.transform = `translate(${v.toFixed(2)}px, 0px)`; });
+    const tipX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (tipEl) tipEl.style.transform = `translate(${v.toFixed(2)}px, var(--ty, 0px))`; });
     stbState.rs = { data, totals, layout, bw, g, CH, LIFT, TIP_W, CW, n, cats, catKey, ringX, ringY, ringH, tipX, ringEl, tipEl, was: null, lastHeard: -1 };
     if (stbState.at !== null) {
       const at = Math.min(stbState.at, n - 1);
@@ -3221,11 +3239,20 @@ let financeChangedTimer = 0;
     rs.ringX.set(x, instant); rs.ringY.set(y, instant); rs.ringH.set(h, instant); rs.tipX.set(tx, instant);
     rs.was = idx;
     const cur = rs.data[idx];
-    const rows = cur.vals.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+    const allRows = cur.vals.map((v, k) => ({ v, k })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+    const rows = allRows.slice(0, 9);
+    const rest = allRows.slice(9);
+    const restTotal = rest.reduce((s, x) => s + x.v, 0);
     if (rs.tipEl) {
       rs.tipEl.innerHTML = `
         <div class="stb-tip-head"><span>${esc(cur.label)}</span><b>${money(rs.totals[idx])}</b></div>
-        ${rows.map(({ v, k }) => `<div class="stb-tip-row"><i style="--c:${rs.cats[k].color}"></i><span>${esc(rs.cats[k].name)}</span><b>${money(v)}</b></div>`).join('')}`;
+        ${rows.map(({ v, k }) => `<div class="stb-tip-row"><i style="--c:${rs.cats[k].color}"></i><span>${esc(rs.cats[k].name)}</span><b>${money(v)}</b></div>`).join('')}
+        ${rest.length ? `<div class="stb-tip-row" data-more><i></i><span>其余 ${rest.length} 类</span><b>${money(restTotal)}</b></div>` : ''}`;
+      const cardRect = root.getBoundingClientRect();
+      const plotRect = plot.getBoundingClientRect();
+      const available = Math.max(60, cardRect.bottom - plotRect.top - 10);
+      const tipHeight = rs.tipEl.offsetHeight;
+      rs.tipEl.style.setProperty('--ty', (tipHeight > available ? available - tipHeight : 0).toFixed(1) + 'px');
     }
     if (idx !== rs.lastHeard) {
       rs.lastHeard = idx;
@@ -4510,6 +4537,8 @@ onBeforeUnmount(() => {
   .finance-root .stb-tip-row span{ flex: 1; color: var(--stb-soft); }
   .finance-root .stb-tip-row b{ font-weight: 400; }
   .finance-root .stb-tip-row i{ flex: none; width: 7px; height: 7px; border-radius: 2px; background-color: var(--c); }
+  .finance-root .stb-tip-row[data-more] i{ background-color: transparent; }
+  .finance-root .stb-tip-row[data-more] span{ color: var(--ink-4); }
   .finance-root .stb-axis{
     display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; line-height: 14px;
     color: var(--stb-faint); font-variant-numeric: tabular-nums;
