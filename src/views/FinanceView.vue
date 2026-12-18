@@ -151,23 +151,63 @@
             </div>
             </div>
 
-            <div class="stb" id="stb" aria-label="支出节奏">
+            <div class="stb-card flip-card" id="stb-card" data-side="front">
+            <div class="stb-flip" id="stb-flip" data-side="front">
+            <div class="stb-lift">
+            <div class="stb-face stb-face-front">
+            <div class="stb" id="stb" data-stb-kind="expense" aria-label="支出节奏">
             <div class="stb-head">
             <div class="stb-titles">
-            <div class="stb-title" title="柱高按对数刻度平衡显示 · 点击色块查看当天流水">支出节奏</div>
+            <h3 class="stb-title" title="柱高按对数刻度平衡显示 · 点击色块查看当天流水">支出节奏</h3>
             </div>
-            <div class="stb-seg-ctl" id="stb-ctl" data-mode="Day" role="tablist">
+            <div class="stb-head-actions">
+            <div class="stb-seg-ctl" id="stb-ctl" data-stb-ctl data-mode="Day" role="tablist">
             <span class="stb-thumb" aria-hidden="true"></span>
             <button class="stb-tab" type="button" role="tab" data-stbmode="Day" data-on>日</button>
             <button class="stb-tab" type="button" role="tab" data-stbmode="Week">周</button>
             </div>
+            <button type="button" class="summary-flip-btn" id="stb-flip-btn" title="翻转到收入节奏" aria-label="翻转节奏卡片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
+            </div>
             </div>
             <div class="stb-figure">
-            <span class="stb-num" id="stb-num"></span>
+            <span class="stb-num" data-stb-num></span>
             <span class="stb-unit">元 · 支出</span>
             </div>
-            <div class="stb-plot" id="stb-plot"></div>
-            <div class="stb-axis"><span id="stb-axis-a"></span><span id="stb-axis-b"></span></div>
+            <div class="stb-plot" data-stb-plot></div>
+            <div class="stb-axis"><span data-stb-axis-a></span><span data-stb-axis-b></span></div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+            <div class="stb-face stb-face-back">
+            <div class="stb" id="stb-income" data-stb-kind="income" aria-label="收入节奏">
+            <div class="stb-head">
+            <div class="stb-titles">
+            <h3 class="stb-title" title="柱高按对数刻度平衡显示 · 点击色块查看当天流水">收入节奏</h3>
+            </div>
+            <div class="stb-head-actions">
+            <div class="stb-seg-ctl" id="stb-income-ctl" data-stb-ctl data-mode="Day" role="tablist">
+            <span class="stb-thumb" aria-hidden="true"></span>
+            <button class="stb-tab" type="button" role="tab" data-stbmode="Day" data-on>日</button>
+            <button class="stb-tab" type="button" role="tab" data-stbmode="Week">周</button>
+            </div>
+            <button type="button" class="summary-flip-btn summary-flip-btn-back" id="stb-flip-btn-back" title="翻回支出节奏" aria-label="翻回支出节奏卡片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
+            </div>
+            </div>
+            <div class="stb-figure">
+            <span class="stb-num" data-stb-num></span>
+            <span class="stb-unit">元 · 收入</span>
+            </div>
+            <div class="stb-plot" data-stb-plot></div>
+            <div class="stb-axis"><span data-stb-axis-a></span><span data-stb-axis-b></span></div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+            </div>
+            </div>
             </div>
 
             <div class="card accounts-card">
@@ -1578,8 +1618,7 @@ let ledgerAnimKey = '';
     tableWrap.querySelectorAll('[data-sum-month]').forEach(tr => tr.addEventListener('click', () => {
       state.month = tr.dataset.sumMonth;
       state.dateFrom = ''; state.dateTo = '';
-      stbState.at = null;
-      updateStbScrub(null);
+      clearStbScrub();
       renderAll();
       if (state.view === 'overview') renderStackedBars(true, true);
     }));
@@ -2676,7 +2715,7 @@ let ledgerAnimKey = '';
 
   /* ══════════════ 视图切换 ══════════════ */
   function setView(view) {
-    if (view !== 'overview') { stbState.at = null; updateStbScrub(null); }
+    if (view !== 'overview') clearStbScrub();
     if (view !== 'categories' && state.catDetail) state.catDetail = null;
     state.view = view;
     const topbar = $('.topbar');
@@ -3297,20 +3336,28 @@ let ledgerAnimKey = '';
   }
 
   /* ══════════════ Stacked bars（复现 StackedBars 的堆叠柱、悬停环/提示与日周切换） ══════════════ */
-  const stbState = { mode: 'Day', n: 20, at: null, rs: null };
-  function stbCategories() {
+  const STB_KINDS = ['expense', 'income'];
+  const stbState = {
+    mode: 'Day',
+    side: 'front',
+    states: {
+      expense: { kind: 'expense', root: null, plot: null, numEl: null, axisA: null, axisB: null, ctl: null, at: null, rs: null },
+      income: { kind: 'income', root: null, plot: null, numEl: null, axisA: null, axisB: null, ctl: null, at: null, rs: null }
+    }
+  };
+  function stbCategories(kind = 'expense') {
     const totals = new Map();
     for (const t of state.transactions) {
-      if (t.type !== 'expense' || !inMonth(t)) continue;
+      if (t.type !== kind || !inMonth(t)) continue;
       const name = t.category || '未分类';
       totals.set(name, (totals.get(name) || 0) + (Number(t.amount) || 0));
     }
     return [...totals.entries()]
       .filter(([, amount]) => amount > 0)
       .sort((a, b) => b[1] - a[1])
-      .map(([name]) => ({ name, color: categoryColor(name, 'expense') }));
+      .map(([name]) => ({ name, color: categoryColor(name, kind) }));
   }
-  function makeStbBars(mode, cats) {
+  function makeStbBars(mode, cats, kind = 'expense') {
     const [yy, mm] = state.month.split('-').map(Number);
     const DAY = 86400000;
     const monthStart = Date.UTC(yy, mm - 1, 1);
@@ -3350,7 +3397,7 @@ let ledgerAnimKey = '';
     const idxByName = new Map(cats.map((c, i) => [c.name, i]));
     const otherIdx = idxByName.get('其他');
     for (const t of state.transactions) {
-      if (t.type !== 'expense') continue;
+      if (t.type !== kind) continue;
       const dateStr = String(t.date || '').slice(0, 10);
       const ms = Date.parse(`${dateStr}T00:00:00Z`);
       if (Number.isNaN(ms) || ms < monthStart || ms > LAST) continue;
@@ -3370,26 +3417,31 @@ let ledgerAnimKey = '';
     return out;
   }
   function renderStackedBars(popHeadline = false, reuse = false) {
-    const root = $('#stb'), plot = $('#stb-plot'), numEl = $('#stb-num');
+    renderStackedFace('expense', popHeadline, reuse);
+    renderStackedFace('income', popHeadline, reuse);
+  }
+  function renderStackedFace(kind, popHeadline = false, reuse = false) {
+    const fs = stbState.states[kind];
+    const root = fs.root, plot = fs.plot, numEl = fs.numEl;
     if (!root || !plot || !numEl) return;
     const isFuture = state.month > TODAY_MONTH;
     const CW = Math.max(220, plot.clientWidth || plot.getBoundingClientRect().width || 720);
     const CH = 102, LIFT = 2, SEG_GAP = 2, TIP_W = 124;
-    const cats = isFuture ? [] : stbCategories();
+    const cats = isFuture ? [] : stbCategories(kind);
     const catKey = cats.map(c => c.name).join('|');
-    const data = isFuture ? [] : makeStbBars(stbState.mode, cats);
+    const data = isFuture ? [] : makeStbBars(stbState.mode, cats, kind);
     const n = Math.max(1, data.length);
-    stbState.n = n;
     const hasData = !isFuture && data.some(b => b.vals.some(v => v > 0));
+    const kindLabel = kind === 'income' ? '收入' : '支出';
     if (!hasData) {
-      stbState.at = null;
-      stbState.rs = null;
+      fs.at = null;
+      fs.rs = null;
       root.removeAttribute('data-scrub');
       plot.style.height = (CH + 1) + 'px';
-      plot.innerHTML = `<div class="stb-empty">${isFuture ? '未来月份暂无支出记录' : '该时段暂无支出记录'}</div>`;
+      plot.innerHTML = `<div class="stb-empty">${isFuture ? `未来月份暂无${kindLabel}记录` : `该时段暂无${kindLabel}记录`}</div>`;
       numEl.innerHTML = `<span class="stb-digit">0.00</span>`;
-      $('#stb-axis-a').textContent = '';
-      $('#stb-axis-b').textContent = '';
+      fs.axisA.textContent = '';
+      fs.axisB.textContent = '';
       return;
     }
     const gap = 5;
@@ -3456,10 +3508,10 @@ let ledgerAnimKey = '';
     numEl.innerHTML = [...money(total)].map((ch, i) =>
       `<span class="stb-digit"${popHeadline ? ` data-pop style="--i:${i}"` : ''}>${esc(ch)}</span>`
     ).join('');
-    $('#stb-axis-a').textContent = data[0].short;
-    $('#stb-axis-b').textContent = data[n - 1].short;
+    fs.axisA.textContent = data[0].short;
+    fs.axisB.textContent = data[n - 1].short;
     const existingCols = plot.querySelectorAll('.stb-col').length === n && plot.querySelector('.stb-ring');
-    const canReuse = reuse && existingCols && stbState.rs && stbState.rs.catKey === catKey;
+    const canReuse = reuse && existingCols && fs.rs && fs.rs.catKey === catKey;
     const applyBarGeom = () => {
       data.forEach((_, i) => {
         const col = layout[i];
@@ -3482,31 +3534,56 @@ let ledgerAnimKey = '';
           ${segs}
         </div>`;
       });
-      colsHtml += `<span class="stb-ring" id="stb-ring" aria-hidden="true" style="width:${(bw + 6).toFixed(2)}px;transform:translate(0px,0px);height:0px"></span>
-        <div class="stb-tip" id="stb-tip" style="width:${TIP_W}px;transform:translate(0px,var(--ty,0px))" aria-hidden="true"></div>`;
+      colsHtml += `<span class="stb-ring" data-stb-ring aria-hidden="true" style="width:${(bw + 6).toFixed(2)}px;transform:translate(0px,0px);height:0px"></span>
+        <div class="stb-tip" data-stb-tip style="width:${TIP_W}px;transform:translate(0px,var(--ty,0px))" aria-hidden="true"></div>`;
       plot.innerHTML = colsHtml;
       plot.style.height = (CH + 1) + 'px';
       requestAnimationFrame(() => requestAnimationFrame(() => { if (plot.isConnected) applyBarGeom(); }));
     }
-    const ringEl = $('#stb-ring'), tipEl = $('#stb-tip');
+    const ringEl = plot.querySelector('[data-stb-ring]'), tipEl = plot.querySelector('[data-stb-tip]');
     const ringX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) ringEl.style.transform = `translate(${v.toFixed(2)}px, ${ringH.current().toFixed(2)}px)`; });
     const ringY = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) ringEl.style.transform = `translate(${ringX.current().toFixed(2)}px, ${v.toFixed(2)}px)`; });
     const ringH = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (ringEl) { ringEl.style.height = v.toFixed(2) + 'px'; } });
     const tipX = createSpringValue(0, { stiffness: 380, damping: 34 }, v => { if (tipEl) tipEl.style.transform = `translate(${v.toFixed(2)}px, var(--ty, 0px))`; });
-    stbState.rs = { data, totals, layout, bw, g, CH, LIFT, TIP_W, CW, n, cats, catKey, ringX, ringY, ringH, tipX, ringEl, tipEl, was: null, lastHeard: -1 };
-    if (stbState.at !== null) {
-      const at = Math.min(stbState.at, n - 1);
+    fs.rs = { kind, data, totals, layout, bw, g, CH, LIFT, TIP_W, CW, n, cats, catKey, ringX, ringY, ringH, tipX, ringEl, tipEl, was: null, lastHeard: -1 };
+    if (fs.at !== null) {
+      const at = Math.min(fs.at, n - 1);
       const cur = data[at];
-      if (cur && cur.vals.some(v => v > 0)) updateStbScrub(at);
-      else updateStbScrub(null);
+      if (cur && cur.vals.some(v => v > 0)) updateStbScrub(at, kind);
+      else updateStbScrub(null, kind);
     }
   }
   function fmt2(v) { return Math.round(v).toLocaleString('zh-CN'); }
-  function updateStbScrub(idx) {
-    const st = stbState, rs = st.rs, root = $('#stb'), plot = $('#stb-plot');
+  function clearStbScrub() {
+    STB_KINDS.forEach(kind => {
+      const fs = stbState.states[kind];
+      fs.at = null;
+      if (fs.root) fs.root.removeAttribute('data-scrub');
+      if (fs.plot) fs.plot.querySelectorAll('.stb-col[data-on]').forEach(el => el.removeAttribute('data-on'));
+      if (fs.rs) { fs.rs.was = null; fs.rs.lastHeard = -1; }
+    });
+  }
+  function setStbMode(mode) {
+    if (stbState.mode === mode) return;
+    stbState.mode = mode;
+    STB_KINDS.forEach(kind => {
+      const ctl = stbState.states[kind].ctl;
+      if (!ctl) return;
+      ctl.dataset.mode = mode;
+      ctl.querySelectorAll('.stb-tab').forEach(btn => {
+        if (btn.dataset.stbmode === mode) btn.setAttribute('data-on', '');
+        else btn.removeAttribute('data-on');
+      });
+    });
+    renderStackedBars(true, true);
+    clearStbScrub();
+  }
+  function updateStbScrub(idx, kind = 'expense') {
+    const fs = stbState.states[kind];
+    const rs = fs.rs, root = fs.root, plot = fs.plot;
     if (!rs || !root || !plot) return;
     if (idx === null || idx < 0 || idx >= rs.n) {
-      st.at = null;
+      fs.at = null;
       root.removeAttribute('data-scrub');
       plot.querySelectorAll('.stb-col[data-on]').forEach(el => el.removeAttribute('data-on'));
       rs.was = null;
@@ -3514,10 +3591,10 @@ let ledgerAnimKey = '';
     }
     const hit = rs.data[idx];
     if (!hit || (rs.totals[idx] || 0) === 0) {
-      updateStbScrub(null);
+      updateStbScrub(null, kind);
       return;
     }
-    st.at = idx;
+    fs.at = idx;
     root.setAttribute('data-scrub', '');
     plot.querySelectorAll('.stb-col').forEach(el => {
       if (Number(el.dataset.col) === idx) el.setAttribute('data-on', ''); else el.removeAttribute('data-on');
@@ -3557,73 +3634,108 @@ let ledgerAnimKey = '';
     }
   }
   function initStackedBars() {
-    const stb = $('#stb'), plot = $('#stb-plot'), ctl = $('#stb-ctl');
-    if (!stb || !plot || !ctl) return;
-    const pick = e => {
-      const b = plot.getBoundingClientRect();
-      if (!b.width) return null;
-      const i = Math.floor(((e.clientX - b.left) / b.width) * stbState.n);
-      return Math.max(0, Math.min(stbState.n - 1, i));
-    };
-    let pointerDown = null;
-    let dragged = false;
-    plot.addEventListener('pointerdown', e => {
-      dragged = false;
-      pointerDown = { x: e.clientX, y: e.clientY };
-      try { plot.setPointerCapture(e.pointerId); } catch (err) {}
-      updateStbScrub(pick(e));
-    });
-    plot.addEventListener('pointermove', e => {
-      if (pointerDown && (Math.abs(e.clientX - pointerDown.x) > 4 || Math.abs(e.clientY - pointerDown.y) > 4)) dragged = true;
-      updateStbScrub(pick(e));
-    });
-    plot.addEventListener('pointerup', e => {
-      pointerDown = null;
-      try { plot.releasePointerCapture(e.pointerId); } catch (err) {}
-      if (e.pointerType !== 'mouse') updateStbScrub(null);
-    });
-    plot.addEventListener('pointercancel', () => { pointerDown = null; dragged = false; updateStbScrub(null); });
-    plot.addEventListener('pointerleave', () => updateStbScrub(null));
-    plot.addEventListener('click', e => {
-      if (dragged) { dragged = false; return; }
-      const rs = stbState.rs;
-      if (!rs) return;
-      const idx = pick(e);
-      if (idx === null || !((rs.totals[idx] || 0) > 0)) return;
-      const bar = rs.data[idx];
-      if (!bar) return;
-      const from = bar.dateFrom || bar.key;
-      const to = bar.dateTo || from;
-      if (!from) return;
-      state.month = monthKey(from);
-      state.summaryYear = state.month.slice(0, 4);
-      state.dateFrom = from;
-      state.dateTo = to;
-      state.filterAccount = 'all';
-      state.filterCategory = 'all';
-      state.txType = 'all';
-      state.search = '';
-      const searchInput = $('#search-input'); if (searchInput) searchInput.value = '';
-      $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
-      sfx('latch', { volume: .34 });
-      stbState.at = null;
-      updateStbScrub(null);
-      setView('ledger');
-      renderAll();
-    });
-    ctl.querySelectorAll('.stb-tab').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const mode = btn.dataset.stbmode;
-        if (mode === stbState.mode) return;
-        stbState.mode = mode;
-        ctl.dataset.mode = mode;
-        ctl.querySelectorAll('.stb-tab').forEach(b => { if (b === btn) b.setAttribute('data-on', ''); else b.removeAttribute('data-on'); });
-        sfx('latch', { volume: .35 });
-        renderStackedBars(true, true);
-        updateStbScrub(null);
+    STB_KINDS.forEach(kind => {
+      const fs = stbState.states[kind];
+      const root = kind === 'income' ? $('#stb-income') : $('#stb');
+      if (!root) return;
+      fs.root = root;
+      fs.plot = root.querySelector('[data-stb-plot]');
+      fs.numEl = root.querySelector('[data-stb-num]');
+      fs.axisA = root.querySelector('[data-stb-axis-a]');
+      fs.axisB = root.querySelector('[data-stb-axis-b]');
+      fs.ctl = root.querySelector('[data-stb-ctl]');
+      const plot = fs.plot, ctl = fs.ctl;
+      if (!plot || !ctl) return;
+      const pick = e => {
+        const b = plot.getBoundingClientRect();
+        if (!b.width) return null;
+        const n = fs.rs ? fs.rs.n : 1;
+        const i = Math.floor(((e.clientX - b.left) / b.width) * n);
+        return Math.max(0, Math.min(n - 1, i));
+      };
+      let pointerDown = null;
+      let dragged = false;
+      plot.addEventListener('pointerdown', e => {
+        dragged = false;
+        pointerDown = { x: e.clientX, y: e.clientY };
+        try { plot.setPointerCapture(e.pointerId); } catch (err) {}
+        updateStbScrub(pick(e), kind);
+      });
+      plot.addEventListener('pointermove', e => {
+        if (pointerDown && (Math.abs(e.clientX - pointerDown.x) > 4 || Math.abs(e.clientY - pointerDown.y) > 4)) dragged = true;
+        updateStbScrub(pick(e), kind);
+      });
+      plot.addEventListener('pointerup', e => {
+        pointerDown = null;
+        try { plot.releasePointerCapture(e.pointerId); } catch (err) {}
+        if (e.pointerType !== 'mouse') updateStbScrub(null, kind);
+      });
+      plot.addEventListener('pointercancel', () => { pointerDown = null; dragged = false; updateStbScrub(null, kind); });
+      plot.addEventListener('pointerleave', () => updateStbScrub(null, kind));
+      plot.addEventListener('click', e => {
+        if (dragged) { dragged = false; return; }
+        const rs = fs.rs;
+        if (!rs) return;
+        const idx = pick(e);
+        if (idx === null || !((rs.totals[idx] || 0) > 0)) return;
+        const bar = rs.data[idx];
+        if (!bar) return;
+        const from = bar.dateFrom || bar.key;
+        const to = bar.dateTo || from;
+        if (!from) return;
+        state.month = monthKey(from);
+        state.summaryYear = state.month.slice(0, 4);
+        state.dateFrom = from;
+        state.dateTo = to;
+        state.filterAccount = 'all';
+        state.filterCategory = 'all';
+        state.txType = kind === 'income' ? 'income' : 'all';
+        state.search = '';
+        const searchInput = $('#search-input'); if (searchInput) searchInput.value = '';
+        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === state.txType));
+        sfx('latch', { volume: .34 });
+        clearStbScrub();
+        setView('ledger');
+        renderAll();
+      });
+      ctl.querySelectorAll('.stb-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const mode = btn.dataset.stbmode;
+          if (mode === stbState.mode) return;
+          setStbMode(mode);
+          sfx('latch', { volume: .35 });
+        });
       });
     });
     renderStackedBars(false);
+  }
+  let stbFlipTimer = 0;
+  function initStbFlip() {
+    const card = $('#stb-card');
+    const flip = $('#stb-flip');
+    if (!card || !flip) return;
+    const toggle = () => {
+      const next = flip.dataset.side === 'back' ? 'front' : 'back';
+      flip.dataset.side = next;
+      card.dataset.side = next;
+      stbState.side = next;
+      flip.classList.remove('is-flipping');
+      void flip.offsetWidth;
+      flip.classList.add('is-flipping');
+      clearTimeout(stbFlipTimer);
+      stbFlipTimer = setTimeout(() => flip.classList.remove('is-flipping'), 660);
+      clearStbScrub();
+      renderStackedBars(next === 'back', true);
+      sfx('tick', { volume: .3 });
+    };
+    const frontBtn = $('#stb-flip-btn');
+    const backBtn = $('#stb-flip-btn-back');
+    if (frontBtn) frontBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    if (backBtn) backBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
+    card.addEventListener('click', e => {
+      if (e.target.closest('button, a, input, select, textarea, .stb-plot, .stb-seg-ctl')) return;
+      toggle();
+    });
   }
 
   /* ══════════════ Pull（复现 Pull 下拉刷新） ══════════════ */
@@ -3760,8 +3872,7 @@ let ledgerAnimKey = '';
     state.month = shiftMonth(state.month, delta);
     state.summaryYear = state.month.slice(0, 4);
     state.dateFrom = ''; state.dateTo = '';
-    stbState.at = null;
-    updateStbScrub(null);
+    clearStbScrub();
     renderAll();
     if (state.view === 'overview') renderStackedBars(true, true);
   };
@@ -3820,6 +3931,7 @@ let ledgerAnimKey = '';
   initPull();
   initSummaryFlip();
   initSpendingFlip();
+  initStbFlip();
   initBalanceCard();
 
   renderAll();
@@ -4879,6 +4991,7 @@ onBeforeUnmount(() => {
   }
   .finance-root .stb-head{ display: flex; align-items: center; gap: 12px; }
   .finance-root .stb-titles{ flex: 1; min-width: 0; }
+  .finance-root .stb-head-actions{ display: flex; align-items: center; gap: 6px; flex: none; }
   .finance-root .stb-title{ font-size: 15px; font-weight: 500; letter-spacing: -.01em; line-height: 22px; }
   .finance-root .stb-sub{ font-size: 12px; color: var(--stb-mute); line-height: 18px; font-variant-numeric: tabular-nums; margin-top: 2px; }
   .finance-root .stb-seg-ctl{
@@ -5235,7 +5348,7 @@ onBeforeUnmount(() => {
 
   /* ══════════════ 预算布局：支出环 + 节奏 / 账户 + 最近流水 ══════════════ */
   .finance-root .overview-grid{ grid-template-columns: minmax(0, .88fr) minmax(0, 1.35fr); align-items: stretch; }
-  .finance-root .overview-grid > .card, .finance-root .overview-grid > .stb{ height: 100%; }
+  .finance-root .overview-grid > .card, .finance-root .overview-grid > .stb, .finance-root .overview-grid > .stb-card{ height: 100%; }
   .finance-root .overview-grid .stb{ margin-bottom: 0; }
   .finance-root .bottom-grid .recent-card{ display: flex; flex-direction: column; min-width: 0; }
   .finance-root .bottom-grid .recent-card .recent-list{ flex: 1; align-content: start; }
@@ -5333,7 +5446,7 @@ onBeforeUnmount(() => {
     .finance-root .overview-grid.top-grid{ grid-template-rows: 209px; }
   }
   .finance-root .top-grid > .spending-card,
-  .finance-root .top-grid > .stb,
+  .finance-root .top-grid > .stb-card,
   .finance-root .top-grid > .accounts-card{ min-height: 0; height: 100%; overflow: hidden; }
   .finance-root .top-grid .spending-card .card-head{ padding: 9px 14px 0; }
   .finance-root .top-grid .spending-card .card-head h3{ line-height: 17px; }
@@ -5352,8 +5465,9 @@ onBeforeUnmount(() => {
   .finance-root .top-grid .stb-head{ align-items: flex-start; }
   .finance-root .top-grid .stb-plot{ margin-top: 4px; }
   .finance-root .stb-title{
-    margin: 0; font-family: var(--font-ui); font-size: 13px; font-weight: 500;
-    letter-spacing: -.01em; line-height: 1.4; color: var(--ink);
+    margin: 0; font-size: 13px; font-weight: 500;
+    letter-spacing: -.01em; line-height: 17px; color: var(--ink);
+    -webkit-font-smoothing: antialiased;
   }
 
   .finance-root .top-grid .accounts-card .card-head{ padding: 8px 14px 0; }
@@ -5616,6 +5730,38 @@ onBeforeUnmount(() => {
   .finance-root .spending-flip.is-flipping[data-side="front"] .spending-face-front .summary-shade{ animation: summaryShadeInB .62s linear both; }
   .finance-root .spending-flip.is-flipping .summary-flip-btn svg{ animation: summaryFlipIcon .62s cubic-bezier(.6, -.22, .3, 1.18) both; }
   .finance-root .spending-face .spending-body{ flex: 1; min-height: 0; }
+
+  /* ══════════════ 支出节奏 / 收入节奏翻转 ══════════════ */
+  .finance-root .top-grid > .stb-card.flip-card{
+    position: relative; perspective: 900px; min-width: 0; min-height: 0;
+    height: 100%; padding: 0; display: flex; flex-direction: column;
+    background: transparent; border: 0; box-shadow: none; overflow: visible; border-radius: 15px;
+  }
+  .finance-root .stb-card .stb-flip{
+    position: relative; flex: 1 1 auto; min-height: 0; height: 100%;
+    transform-style: preserve-3d; border-radius: 15px;
+    transition: transform .62s cubic-bezier(.6, -.22, .3, 1.18);
+  }
+  .finance-root .stb-card .stb-flip[data-side="back"]{ transform: rotateY(180deg); }
+  .finance-root .stb-card .stb-lift{
+    position: relative; height: 100%; border-radius: 15px; transform-style: preserve-3d;
+  }
+  .finance-root .stb-card .stb-flip.is-flipping[data-side="back"] .stb-lift{ animation: summaryLiftA .62s ease-in-out both; }
+  .finance-root .stb-card .stb-flip.is-flipping[data-side="front"] .stb-lift{ animation: summaryLiftB .62s ease-in-out both; }
+  .finance-root .stb-face{
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    position: relative; height: 100%; display: flex; flex-direction: column;
+    border-radius: 15px; overflow: hidden;
+  }
+  .finance-root .stb-face-back{ position: absolute; inset: 0; transform: rotateY(180deg); }
+  .finance-root .top-grid .stb-face .stb{
+    flex: 1 1 auto; height: 100%; margin: 0; border-radius: 15px;
+  }
+  .finance-root .stb-card .stb-flip.is-flipping[data-side="back"] .stb-face-front .summary-shade{ animation: summaryShadeOutA .62s linear both; }
+  .finance-root .stb-card .stb-flip.is-flipping[data-side="back"] .stb-face-back .summary-shade{ animation: summaryShadeInA .62s linear both; }
+  .finance-root .stb-card .stb-flip.is-flipping[data-side="front"] .stb-face-back .summary-shade{ animation: summaryShadeOutB .62s linear both; }
+  .finance-root .stb-card .stb-flip.is-flipping[data-side="front"] .stb-face-front .summary-shade{ animation: summaryShadeInB .62s linear both; }
+  .finance-root .stb-card .stb-flip.is-flipping .summary-flip-btn svg{ animation: summaryFlipIcon .62s cubic-bezier(.6, -.22, .3, 1.18) both; }
 
   /* ══════════════ 分类 subtab / 分类统计（覆盖通用 .seg 尺寸） ══════════════ */
   .finance-root .cat-subtabs.seg, .finance-root .catstats-seg.seg{ margin-bottom: 0; padding: 3px; position: relative; background: var(--surface); }
