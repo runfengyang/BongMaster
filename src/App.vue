@@ -96,8 +96,10 @@
 
     <!-- Main Content -->
     <div class="bm-main">
-      <router-view v-slot="{ Component }" v-if="route.path !== '/entertainment'">
-        <component :is="Component" />
+      <router-view v-slot="{ Component }">
+        <keep-alive :include="PERSISTENT_VIEWS">
+          <component :is="Component" />
+        </keep-alive>
       </router-view>
 
       <!-- Entertainment layer: persistent -->
@@ -174,6 +176,18 @@ const brandEggVisible = ref(false)
 const brandAnim = ref(0)
 let brandAnimTimer = null
 const BRAND_ANIM_COUNT = 6
+const PERSISTENT_VIEWS = ['FinanceView', 'ExpensesView', 'ProjectWorkspaceView', 'AiChatView']
+const PERSISTENT_SCROLL_KEYS = ['/finance', '/expenses', '/projects', '/ai']
+const pageScrollPositions = new Map()
+let scrollRestoreRaf = 0
+const scrollKeyOf = path => {
+  if (!path) return ''
+  if (path.startsWith('/projects')) return '/projects'
+  if (path === '/finance') return '/finance'
+  if (path === '/expenses') return '/expenses'
+  if (path === '/ai') return '/ai'
+  return path
+}
 
 const playBrandAnim = () => {
   if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return
@@ -318,12 +332,27 @@ onUnmounted(() => {
   if (storageNoticeTimer) clearTimeout(storageNoticeTimer)
   if (brandEggTimer) clearTimeout(brandEggTimer)
   if (brandClickTimer) clearTimeout(brandClickTimer)
+  cancelAnimationFrame(scrollRestoreRaf)
 })
 
-watch(() => route.path, (path) => {
+watch(() => route.path, (path, fromPath) => {
   if (path === '/entertainment') {
     hasOpenedEntertainment.value = true
   }
+  const toKey = scrollKeyOf(path)
+  if (fromPath) {
+    const fromKey = scrollKeyOf(fromPath)
+    if (fromKey !== toKey && PERSISTENT_SCROLL_KEYS.includes(fromKey)) {
+      pageScrollPositions.set(fromKey, window.scrollY || 0)
+    }
+  }
+  const restoreY = PERSISTENT_SCROLL_KEYS.includes(toKey) ? (pageScrollPositions.get(toKey) || 0) : 0
+  nextTick(() => {
+    cancelAnimationFrame(scrollRestoreRaf)
+    scrollRestoreRaf = window.requestAnimationFrame(() => {
+      window.scrollTo({ top: restoreY, behavior: 'auto' })
+    })
+  })
   scheduleNavGliderUpdate()
 })
 

@@ -769,6 +769,44 @@ const exportDesktopNoteToPdf = async (noteId) => {
   }
 }
 
+// 从 BongInvestor MCP（本地工作台 API 127.0.0.1:8791-8800）拉取基金历史净值
+const discoverBongInvestorWorkbench = async () => {
+  for (let port = 8791; port <= 8800; port += 1) {
+    try {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 1200)
+      const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: controller.signal })
+      clearTimeout(timer)
+      if (!res.ok) continue
+      const payload = await res.json()
+      if (payload && payload.app === 'backtest-research-workspace') return `http://127.0.0.1:${port}`
+    } catch { /* 尝试下一个端口 */ }
+  }
+  return ''
+}
+
+const pullInvestmentNavHistoryFromMcp = async (code) => {
+  const clean = String(code || '').trim().replace(/\.(OF|SH|SZ)$/i, '')
+  if (!dbService || !/^\d{6}$/.test(clean)) return dbService ? dbService.listInvestmentNavHistory(clean) : []
+  try {
+    const base = await discoverBongInvestorWorkbench()
+    if (!base) return dbService.listInvestmentNavHistory(clean)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 10000)
+    const res = await fetch(`${base}/api/funds/${clean}.OF/history?start=2024-01-01&end=2026-12-31`, { signal: controller.signal })
+    clearTimeout(timer)
+    if (!res.ok) return dbService.listInvestmentNavHistory(clean)
+    const payload = await res.json()
+    const rows = Array.isArray(payload && payload.rows)
+      ? payload.rows.map(r => ({ date: r.date, nav: r.value })).filter(r => r.date && Number.isFinite(Number(r.nav)))
+      : []
+    if (rows.length) dbService.upsertInvestmentNavHistory(clean, rows)
+  } catch (err) {
+    console.warn('[Investment] MCP nav history pull failed:', err.message)
+  }
+  return dbService.listInvestmentNavHistory(clean)
+}
+
 // 注册 IPC 处理器
 const registerIpcHandlers = () => {
   // ===== 项目相关 =====
@@ -1034,13 +1072,42 @@ const registerIpcHandlers = () => {
   ipcMain.handle('finance:deleteTransaction', (event, id) => dbService.deleteFinanceTransaction(id))
   ipcMain.handle('finance:createAccount', (event, data) => dbService.createFinanceAccount(data))
   ipcMain.handle('finance:updateAccount', (event, id, data) => dbService.updateFinanceAccount(id, data))
-  ipcMain.handle('finance:deleteAccount', (event, id) => dbService.deleteFinanceAccount(id))
+  ipcMain.handle('finance:deleteAccount', (event, id, options = {}) => dbService.deleteFinanceAccount(id, options))
   ipcMain.handle('finance:createCategory', (event, data) => dbService.createFinanceCategory(data))
   ipcMain.handle('finance:updateCategory', (event, kind, oldName, data) => dbService.updateFinanceCategory(kind, oldName, data))
   ipcMain.handle('finance:deleteCategory', (event, data) => dbService.deleteFinanceCategory(data))
   ipcMain.handle('finance:createTag', (event, data) => dbService.createFinanceTag(data))
   ipcMain.handle('finance:updateTag', (event, id, data) => dbService.updateFinanceTag(id, data))
   ipcMain.handle('finance:deleteTag', (event, id) => dbService.deleteFinanceTag(id))
+
+  // ===== 投资独立台账 =====
+  ipcMain.handle('investment:getData', () => dbService.listInvestmentData())
+  ipcMain.handle('investment:createHolding', (event, data) => dbService.createInvestmentHolding(data))
+  ipcMain.handle('investment:updateHolding', (event, id, data) => dbService.updateInvestmentHolding(id, data))
+  ipcMain.handle('investment:deleteHolding', (event, id) => dbService.deleteInvestmentHolding(id))
+  ipcMain.handle('investment:syncNavs', (event, data) => dbService.syncInvestmentNavs(data))
+  ipcMain.handle('investment:createTrade', (event, data) => dbService.createInvestmentTrade(data))
+  ipcMain.handle('investment:deleteTrade', (event, id) => dbService.deleteInvestmentTrade(id))
+  ipcMain.handle('investment:recordValuation', (event, data) => dbService.createInvestmentValuationSnapshot(data))
+  ipcMain.handle('investment:navHistory', async (event, code, options = {}) => {
+    const clean = String(code || '').trim().replace(/\.(OF|SH|SZ)$/i, '')
+    const cached = dbService.listInvestmentNavHistory(clean)
+    if (cached.length && !options?.refresh) return cached
+    return pullInvestmentNavHistoryFromMcp(clean)
+  })
+
+  // ===== 固定资产与贷款台账 =====
+  ipcMain.handle('fixedAssets:getData', () => dbService.listFixedAssetsData())
+  ipcMain.handle('fixedAssets:createAsset', (event, data) => dbService.createFixedAsset(data))
+  ipcMain.handle('fixedAssets:updateAsset', (event, id, data) => dbService.updateFixedAsset(id, data))
+  ipcMain.handle('fixedAssets:deleteAsset', (event, id) => dbService.deleteFixedAsset(id))
+  ipcMain.handle('fixedAssets:recordValuation', (event, assetId, data) => dbService.recordFixedAssetValuation(assetId, data))
+  ipcMain.handle('fixedAssets:disposeAsset', (event, assetId, data) => dbService.disposeFixedAsset(assetId, data))
+  ipcMain.handle('fixedAssets:createLoan', (event, data) => dbService.createFixedAssetLoan(data))
+  ipcMain.handle('fixedAssets:updateLoan', (event, id, data) => dbService.updateFixedAssetLoan(id, data))
+  ipcMain.handle('fixedAssets:deleteLoan', (event, id) => dbService.deleteFixedAssetLoan(id))
+  ipcMain.handle('fixedAssets:recordLoanPayment', (event, loanId, data) => dbService.recordFixedAssetLoanPayment(loanId, data))
+  ipcMain.handle('fixedAssets:deleteLoanPayment', (event, paymentId) => dbService.deleteFixedAssetLoanPayment(paymentId))
 
   // ===== 附件管理 =====
   ipcMain.handle('document:getByProjectId', (event, projectId) => dbService.getDocumentsByProjectId(projectId))

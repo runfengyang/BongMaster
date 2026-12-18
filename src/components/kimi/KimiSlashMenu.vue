@@ -132,5 +132,20 @@ watch([() => props.open, () => props.items, () => props.activeIndex], async () =
 .bp-kimi-slash-empty { margin: 0; padding: 7px 4px; color: var(--bm-text-muted); font-size: 12.5px; }
 .bp-kimi-slash-hints { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 6px -12px 0; padding: 6px 12px 0; border-top: 1px solid var(--bm-border-subtle); color: var(--bm-text-muted); font-size: 11.5px; }
 .bp-kimi-slash-hints span { display: inline-flex; align-items: center; gap: 3px; }
-.bp-kimi-slash-hints kbd { color: var(--bm-text-secondary); font: 11px var(--bm-font-data); }
+.bp-kimi-slash-hints kbd { padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--bm-text-secondary); font: 11px var(--bm-font-data); box-shadow: none; }
+
+/* ── bencho-ui · compact slash menu skin ── */
+.bp-kimi-menu.bp-kimi-slash { padding: 6px 10px; border: 1px solid var(--edge, rgba(23, 24, 26, .08)); border-radius: 12px; background: #fff; box-shadow: 0 14px 36px -10px rgba(23, 24, 26, .18), 0 2px 6px rgba(23, 24, 26, .05); font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif); }
+.bp-kimi-slash-label { margin: 0 -4px; padding: 4px 8px 2px; color: var(--ink-5, #85847e); font: 500 9.5px/1.25 var(--font-ui, sans-serif); }
+.bp-kimi-slash-label.is-after { margin-top: 7px; }
+.bp-kimi-slash-row { gap: 7px; margin: 0 -4px; padding: 5px 9px; border-radius: 8px; color: var(--ink-2, #3c3b37); font: 11.5px/1.45 var(--font-ui, sans-serif); }
+.bp-kimi-slash-row:hover, .bp-kimi-slash-row.is-active { background: var(--surface, #f7f7f6); color: var(--ink, #17181a); }
+.bp-kimi-slash-icon { width: 12px; height: 12px; color: var(--ink-4, #6f6e68); }
+.bp-kimi-slash-name { font-weight: 500; }
+.bp-kimi-slash-desc { color: var(--ink-5, #85847e); font-size: 10.5px; }
+.bp-kimi-slash-empty { padding: 8px 4px; color: var(--ink-5, #85847e); font-size: 11px; }
+.bp-kimi-slash-hints { gap: 4px 10px; margin: 6px -10px 0; padding: 6px 10px 0; border-top: 1px solid var(--line-soft, rgba(23, 24, 26, .055)); color: var(--ink-5, #85847e); font-size: 9.5px; }
+.bp-kimi-slash-hints kbd { color: var(--ink-4, #6f6e68); font: 9.5px var(--font-mono, monospace); }
+.bp-kimi-slash-thumb { background: rgba(23, 24, 26, .14); }
+.bp-kimi-slash:hover .bp-kimi-slash-thumb { background: rgba(23, 24, 26, .32); }
 </style>

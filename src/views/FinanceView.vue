@@ -15,6 +15,14 @@
             <span class="gdock-glyph"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/></svg></span>
             <span class="gdock-dot"></span>
           </button>
+          <button class="gdock-item" data-view="investment" aria-label="投资">
+            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/><path d="M15 7h4v4"/></svg></span>
+            <span class="gdock-dot"></span>
+          </button>
+          <button class="gdock-item" data-view="fixed" aria-label="固定资产">
+            <span class="gdock-glyph"><svg viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/><path d="M7 11h.01M17 11h.01"/></svg></span>
+            <span class="gdock-dot"></span>
+          </button>
           <button class="gdock-item" data-view="categories" aria-label="分类">
             <span class="gdock-glyph"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1.5"/><rect x="14" y="4" width="6" height="6" rx="1.5"/><rect x="4" y="14" width="6" height="6" rx="1.5"/><rect x="14" y="14" width="6" height="6" rx="1.5"/></svg></span>
             <span class="gdock-dot"></span>
@@ -322,6 +330,16 @@
           <div class="panel" id="accounts-panel"></div>
         </section>
 
+        <!-- 投资（独立台账） -->
+        <section class="view" id="view-investment">
+          <FinanceInvestment />
+        </section>
+
+        <!-- 固定资产与贷款（独立台账） -->
+        <section class="view" id="view-fixed">
+          <FinanceFixedAssets />
+        </section>
+
         <!-- 分类 -->
         <section class="view" id="view-categories">
           <div class="view-head cat-view-head">
@@ -534,9 +552,15 @@
 </template>
 
 <script setup>
-import { onMounted, onBeforeUnmount } from 'vue'
+import { onActivated, onMounted, onBeforeUnmount } from 'vue'
+import FinanceInvestment from '../components/FinanceInvestment.vue'
+import FinanceFixedAssets from '../components/FinanceFixedAssets.vue'
 
+defineOptions({ name: 'FinanceView' })
 let disposeFinanceEvents = null
+onActivated(() => {
+  window.requestAnimationFrame(() => window.dispatchEvent(new Event('resize')))
+})
 
 onMounted(async () => {
 const sfx = () => {};
@@ -619,6 +643,8 @@ let ledgerAnimKey = '';
     bank:    { label: '储蓄卡', color: '#4f6ef7' },
     payment: { label: '支付平台', color: '#2b9bf4' },
     invest:  { label: '投资', color: '#b56df2' },
+    fixed:   { label: '固定资产', color: '#3b8a7a' },
+    loan:    { label: '贷款', color: '#c2410c' },
     cash:    { label: '现金', color: '#f0b429' },
     credit:  { label: '信用卡', color: '#f08a4b' },
     other:   { label: '其他', color: '#8b8f96' }
@@ -698,6 +724,7 @@ let ledgerAnimKey = '';
     $('#toast-wrap').appendChild(el);
     setTimeout(() => el.remove(), 2400);
   };
+  const cleanIpcError = err => String(err?.message || err || '操作失败').replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '');
   const monthKey = date => String(date || '').slice(0, 7);
   const monthLabel = key => {
     const [y, m] = String(key || TODAY_MONTH).split('-');
@@ -762,7 +789,23 @@ let ledgerAnimKey = '';
       expense: { ...((data.categoryColors && data.categoryColors.expense) || {}) },
       income: { ...((data.categoryColors && data.categoryColors.income) || {}) }
     };
-    state.transactions = (data.transactions || []).map(t => ({
+    const accountTypeById = new Map(state.accounts.map(a => [a.id, a.type]));
+    // 投资独立台账：历史投资相关流水不进入财务流水与收支统计
+    const isInvestmentRelated = t => {
+      if (t.category === '投资' || t.category === '投资收入') return true;
+      if (accountTypeById.get(String(t.accountId)) === 'invest') return true;
+      if (t.toAccountId != null && accountTypeById.get(String(t.toAccountId)) === 'invest') return true;
+      return false;
+    };
+    // 固定资产折旧/重估、购置互转、贷款本金转账属于账面调整，不进入日常流水与消费统计；贷款利息仍保留为支出
+    const isFixedBookAdjustment = t => {
+      if (t.category === '资产折旧') return true;
+      const fixedTypes = ['fixed', 'loan'];
+      if (fixedTypes.includes(accountTypeById.get(String(t.accountId)))) return true;
+      if (t.toAccountId != null && fixedTypes.includes(accountTypeById.get(String(t.toAccountId)))) return true;
+      return false;
+    };
+    state.transactions = (data.transactions || []).filter(t => !isInvestmentRelated(t) && !isFixedBookAdjustment(t)).map(t => ({
       id: Number(t.id), date: t.date, time: t.time || '', desc: t.desc || '', note: t.note || '',
       type: t.type, amount: Number(t.amount) || 0, category: t.category || '',
       accountId: String(t.accountId), toAccountId: t.toAccountId == null ? null : String(t.toAccountId),
@@ -876,10 +919,11 @@ let ledgerAnimKey = '';
 
   const acctGlyph = a => `<span class="g">${esc(a.glyph)}</span>`;
 
-  const assetAccounts = () => state.accounts.filter(a => a.type !== 'credit');
-  const totalAssets = () => state.accounts.reduce((s, a) => s + (a.type === 'credit' ? Math.max(0, a.balance) : a.balance), 0);
-  const creditAccounts = () => state.accounts.filter(a => a.type === 'credit');
-  const totalLiab = () => Math.abs(creditAccounts().reduce((s, a) => s + Math.min(0, a.balance), 0));
+  const assetAccounts = () => state.accounts.filter(a => a.type !== 'credit' && a.type !== 'loan');
+  const liabilityAccounts = () => state.accounts.filter(a => a.type === 'credit' || a.type === 'loan');
+  const totalAssets = () => assetAccounts().reduce((s, a) => s + (Number(a.balance) || 0), 0)
+    + liabilityAccounts().reduce((s, a) => s + Math.max(0, Number(a.balance) || 0), 0);
+  const totalLiab = () => Math.abs(liabilityAccounts().reduce((s, a) => s + Math.min(0, Number(a.balance) || 0), 0));
 
   /* ══════════════ 渲染：总览与侧栏 ══════════════ */
   function renderMonthUI() {
@@ -949,7 +993,7 @@ let ledgerAnimKey = '';
         ? `共 ${monthTx.length} 笔 · 数据截至 ${Number(latest.slice(5, 7))} 月 ${Number(latest.slice(8, 10))} 日`
         : '共 0 笔 · 该月暂无流水';
     }
-    const acctSub = $('#ov-acct-sub'); if (acctSub) acctSub.textContent = `${assetAccounts().length} 个资产账户 · ${creditAccounts().length} 个负债`;
+    const acctSub = $('#ov-acct-sub'); if (acctSub) acctSub.textContent = `${assetAccounts().length} 个资产账户 · ${liabilityAccounts().length} 个负债`;
   }
 
   function renderOverviewAccounts() {
@@ -977,6 +1021,12 @@ let ledgerAnimKey = '';
     wrap.querySelectorAll('[data-ov-acct]').forEach(btn => {
       btn.addEventListener('click', () => {
         const id = btn.dataset.ovAcct;
+        const clicked = accountById(id);
+        if (clicked && (clicked.type === 'fixed' || clicked.type === 'loan' || clicked.type === 'invest')) {
+          setView(clicked.type === 'invest' ? 'investment' : 'fixed');
+          renderAll();
+          return;
+        }
         state.filterAccount = state.filterAccount === id ? 'all' : id;
         state.filterCategory = 'all';
         state.dateFrom = ''; state.dateTo = '';
@@ -2044,16 +2094,19 @@ let ledgerAnimKey = '';
   /* ══════════════ 渲染：账户 ══════════════ */
   function renderAccounts() {
     const assets = assetAccounts();
-    const credits = creditAccounts();
+    const credits = liabilityAccounts();
     $('#acct-summary').innerHTML = `
       <div class="as-card"><span>总资产</span><b>${state.privacy ? '****' : '¥ ' + money(totalAssets())}</b></div>
       <div class="as-card"><span>总负债</span><b class="neg">${state.privacy ? '****' : '¥ ' + money(totalLiab())}</b></div>
       <div class="as-card"><span>净资产</span><b>${state.privacy ? '****' : '¥ ' + money(totalAssets() - totalLiab())}</b></div>`;
 
     const row = a => {
-      const isCredit = a.type === 'credit';
+      const isLiability = a.type === 'credit' || a.type === 'loan';
+      const isInvest = a.type === 'invest';
+      const isFixed = a.type === 'fixed' || a.type === 'loan';
+      const typeMeta = ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES.other;
       const bal = a.balance;
-      const balTxt = state.privacy ? '****' : (isCredit && bal < 0 ? '−' : '') + '¥ ' + money(Math.abs(bal));
+      const balTxt = state.privacy ? '****' : (isLiability && bal < 0 ? '−' : '') + '¥ ' + money(Math.abs(bal));
       return `
         <tr>
           <td>
@@ -2062,14 +2115,18 @@ let ledgerAnimKey = '';
               <span>${esc(a.name)}<small>${esc(a.note || '暂无备注')}</small></span>
             </div>
           </td>
-          <td><span class="badge">${ACCOUNT_TYPES[a.type].label}</span></td>
+          <td><span class="badge">${typeMeta.label}</span></td>
           <td class="r amt">${balTxt}</td>
           <td class="r delta ${a.monthChange >= 0 ? 'pos' : 'neg'}">${masked(signed(a.monthChange))}</td>
           <td class="r">
             <span class="acct-actions">
-              <button class="mini-btn" data-acct-ledger="${a.id}">看流水</button>
-              <button class="mini-btn" data-acct-edit="${a.id}">编辑</button>
-              <button class="mini-btn danger" data-acct-del="${a.id}">删除</button>
+              ${isInvest
+                ? `<button class="mini-btn" data-acct-invest="${a.id}">看投资</button>`
+                : isFixed
+                  ? `<button class="mini-btn" data-acct-fixed="${a.id}">看固定资产</button>`
+                  : `<button class="mini-btn" data-acct-ledger="${a.id}">看流水</button>`}
+              ${isFixed ? '' : `<button class="mini-btn" data-acct-edit="${a.id}">编辑</button>
+              <button class="mini-btn danger" data-acct-del="${a.id}">删除</button>`}
             </span>
           </td>
         </tr>`;
@@ -2096,6 +2153,18 @@ let ledgerAnimKey = '';
         renderAll();
       });
     });
+    $$('[data-acct-invest]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setView('investment');
+        renderAll();
+      });
+    });
+    $$('[data-acct-fixed]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        setView('fixed');
+        renderAll();
+      });
+    });
     $$('[data-acct-edit]').forEach(btn => {
       btn.addEventListener('click', () => openAccountModal(btn.dataset.acctEdit));
     });
@@ -2103,9 +2172,19 @@ let ledgerAnimKey = '';
       btn.addEventListener('click', async () => {
         const a = accountById(btn.dataset.acctDel);
         if (!a) return;
+        const ok = window.confirm(`确认删除账户「${a.name}」？\n仅删除账户，不会自动删除其他账户的流水。`);
+        if (!ok) return;
         try {
           if (window.electronAPI?.deleteFinanceAccount) {
-            await window.electronAPI.deleteFinanceAccount(Number(a.id));
+            try {
+              await window.electronAPI.deleteFinanceAccount(Number(a.id), { force: false });
+            } catch (firstErr) {
+              const msg = cleanIpcError(firstErr);
+              if (!/关联流水/.test(msg)) throw firstErr;
+              const forceOk = window.confirm(`${msg}\n\n将一并删除这些关联流水后删除账户，且无法恢复，继续？`);
+              if (!forceOk) return;
+              await window.electronAPI.deleteFinanceAccount(Number(a.id), { force: true });
+            }
             await refreshFromDb();
           } else {
             if (state.transactions.some(t => t.accountId === a.id || t.toAccountId === a.id)) throw new Error(`「${a.name}」还有关联流水，先保留它`);
@@ -2114,7 +2193,7 @@ let ledgerAnimKey = '';
           if (state.filterAccount === a.id) state.filterAccount = 'all';
           renderAll();
           toast(`已删除账户「${a.name}」`);
-        } catch (err) { toast(err.message || '删除失败'); }
+        } catch (err) { toast(cleanIpcError(err)); }
       });
     });
   }
@@ -2279,7 +2358,7 @@ let ledgerAnimKey = '';
           if (state.filterCategory === name) state.filterCategory = 'all';
           renderAll();
           toast(`已删除分类「${name}」`);
-        } catch (err) { toast(err.message || '删除失败'); }
+        } catch (err) { toast(cleanIpcError(err)); }
       });
     });
     renderCategorySubtabs();
@@ -2601,12 +2680,13 @@ let ledgerAnimKey = '';
     if (view !== 'categories' && state.catDetail) state.catDetail = null;
     state.view = view;
     const topbar = $('.topbar');
-    if (topbar) topbar.classList.toggle('is-hidden', view === 'accounts' || view === 'categories');
+    if (topbar) topbar.classList.toggle('is-hidden', view === 'accounts' || view === 'categories' || view === 'investment' || view === 'fixed');
     syncDockActive(view);
     $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + view));
-    const names = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类' };
+    const names = { overview: '总览', ledger: '流水', accounts: '账户', investment: '投资', fixed: '固定资产', categories: '分类' };
     const crumb = $('#crumb-view');
     if (crumb) crumb.textContent = names[view] || '总览';
+    window.dispatchEvent(new CustomEvent('bm-finance-view', { detail: { view } }));
     requestAnimationFrame(() => {
       updateSegThumb($('#type-tabs'));
       if (view === 'categories') {
@@ -2929,7 +3009,7 @@ let ledgerAnimKey = '';
     if (!dock) return;
     const items = [...dock.querySelectorAll('.gdock-item')];
     const tip = $('#dock-tip'), tipText = $('#dock-tip-text');
-    const labels = { overview: '总览', ledger: '流水', accounts: '账户', categories: '分类' };
+    const labels = { overview: '总览', ledger: '流水', accounts: '账户', investment: '投资', fixed: '固定资产', categories: '分类' };
     let hover = null, down = false;
     const setHover = idx => {
       if (hover === idx) return;
@@ -3754,8 +3834,26 @@ let ledgerAnimKey = '';
     }, 120);
   };
   const offFinanceChanged = window.electronAPI?.onFinanceChanged?.(onFinanceChanged);
+  const onInvestmentUpdated = () => {
+    clearTimeout(financeChangedTimer);
+    financeChangedTimer = window.setTimeout(async () => {
+      try { await refreshFromDb(); } catch (err) { /* noop */ }
+      renderAll();
+    }, 60);
+  };
+  window.addEventListener('bm-finance-investment-updated', onInvestmentUpdated);
+  const onFixedUpdated = () => {
+    clearTimeout(financeChangedTimer);
+    financeChangedTimer = window.setTimeout(async () => {
+      try { await refreshFromDb(); } catch (err) { /* noop */ }
+      renderAll();
+    }, 60);
+  };
+  window.addEventListener('bm-finance-fixed-updated', onFixedUpdated);
   disposeFinanceEvents = () => {
     clearTimeout(financeChangedTimer);
+    window.removeEventListener('bm-finance-investment-updated', onInvestmentUpdated);
+    window.removeEventListener('bm-finance-fixed-updated', onFixedUpdated);
     if (typeof offFinanceChanged === 'function') offFinanceChanged();
   };
 })

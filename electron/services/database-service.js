@@ -842,6 +842,7 @@ class DatabaseService {
     this._initializeFinanceSchema()
     this._ensureFinanceCategoryIcons()
     this._initializeFinanceRulesAndSkills()
+    this._migrateFixedAssets()
 
     // 迁移：将现有的已完成任务导入到 task_completions 表
     this._migrateCompletedTasks()
@@ -6107,7 +6108,139 @@ class DatabaseService {
       this.db.exec(`
         CREATE INDEX IF NOT EXISTS idx_finance_tx_date ON finance_transactions(date, time);
         CREATE INDEX IF NOT EXISTS idx_finance_tx_account ON finance_transactions(account_id);
+
+        /* 投资独立台账：持仓、交易、净值快照、投资账户可用现金 */
+        CREATE TABLE IF NOT EXISTS investment_accounts (
+          account_id INTEGER PRIMARY KEY,
+          cash_balance REAL NOT NULL DEFAULT 0,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS investment_holdings (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          code TEXT DEFAULT '',
+          asset_class TEXT NOT NULL DEFAULT '股票类',
+          shares REAL NOT NULL DEFAULT 0,
+          nav REAL NOT NULL DEFAULT 0,
+          cost REAL NOT NULL DEFAULT 0,
+          note TEXT DEFAULT '',
+          nav_updated_at TEXT DEFAULT '',
+          sort_order INTEGER DEFAULT 0,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS investment_trades (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          holding_id INTEGER,
+          account_id INTEGER NOT NULL,
+          cash_account_id INTEGER,
+          date TEXT NOT NULL,
+          type TEXT NOT NULL,
+          shares REAL NOT NULL DEFAULT 0,
+          nav REAL NOT NULL DEFAULT 0,
+          amount REAL NOT NULL DEFAULT 0,
+          fee REAL NOT NULL DEFAULT 0,
+          realized_pnl REAL NOT NULL DEFAULT 0,
+          cost_basis REAL NOT NULL DEFAULT 0,
+          instrument_name TEXT DEFAULT '',
+          instrument_code TEXT DEFAULT '',
+          asset_class TEXT DEFAULT '',
+          note TEXT DEFAULT '',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS investment_valuations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          snapshot_at TEXT NOT NULL,
+          total_value REAL NOT NULL DEFAULT 0,
+          total_cost REAL NOT NULL DEFAULT 0,
+          float_pnl REAL NOT NULL DEFAULT 0,
+          realized_pnl REAL NOT NULL DEFAULT 0,
+          total_pnl REAL NOT NULL DEFAULT 0,
+          source TEXT DEFAULT 'manual',
+          details_json TEXT DEFAULT '[]',
+          note TEXT DEFAULT '',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS investment_nav_history (
+          code TEXT NOT NULL,
+          date TEXT NOT NULL,
+          nav REAL NOT NULL,
+          PRIMARY KEY (code, date)
+        );
+        CREATE INDEX IF NOT EXISTS idx_investment_holdings_account ON investment_holdings(account_id);
+        CREATE INDEX IF NOT EXISTS idx_investment_trades_date ON investment_trades(date, id);
+        CREATE INDEX IF NOT EXISTS idx_investment_valuations_time ON investment_valuations(snapshot_at, id);
+
+        /* 固定资产与贷款台账 */
+        CREATE TABLE IF NOT EXISTS fixed_assets (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          category TEXT NOT NULL DEFAULT '其他',
+          usage TEXT NOT NULL DEFAULT '自用',
+          purchase_date TEXT DEFAULT '',
+          purchase_cost REAL NOT NULL DEFAULT 0,
+          current_value REAL NOT NULL DEFAULT 0,
+          valuation_method TEXT NOT NULL DEFAULT 'manual',
+          status TEXT NOT NULL DEFAULT 'active',
+          disposed_at TEXT DEFAULT '',
+          disposal_proceeds REAL NOT NULL DEFAULT 0,
+          disposal_gain_loss REAL NOT NULL DEFAULT 0,
+          disposal_account_id INTEGER,
+          disposal_note TEXT DEFAULT '',
+          purchase_account_id INTEGER,
+          note TEXT DEFAULT '',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS fixed_asset_valuations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          asset_id INTEGER NOT NULL,
+          valued_at TEXT NOT NULL,
+          value REAL NOT NULL DEFAULT 0,
+          previous_value REAL NOT NULL DEFAULT 0,
+          change_amount REAL NOT NULL DEFAULT 0,
+          source TEXT DEFAULT 'manual',
+          note TEXT DEFAULT '',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS fixed_asset_loans (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          asset_id INTEGER,
+          account_id INTEGER NOT NULL,
+          name TEXT NOT NULL,
+          principal REAL NOT NULL DEFAULT 0,
+          start_date TEXT DEFAULT '',
+          term_months INTEGER DEFAULT 0,
+          annual_rate REAL DEFAULT 0,
+          note TEXT DEFAULT '',
+          status TEXT DEFAULT 'active',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+          updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS fixed_asset_loan_payments (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          loan_id INTEGER NOT NULL,
+          date TEXT NOT NULL,
+          amount REAL NOT NULL DEFAULT 0,
+          principal REAL NOT NULL DEFAULT 0,
+          interest REAL NOT NULL DEFAULT 0,
+          account_id INTEGER,
+          interest_category TEXT DEFAULT '其他',
+          note TEXT DEFAULT '',
+          transfer_tx_id INTEGER,
+          expense_tx_id INTEGER,
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_fixed_assets_account ON fixed_assets(account_id);
+        CREATE INDEX IF NOT EXISTS idx_fixed_asset_valuations_asset ON fixed_asset_valuations(asset_id, valued_at);
+        CREATE INDEX IF NOT EXISTS idx_fixed_asset_loans_asset ON fixed_asset_loans(asset_id);
+        CREATE INDEX IF NOT EXISTS idx_fixed_asset_loan_payments_loan ON fixed_asset_loan_payments(loan_id, date);
       `)
+      this.ensureColumn('fixed_assets', 'purchase_account_id', 'INTEGER')
+      this.ensureColumn('fixed_assets', 'disposal_note', "TEXT DEFAULT ''")
     } catch (err) {
       console.error('[Finance] Schema initialization failed:', err)
       return
@@ -6146,6 +6279,71 @@ class DatabaseService {
       `)
     } catch (err) {
       console.error('[Finance] Rules/skill schema initialization failed:', err)
+    }
+  }
+
+  /* 固定资产首次迁移：把旧账本里的「汽车」普通账户升级为固定资产台账，折旧流水保留为账面调整 */
+  _migrateFixedAssets() {
+    try {
+      const run = this.db.transaction(() => {
+        // 兼容旧库：确保固定资产扩展列存在
+        this.ensureColumn('fixed_assets', 'purchase_account_id', 'INTEGER')
+        this.ensureColumn('fixed_assets', 'disposal_note', "TEXT DEFAULT ''")
+
+        const legacy = this.db.prepare(`
+          SELECT a.id, a.name, a.type, a.balance, a.note
+          FROM finance_accounts a
+          WHERE a.name = '汽车' AND a.type = 'other'
+            AND NOT EXISTS (SELECT 1 FROM fixed_assets fa WHERE fa.account_id = a.id)
+          ORDER BY a.id LIMIT 1
+        `).get()
+        if (legacy) {
+          const purchaseTx = this.db.prepare(`
+            SELECT date, description, amount, type, to_account_id
+            FROM finance_transactions
+            WHERE to_account_id = ? AND type = 'transfer' AND amount > 0
+            ORDER BY date ASC, id ASC LIMIT 1
+          `).get(legacy.id)
+          const revalTx = this.db.prepare(`
+            SELECT date, description, amount, category
+            FROM finance_transactions
+            WHERE account_id = ? AND category = '资产折旧' AND type = 'expense'
+            ORDER BY date ASC, id ASC LIMIT 1
+          `).get(legacy.id)
+          let purchaseCost = purchaseTx ? Number(purchaseTx.amount) : 0
+          if (!purchaseCost && revalTx) {
+            const m = String(revalTx.description || '').match(/购车\s*([\d,]+)/)
+            if (m) purchaseCost = Number(m[1].replace(/,/g, '')) || 0
+          }
+          if (!purchaseCost) purchaseCost = Math.max(0, Number(legacy.balance) || 0)
+          const purchaseDate = String(purchaseTx?.date || revalTx?.date || this._investToday()).slice(0, 10)
+          const currentValue = Math.max(0, Number(legacy.balance) || 0)
+          const kind = /房|住宅|公寓|别墅/.test(legacy.name) ? '房产' : (/车/.test(legacy.name) ? '汽车' : '其他')
+          this.db.prepare("UPDATE finance_accounts SET type = 'fixed', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(legacy.id)
+          const res = this.db.prepare(`
+            INSERT INTO fixed_assets
+              (account_id, name, category, usage, purchase_date, purchase_cost, current_value, valuation_method, status, note)
+            VALUES (?, ?, ?, '自用', ?, ?, ?, 'manual', 'active', ?)
+          `).run(legacy.id, legacy.name, kind, purchaseDate, this._investRound2(purchaseCost), this._investRound2(currentValue), String(legacy.note || '').trim())
+          const assetId = Number(res.lastInsertRowid)
+          const insVal = this.db.prepare(`
+            INSERT INTO fixed_asset_valuations (asset_id, valued_at, value, previous_value, change_amount, source, note)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+          `)
+          insVal.run(assetId, `${purchaseDate} 00:00`, this._investRound2(purchaseCost), 0, 0, 'acquisition', '购置入账（由旧账户迁移）')
+          if (Math.abs(currentValue - purchaseCost) >= 0.005) {
+            const valDate = String(revalTx?.date || purchaseDate).slice(0, 10)
+            insVal.run(assetId, `${valDate} 12:00`, this._investRound2(currentValue), this._investRound2(purchaseCost),
+              this._investRound2(currentValue - purchaseCost), 'manual',
+              String(revalTx?.description || '按最近行情重估（由旧账本迁移）').trim())
+          }
+          // 确保资产账户余额与当前估值一致
+          this._fixedSyncAccountValue(legacy.id, currentValue)
+        }
+      })
+      run()
+    } catch (err) {
+      console.error('[FixedAssets] Migration failed:', err)
     }
   }
 
@@ -6339,9 +6537,9 @@ class DatabaseService {
     const name = String(data.name || '').trim()
     if (!name) throw new Error('请填写账户名称')
     if (this.db.prepare('SELECT id FROM finance_accounts WHERE name = ?').get(name)) throw new Error('已有同名账户')
-    const type = ['bank', 'payment', 'invest', 'cash', 'credit', 'other'].includes(data.type) ? data.type : 'bank'
+    const type = ['bank', 'payment', 'invest', 'cash', 'credit', 'other', 'fixed', 'loan'].includes(data.type) ? data.type : 'bank'
     let balance = Number(data.balance) || 0
-    if (type === 'credit' && balance > 0) balance = -balance
+    if ((type === 'credit' || type === 'loan') && balance > 0) balance = -balance
     const maxOrder = this.db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM finance_accounts').get().m
     this.db.prepare(`INSERT INTO finance_accounts (name, type, glyph, balance, note, month_change, sort_order) VALUES (?, ?, ?, ?, ?, 0, ?)`).run(name, type, name.slice(0, 1), balance, String(data.note || '').trim(), maxOrder + 1)
     return this.listFinanceData()
@@ -6354,17 +6552,44 @@ class DatabaseService {
     if (!name) throw new Error('请填写账户名称')
     const dup = this.db.prepare('SELECT id FROM finance_accounts WHERE name = ? AND id <> ?').get(name, id)
     if (dup) throw new Error('已有同名账户')
-    const type = ['bank', 'payment', 'invest', 'cash', 'credit', 'other'].includes(data.type) ? data.type : 'bank'
+    const type = ['bank', 'payment', 'invest', 'cash', 'credit', 'other', 'fixed', 'loan'].includes(data.type) ? data.type : 'bank'
+    if (current.type === 'fixed' && type !== 'fixed') throw new Error('固定资产账户请在固定资产台账中管理')
+    if (current.type === 'loan' && type !== 'loan') throw new Error('贷款账户请在固定资产台账中管理')
     let balance = data.balance === undefined ? current.balance : Number(data.balance) || 0
-    if (type === 'credit' && balance > 0) balance = -balance
+    if ((type === 'credit' || type === 'loan') && balance > 0) balance = -balance
+    if (current.type === 'fixed' || current.type === 'loan') balance = current.balance
     this.db.prepare(`UPDATE finance_accounts SET name = ?, type = ?, glyph = ?, balance = ?, note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?`).run(name, type, name.slice(0, 1), balance, String(data.note || '').trim(), id)
     return this.listFinanceData()
   }
 
-  deleteFinanceAccount(id) {
-    const used = this.db.prepare('SELECT COUNT(*) AS c FROM finance_transactions WHERE account_id = ? OR to_account_id = ?').get(id, id).c
-    if (used > 0) throw new Error('还有关联流水，先保留它')
-    this.db.prepare('DELETE FROM finance_accounts WHERE id = ?').run(id)
+  deleteFinanceAccount(id, options = {}) {
+    const aid = Number(id)
+    const account = this.db.prepare('SELECT id, name, type, balance FROM finance_accounts WHERE id = ?').get(aid)
+    if (!account) throw new Error('账户不存在')
+    const force = Boolean(options && options.force)
+    const usedRows = this.db.prepare('SELECT id FROM finance_transactions WHERE account_id = ? OR to_account_id = ?').all(aid, aid)
+    const used = usedRows.length
+    if (used > 0 && !force) throw new Error(`「${account.name}」还有 ${used} 条关联流水；确认删除会一并移除这些流水`)
+    const hasHoldings = this.db.prepare('SELECT COUNT(*) AS c FROM investment_holdings WHERE account_id = ?').get(aid).c
+    if (hasHoldings > 0) throw new Error('该投资账户下还有持仓，先处理持仓')
+    const hasInvestTrades = this.db.prepare('SELECT COUNT(*) AS c FROM investment_trades WHERE account_id = ? OR cash_account_id = ?').get(aid, aid).c
+    if (hasInvestTrades > 0) throw new Error('该账户还有投资交易记录，先保留它')
+    const hasFixedAsset = this.db.prepare('SELECT COUNT(*) AS c FROM fixed_assets WHERE account_id = ? OR purchase_account_id = ? OR disposal_account_id = ?').get(aid, aid, aid).c
+    if (hasFixedAsset > 0) throw new Error('该账户已关联固定资产台账，请在固定资产中处理')
+    const hasLoan = this.db.prepare('SELECT COUNT(*) AS c FROM fixed_asset_loans WHERE account_id = ? OR asset_id IN (SELECT id FROM fixed_assets WHERE account_id = ?)').get(aid, aid).c
+    if (hasLoan > 0) throw new Error('该账户已关联贷款记录，请先处理贷款')
+    const hasLoanPayment = this.db.prepare('SELECT COUNT(*) AS c FROM fixed_asset_loan_payments WHERE account_id = ?').get(aid).c
+    if (hasLoanPayment > 0) throw new Error('该账户已有贷款还款记录，请先处理贷款')
+    if (used > 0 && Math.abs(Number(account.balance) || 0) > 0.005) throw new Error('账户还有余额，先把余额调整为 0 再删除')
+    const run = this.db.transaction(() => {
+      if (used > 0) {
+        this.db.prepare('DELETE FROM finance_transaction_tags WHERE transaction_id IN (SELECT id FROM finance_transactions WHERE account_id = ? OR to_account_id = ?)').run(aid, aid)
+        this.db.prepare('DELETE FROM finance_transactions WHERE account_id = ? OR to_account_id = ?').run(aid, aid)
+      }
+      this.db.prepare('DELETE FROM investment_accounts WHERE account_id = ?').run(aid)
+      this.db.prepare('DELETE FROM finance_accounts WHERE id = ?').run(aid)
+    })
+    run()
     return this.listFinanceData()
   }
 
@@ -6435,8 +6660,18 @@ class DatabaseService {
   deleteFinanceCategory(data = {}) {
     const kind = data.kind === 'income' ? 'income' : 'expense'
     const name = String(data.name || '').trim()
-    const used = this.db.prepare('SELECT COUNT(*) AS c FROM finance_transactions WHERE type = ? AND category = ?').get(kind, name).c
-    if (used > 0) throw new Error('下面还有流水，不能删除')
+    if (!name) throw new Error('分类名称不能为空')
+    const rows = this.db.prepare('SELECT account_id AS accountId, to_account_id AS toAccountId, category FROM finance_transactions WHERE type = ? AND category = ?').all(kind, name)
+    const typeById = new Map(this.db.prepare('SELECT id, type FROM finance_accounts').all().map(a => [a.id, a.type]))
+    const hiddenTypes = new Set(['invest', 'fixed', 'loan'])
+    const hiddenCategories = new Set(['投资', '投资收入', '资产折旧'])
+    const visibleCount = rows.filter(r => {
+      if (hiddenCategories.has(r.category || '')) return false
+      if (hiddenTypes.has(typeById.get(r.accountId))) return false
+      if (r.toAccountId != null && hiddenTypes.has(typeById.get(r.toAccountId))) return false
+      return true
+    }).length
+    if (visibleCount > 0) throw new Error(`下面还有 ${visibleCount} 条流水，不能删除`)
     this.db.prepare('DELETE FROM finance_categories WHERE kind = ? AND name = ?').run(kind, name)
     return this.listFinanceData()
   }
@@ -6465,6 +6700,1253 @@ class DatabaseService {
     })
     run()
     return this.listFinanceData()
+  }
+
+  /* ══════════════ 固定资产与贷款台账 ══════════════ */
+
+  _fixedNow() {
+    return this._investLocalNow(true)
+  }
+
+  _fixedGetAsset(id) {
+    const asset = this.db.prepare('SELECT * FROM fixed_assets WHERE id = ?').get(Number(id))
+    if (!asset) throw new Error('固定资产不存在')
+    return asset
+  }
+
+  _fixedGetAccount(accountId) {
+    const id = Number(accountId)
+    if (!id) throw new Error('请选择账户')
+    const account = this.db.prepare('SELECT id, name, type, balance, month_change AS monthChange FROM finance_accounts WHERE id = ?').get(id)
+    if (!account) throw new Error('账户不存在')
+    return account
+  }
+
+  _fixedAssertUniqueAccountName(name, excludeId = null) {
+    const row = excludeId
+      ? this.db.prepare('SELECT id FROM finance_accounts WHERE name = ? AND id <> ?').get(name, Number(excludeId))
+      : this.db.prepare('SELECT id FROM finance_accounts WHERE name = ?').get(name)
+    if (row) throw new Error(`已有同名账户「${name}」，请换一个名称`)
+  }
+
+  /* 固定资产账户余额 = 资产当前估值；估值变化只调余额和本月账面变动，不生成收支流水 */
+  _fixedSyncAccountValue(accountId, targetValue) {
+    const id = Number(accountId)
+    if (!id) return 0
+    const account = this.db.prepare('SELECT id, balance FROM finance_accounts WHERE id = ?').get(id)
+    if (!account) return 0
+    const target = this._investRound2(targetValue)
+    const current = Number(account.balance) || 0
+    const delta = this._investRound2(target - current)
+    if (Math.abs(delta) >= 0.005 || target !== current) {
+      this.db.prepare('UPDATE finance_accounts SET balance = ?, month_change = month_change + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(target, delta, id)
+    }
+    return delta
+  }
+
+  _fixedInsertTx({ date, description, note = '', type, amount, category = '', accountId, toAccountId = null, src = '[fixed]' }) {
+    const amt = this._investRound2(amount)
+    const res = this.db.prepare(`
+      INSERT INTO finance_transactions (date, time, description, note, type, amount, category, account_id, to_account_id, source)
+      VALUES (?, '', ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(String(date || this._investToday()).slice(0, 10), String(description || '').trim(), String(note || '').trim(),
+      type, amt, category || '', Number(accountId), toAccountId ? Number(toAccountId) : null, src)
+    const id = Number(res.lastInsertRowid)
+    this._financeApplyTxEffect({ type, amount: amt, accountId: Number(accountId), toAccountId: toAccountId ? Number(toAccountId) : null }, 1)
+    return id
+  }
+
+  listFixedAssetsData() {
+    const accountRows = this.db.prepare('SELECT id, name, type, glyph, balance, note, month_change AS monthChange FROM finance_accounts ORDER BY sort_order, id').all()
+      .map(a => ({ ...a, balance: Number(a.balance) || 0, monthChange: Number(a.monthChange) || 0 }))
+    const accountById = new Map(accountRows.map(a => [a.id, a]))
+
+    const assetRows = this.db.prepare(`
+      SELECT fa.id, fa.account_id AS accountId, a.name AS accountName,
+        fa.name, fa.category, fa.usage, fa.purchase_date AS purchaseDate,
+        fa.purchase_cost AS purchaseCost, fa.current_value AS currentValue,
+        fa.valuation_method AS valuationMethod, fa.status,
+        fa.disposed_at AS disposedAt, fa.disposal_proceeds AS disposalProceeds,
+        fa.disposal_gain_loss AS disposalGainLoss, fa.disposal_account_id AS disposalAccountId,
+        da.name AS disposalAccountName, fa.disposal_note AS disposalNote,
+        fa.purchase_account_id AS purchaseAccountId, pa.name AS purchaseAccountName,
+        fa.note, fa.created_at AS createdAt, fa.updated_at AS updatedAt
+      FROM fixed_assets fa
+      JOIN finance_accounts a ON a.id = fa.account_id
+      LEFT JOIN finance_accounts da ON da.id = fa.disposal_account_id
+      LEFT JOIN finance_accounts pa ON pa.id = fa.purchase_account_id
+      ORDER BY CASE fa.status WHEN 'active' THEN 0 ELSE 1 END, fa.purchase_date DESC, fa.id DESC
+    `).all()
+
+    const valuationRows = this.db.prepare(`
+      SELECT id, asset_id AS assetId, valued_at AS valuedAt, value, previous_value AS previousValue,
+        change_amount AS changeAmount, source, note, created_at AS createdAt
+      FROM fixed_asset_valuations ORDER BY valued_at ASC, id ASC
+    `).all()
+    const valuationsByAsset = new Map()
+    for (const v of valuationRows) {
+      if (!valuationsByAsset.has(v.assetId)) valuationsByAsset.set(v.assetId, [])
+      valuationsByAsset.get(v.assetId).push({
+        ...v, value: Number(v.value) || 0, previousValue: Number(v.previousValue) || 0,
+        changeAmount: Number(v.changeAmount) || 0
+      })
+    }
+
+    const assets = assetRows.map(a => {
+      const account = accountById.get(a.accountId)
+      const currentValue = this._investRound2(a.currentValue)
+      const purchaseCost = this._investRound2(a.purchaseCost)
+      return {
+        ...a,
+        accountBalance: account ? account.balance : currentValue,
+        purchaseCost,
+        currentValue,
+        valuationMethod: a.valuationMethod || 'manual',
+        valuationChange: this._investRound2(currentValue - purchaseCost),
+        valuationChangeRate: purchaseCost > 0 ? (currentValue - purchaseCost) / purchaseCost * 100 : null,
+        disposalProceeds: this._investRound2(a.disposalProceeds),
+        disposalGainLoss: this._investRound2(a.disposalGainLoss),
+        note: a.note || '',
+        disposalNote: a.disposalNote || '',
+        valuations: (valuationsByAsset.get(a.id) || []).slice()
+      }
+    })
+
+    const loanRows = this.db.prepare(`
+      SELECT l.id, l.asset_id AS assetId, fa.name AS assetName, l.account_id AS accountId,
+        a.name AS accountName, l.name, l.principal, l.start_date AS startDate,
+        l.term_months AS termMonths, l.annual_rate AS annualRate, l.note, l.status,
+        a.balance AS loanAccountBalance, l.created_at AS createdAt, l.updated_at AS updatedAt
+      FROM fixed_asset_loans l
+      JOIN finance_accounts a ON a.id = l.account_id
+      LEFT JOIN fixed_assets fa ON fa.id = l.asset_id
+      ORDER BY CASE l.status WHEN 'active' THEN 0 ELSE 1 END, l.start_date DESC, l.id DESC
+    `).all()
+    const paymentRows = this.db.prepare(`
+      SELECT p.id, p.loan_id AS loanId, p.date, p.amount, p.principal, p.interest,
+        p.account_id AS accountId, a.name AS accountName, p.interest_category AS interestCategory,
+        p.note, p.transfer_tx_id AS transferTxId, p.expense_tx_id AS expenseTxId,
+        p.created_at AS createdAt
+      FROM fixed_asset_loan_payments p
+      LEFT JOIN finance_accounts a ON a.id = p.account_id
+      ORDER BY p.date DESC, p.id DESC
+    `).all()
+    const paymentsByLoan = new Map()
+    for (const p of paymentRows) {
+      if (!paymentsByLoan.has(p.loanId)) paymentsByLoan.set(p.loanId, [])
+      paymentsByLoan.get(p.loanId).push({
+        ...p, amount: Number(p.amount) || 0, principal: Number(p.principal) || 0, interest: Number(p.interest) || 0
+      })
+    }
+    const loans = loanRows.map(l => {
+      const account = accountById.get(l.accountId)
+      const balance = account ? account.balance : Number(l.loanAccountBalance) || 0
+      const outstanding = this._investRound2(Math.max(0, -balance))
+      const payments = paymentsByLoan.get(l.id) || []
+      const paidPrincipal = this._investRound2(payments.reduce((s, p) => s + p.principal, 0))
+      const paidInterest = this._investRound2(payments.reduce((s, p) => s + p.interest, 0))
+      return {
+        ...l,
+        principal: this._investRound2(l.principal),
+        outstanding,
+        termMonths: Number(l.termMonths) || 0,
+        annualRate: Number(l.annualRate) || 0,
+        paidPrincipal,
+        paidInterest,
+        payments
+      }
+    })
+
+    const activeAssets = assets.filter(a => a.status === 'active')
+    const disposedAssets = assets.filter(a => a.status !== 'active')
+    const totalValue = this._investRound2(activeAssets.reduce((s, a) => s + a.currentValue, 0))
+    const totalCost = this._investRound2(activeAssets.reduce((s, a) => s + a.purchaseCost, 0))
+    const totalLoansOutstanding = this._investRound2(loans.reduce((s, l) => s + l.outstanding, 0))
+    const totalDisposalGainLoss = this._investRound2(disposedAssets.reduce((s, a) => s + a.disposalGainLoss, 0))
+    const categoryMap = new Map()
+    for (const a of activeAssets) {
+      categoryMap.set(a.category || '其他', (categoryMap.get(a.category || '其他') || 0) + a.currentValue)
+    }
+    const categories = [...categoryMap.entries()].map(([name, value]) => ({
+      name, value: this._investRound2(value), pc: totalValue > 0 ? value / totalValue * 100 : 0
+    })).sort((a, b) => b.value - a.value)
+
+    const expenseCategories = this.db.prepare("SELECT name FROM finance_categories WHERE kind = 'expense' ORDER BY sort_order, id").all().map(r => r.name)
+    const summary = {
+      totalValue,
+      totalCost,
+      totalValueChange: this._investRound2(totalValue - totalCost),
+      totalValueChangeRate: totalCost > 0 ? (totalValue - totalCost) / totalCost * 100 : null,
+      totalLoansOutstanding,
+      netValue: this._investRound2(totalValue - totalLoansOutstanding),
+      activeCount: activeAssets.length,
+      disposedCount: disposedAssets.length,
+      loanCount: loans.filter(l => l.outstanding > 0.005).length,
+      totalDisposalGainLoss,
+      categories
+    }
+    return {
+      assets,
+      loans,
+      accounts: accountRows,
+      expenseCategories,
+      summary,
+      generatedAt: this._fixedNow()
+    }
+  }
+
+  createFixedAsset(data = {}) {
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写固定资产名称')
+    const category = ['房产', '汽车', '设备', '其他'].includes(data.category) ? data.category : '其他'
+    const usage = ['自用', '投资'].includes(data.usage) ? data.usage : '自用'
+    const purchaseDate = String(data.purchaseDate || data.purchase_date || '').trim().slice(0, 10) || this._investToday()
+    const purchaseCost = this._investRound2(data.purchaseCost ?? data.purchase_cost ?? 0)
+    if (!Number.isFinite(purchaseCost) || purchaseCost < 0) throw new Error('请输入正确的购置成本')
+    const currentValueRaw = data.currentValue ?? data.current_value
+    const currentValue = currentValueRaw === undefined || currentValueRaw === '' || currentValueRaw === null
+      ? purchaseCost : this._investRound2(currentValueRaw)
+    if (!Number.isFinite(currentValue) || currentValue < 0) throw new Error('请输入正确的当前估值')
+    const valuationMethod = ['manual', 'straight_line'].includes(data.valuationMethod || data.valuation_method) ? (data.valuationMethod || data.valuation_method) : 'manual'
+    const note = String(data.note || '').trim()
+    const purchaseAccountId = Number(data.purchaseAccountId ?? data.purchase_account_id ?? 0) || null
+
+    const run = this.db.transaction(() => {
+      this._fixedAssertUniqueAccountName(name)
+      const maxOrder = this.db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM finance_accounts').get().m
+      const accountRes = this.db.prepare(`
+        INSERT INTO finance_accounts (name, type, glyph, balance, note, month_change, sort_order)
+        VALUES (?, 'fixed', ?, 0, ?, 0, ?)
+      `).run(name, name.slice(0, 1), note || `${category} · ${usage}`, maxOrder + 1)
+      const accountId = Number(accountRes.lastInsertRowid)
+      const assetRes = this.db.prepare(`
+        INSERT INTO fixed_assets
+          (account_id, name, category, usage, purchase_date, purchase_cost, current_value,
+           valuation_method, status, purchase_account_id, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+      `).run(accountId, name, category, usage, purchaseDate, purchaseCost, currentValue, valuationMethod, purchaseAccountId, note)
+      const assetId = Number(assetRes.lastInsertRowid)
+
+      if (purchaseAccountId && purchaseCost > 0) {
+        const pay = this._fixedGetAccount(purchaseAccountId)
+        if (['fixed', 'loan', 'credit'].includes(pay.type)) throw new Error('购置扣款账户需选择银行卡 / 支付账户 / 现金等资产账户')
+        this._fixedInsertTx({
+          date: purchaseDate,
+          description: `购置固定资产 · ${name}`,
+          note: '固定资产购置，资产内部转换，不计入消费',
+          type: 'transfer', amount: purchaseCost, category: '',
+          accountId: pay.id, toAccountId: accountId, src: '[fixed:purchase]'
+        })
+      }
+      this._fixedSyncAccountValue(accountId, currentValue)
+      this.db.prepare(`
+        INSERT INTO fixed_asset_valuations (asset_id, valued_at, value, previous_value, change_amount, source, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(assetId, `${purchaseDate} 00:00`, currentValue, purchaseCost,
+        this._investRound2(currentValue - purchaseCost),
+        Math.abs(currentValue - purchaseCost) < 0.005 ? 'acquisition' : 'manual',
+        Math.abs(currentValue - purchaseCost) < 0.005 ? '购置入账' : '建账初始估值')
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  updateFixedAsset(id, data = {}) {
+    const current = this._fixedGetAsset(id)
+    const name = data.name !== undefined ? String(data.name || '').trim() : current.name
+    if (!name) throw new Error('请填写固定资产名称')
+    const category = data.category !== undefined ? (['房产', '汽车', '设备', '其他'].includes(data.category) ? data.category : '其他') : current.category
+    const usage = data.usage !== undefined ? (['自用', '投资'].includes(data.usage) ? data.usage : '自用') : current.usage
+    const purchaseDate = data.purchaseDate !== undefined || data.purchase_date !== undefined
+      ? (String(data.purchaseDate ?? data.purchase_date ?? '').trim().slice(0, 10) || current.purchase_date) : current.purchase_date
+    const purchaseCost = data.purchaseCost !== undefined || data.purchase_cost !== undefined
+      ? this._investRound2(data.purchaseCost ?? data.purchase_cost) : Number(current.purchase_cost) || 0
+    if (!Number.isFinite(purchaseCost) || purchaseCost < 0) throw new Error('请输入正确的购置成本')
+    const valuationMethod = data.valuationMethod !== undefined || data.valuation_method !== undefined
+      ? (['manual', 'straight_line'].includes(data.valuationMethod ?? data.valuation_method) ? (data.valuationMethod ?? data.valuation_method) : 'manual')
+      : (current.valuation_method || 'manual')
+    const note = data.note !== undefined ? String(data.note || '').trim() : (current.note || '')
+    const run = this.db.transaction(() => {
+      if (name !== current.name) {
+        this._fixedAssertUniqueAccountName(name, current.account_id)
+        this.db.prepare("UPDATE finance_accounts SET name = ?, glyph = ?, note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .run(name, name.slice(0, 1), note || `${category} · ${usage}`, current.account_id)
+      } else if (note !== (current.note || '')) {
+        this.db.prepare("UPDATE finance_accounts SET note = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .run(note || `${category} · ${usage}`, current.account_id)
+      }
+      this.db.prepare(`
+        UPDATE fixed_assets
+        SET name = ?, category = ?, usage = ?, purchase_date = ?, purchase_cost = ?,
+          valuation_method = ?, note = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(name, category, usage, purchaseDate, purchaseCost, valuationMethod, note, current.id)
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  recordFixedAssetValuation(assetId, data = {}) {
+    const asset = this._fixedGetAsset(assetId)
+    if (asset.status !== 'active') throw new Error('已处置的固定资产不能再重估')
+    const value = this._investRound2(data.value ?? data.currentValue ?? data.current_value)
+    if (!Number.isFinite(value) || value < 0) throw new Error('请输入正确的重估价值')
+    let valuedAt = String(data.valuedAt || data.valued_at || data.date || '').trim()
+    if (!valuedAt) valuedAt = this._fixedNow()
+    else if (valuedAt.length <= 10) valuedAt = `${valuedAt} 12:00`
+    const previousValue = this._investRound2(asset.current_value)
+    const change = this._investRound2(value - previousValue)
+    const note = String(data.note || '').trim() || (change >= 0 ? '手动重估上调' : '手动重估下调')
+    const source = ['manual', 'auto', 'mcp', 'import'].includes(data.source) ? data.source : 'manual'
+    const run = this.db.transaction(() => {
+      this.db.prepare(`
+        INSERT INTO fixed_asset_valuations (asset_id, valued_at, value, previous_value, change_amount, source, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `).run(asset.id, valuedAt, value, previousValue, change, source, note)
+      this.db.prepare('UPDATE fixed_assets SET current_value = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(value, asset.id)
+      this._fixedSyncAccountValue(asset.account_id, value)
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  disposeFixedAsset(assetId, data = {}) {
+    const asset = this._fixedGetAsset(assetId)
+    if (asset.status !== 'active') throw new Error('该固定资产已经处置')
+    const disposedAt = String(data.disposedAt || data.disposed_at || data.date || '').trim().slice(0, 10) || this._investToday()
+    const proceeds = this._investRound2(data.proceeds ?? data.amount ?? 0)
+    if (!Number.isFinite(proceeds) || proceeds < 0) throw new Error('请输入正确的处置作价')
+    const disposalAccountId = Number(data.disposalAccountId ?? data.disposal_account_id ?? data.accountId ?? 0) || null
+    const disposalNote = String(data.note || data.disposalNote || '').trim()
+    const carrying = this._investRound2(asset.current_value)
+    const gainLoss = this._investRound2(proceeds - carrying)
+    const run = this.db.transaction(() => {
+      if (disposalAccountId && proceeds > 0) {
+        const acc = this._fixedGetAccount(disposalAccountId)
+        if (['fixed', 'loan'].includes(acc.type)) throw new Error('处置收款账户需选择银行卡 / 支付账户 / 现金等资产账户')
+        this.db.prepare('UPDATE finance_accounts SET balance = balance + ?, month_change = month_change + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+          .run(proceeds, proceeds, acc.id)
+      }
+      this.db.prepare(`
+        UPDATE fixed_assets
+        SET status = 'disposed', disposed_at = ?, disposal_proceeds = ?, disposal_gain_loss = ?,
+          disposal_account_id = ?, disposal_note = ?, current_value = 0, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(disposedAt, proceeds, gainLoss, disposalAccountId, disposalNote, asset.id)
+      this.db.prepare(`
+        INSERT INTO fixed_asset_valuations (asset_id, valued_at, value, previous_value, change_amount, source, note)
+        VALUES (?, ?, 0, ?, ?, 'disposal', ?)
+      `).run(asset.id, `${disposedAt} 12:00`, carrying, this._investRound2(-carrying),
+        disposalNote || `处置：作价 ¥${proceeds.toFixed(2)}，处置损益 ${gainLoss >= 0 ? '+' : ''}${gainLoss.toFixed(2)}`)
+      this._fixedSyncAccountValue(asset.account_id, 0)
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  deleteFixedAsset(assetId) {
+    const asset = this._fixedGetAsset(assetId)
+    const hasLoans = this.db.prepare('SELECT COUNT(*) AS c FROM fixed_asset_loans WHERE asset_id = ?').get(asset.id).c
+    if (hasLoans > 0) throw new Error('该资产已关联贷款，请先处理贷款')
+    const used = this.db.prepare('SELECT COUNT(*) AS c FROM finance_transactions WHERE account_id = ? OR to_account_id = ?').get(asset.account_id, asset.account_id).c
+    if (used > 0) throw new Error('该资产账户还有关联流水，不能直接删除')
+    const run = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM fixed_asset_valuations WHERE asset_id = ?').run(asset.id)
+      this.db.prepare('DELETE FROM fixed_assets WHERE id = ?').run(asset.id)
+      this.db.prepare("DELETE FROM finance_accounts WHERE id = ? AND type = 'fixed'").run(asset.account_id)
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  createFixedAssetLoan(data = {}) {
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写贷款名称')
+    const principal = this._investRound2(data.principal)
+    if (!Number.isFinite(principal) || principal <= 0) throw new Error('请输入正确的贷款本金')
+    const assetId = Number(data.assetId ?? data.asset_id ?? 0) || null
+    if (assetId) this._fixedGetAsset(assetId)
+    const startDate = String(data.startDate || data.start_date || '').trim().slice(0, 10) || this._investToday()
+    const termMonths = Math.max(0, Math.round(Number(data.termMonths ?? data.term_months) || 0))
+    const annualRate = Math.max(0, Number(data.annualRate ?? data.annual_rate) || 0)
+    const note = String(data.note || '').trim()
+    const accountName = String(data.accountName || data.account_name || `${name}（负债）`).trim()
+    const disbursementAccountId = Number(data.disbursementAccountId ?? data.disbursement_account_id ?? data.accountId ?? 0) || null
+
+    const run = this.db.transaction(() => {
+      this._fixedAssertUniqueAccountName(accountName)
+      const maxOrder = this.db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM finance_accounts').get().m
+      const accRes = this.db.prepare(`
+        INSERT INTO finance_accounts (name, type, glyph, balance, note, month_change, sort_order)
+        VALUES (?, 'loan', ?, 0, ?, 0, ?)
+      `).run(accountName, accountName.slice(0, 1), note || '贷款负债账户', maxOrder + 1)
+      const loanAccountId = Number(accRes.lastInsertRowid)
+      const loanRes = this.db.prepare(`
+        INSERT INTO fixed_asset_loans (asset_id, account_id, name, principal, start_date, term_months, annual_rate, note, status)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active')
+      `).run(assetId, loanAccountId, name, principal, startDate, termMonths, annualRate, note)
+      const loanId = Number(loanRes.lastInsertRowid)
+      if (disbursementAccountId) {
+        const disb = this._fixedGetAccount(disbursementAccountId)
+        if (['fixed', 'loan'].includes(disb.type)) throw new Error('放款入账账户需选择银行卡 / 支付账户 / 现金等资产账户')
+        this._fixedInsertTx({
+          date: startDate,
+          description: `贷款发放 · ${name}`,
+          note: '贷款本金到账，形成负债',
+          type: 'transfer', amount: principal, category: '',
+          accountId: loanAccountId, toAccountId: disb.id, src: '[fixed:loan-disbursement]'
+        })
+      } else {
+        this.db.prepare("UPDATE finance_accounts SET balance = ?, month_change = month_change - ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+          .run(-principal, principal, loanAccountId)
+      }
+      return { loanId, loanAccountId }
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  updateFixedAssetLoan(id, data = {}) {
+    const current = this.db.prepare('SELECT * FROM fixed_asset_loans WHERE id = ?').get(Number(id))
+    if (!current) throw new Error('贷款不存在')
+    const name = data.name !== undefined ? String(data.name || '').trim() : current.name
+    if (!name) throw new Error('请填写贷款名称')
+    const assetId = data.assetId !== undefined || data.asset_id !== undefined
+      ? (Number(data.assetId ?? data.asset_id ?? 0) || null) : current.asset_id
+    if (assetId) this._fixedGetAsset(assetId)
+    const startDate = data.startDate !== undefined || data.start_date !== undefined
+      ? (String(data.startDate ?? data.start_date ?? '').trim().slice(0, 10) || current.start_date) : current.start_date
+    const termMonths = data.termMonths !== undefined || data.term_months !== undefined
+      ? Math.max(0, Math.round(Number(data.termMonths ?? data.term_months) || 0)) : current.term_months
+    const annualRate = data.annualRate !== undefined || data.annual_rate !== undefined
+      ? Math.max(0, Number(data.annualRate ?? data.annual_rate) || 0) : current.annual_rate
+    const note = data.note !== undefined ? String(data.note || '').trim() : (current.note || '')
+    this.db.prepare(`
+      UPDATE fixed_asset_loans
+      SET asset_id = ?, name = ?, start_date = ?, term_months = ?, annual_rate = ?, note = ?, updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(assetId, name, startDate, termMonths, annualRate, note, current.id)
+    return this.listFixedAssetsData()
+  }
+
+  recordFixedAssetLoanPayment(loanId, data = {}) {
+    const loan = this.db.prepare('SELECT * FROM fixed_asset_loans WHERE id = ?').get(Number(loanId))
+    if (!loan) throw new Error('贷款不存在')
+    const loanAccount = this._fixedGetAccount(loan.account_id)
+    const outstanding = this._investRound2(Math.max(0, -(Number(loanAccount.balance) || 0)))
+    if (outstanding <= 0.005) throw new Error('该贷款已结清')
+    const date = String(data.date || '').trim().slice(0, 10) || this._investToday()
+    const paymentAccountId = Number(data.accountId ?? data.account_id ?? data.paymentAccountId ?? data.payment_account_id ?? 0)
+    if (!paymentAccountId) throw new Error('请选择还款账户')
+    const payAcc = this._fixedGetAccount(paymentAccountId)
+    if (['fixed', 'loan', 'credit'].includes(payAcc.type)) throw new Error('还款账户需选择银行卡 / 支付账户 / 现金 / 投资账户')
+    if (paymentAccountId === loan.account_id) throw new Error('还款账户不能是贷款负债账户本身')
+
+    const hasPrincipal = data.principal !== undefined && data.principal !== null && data.principal !== ''
+    const hasInterest = data.interest !== undefined && data.interest !== null && data.interest !== ''
+    const hasAmount = data.amount !== undefined && data.amount !== null && data.amount !== ''
+    let amount, principal, interest
+    if (hasPrincipal && hasInterest) {
+      principal = this._investRound2(data.principal)
+      interest = this._investRound2(data.interest)
+      amount = this._investRound2(principal + interest)
+      if (hasAmount && Math.abs(Number(data.amount) - amount) > 0.02) throw new Error('还款金额应等于本金 + 利息')
+    } else if (hasPrincipal) {
+      principal = this._investRound2(data.principal)
+      amount = hasAmount ? this._investRound2(data.amount) : principal
+      interest = this._investRound2(amount - principal)
+    } else if (hasInterest) {
+      interest = this._investRound2(data.interest)
+      amount = hasAmount ? this._investRound2(data.amount) : interest
+      principal = this._investRound2(amount - interest)
+    } else if (hasAmount) {
+      amount = this._investRound2(data.amount)
+      interest = loan.annual_rate > 0 ? this._investRound2(outstanding * (Number(loan.annual_rate) / 100) / 12) : 0
+      if (interest > amount) interest = amount
+      principal = this._investRound2(amount - interest)
+    } else {
+      throw new Error('请输入还款金额')
+    }
+    if (!(amount > 0)) throw new Error('请输入正确的还款金额')
+    if (principal < 0 || interest < 0) throw new Error('本金和利息不能为负数')
+    if (principal > outstanding + 0.01) throw new Error(`归还本金不能超过未偿本金（¥${outstanding.toFixed(2)}）`)
+    if (principal > outstanding) principal = outstanding
+    if (principal + interest <= 0) throw new Error('还款金额需大于 0')
+    amount = this._investRound2(principal + interest)
+    const interestCategory = String(data.interestCategory || data.interest_category || '其他').trim() || '其他'
+    const note = String(data.note || '').trim()
+
+    const run = this.db.transaction(() => {
+      const payRes = this.db.prepare(`
+        INSERT INTO fixed_asset_loan_payments (loan_id, date, amount, principal, interest, account_id, interest_category, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(loan.id, date, amount, principal, interest, payAcc.id, interestCategory, note)
+      const paymentId = Number(payRes.lastInsertRowid)
+      let transferTxId = null
+      let expenseTxId = null
+      if (principal > 0.005) {
+        transferTxId = this._fixedInsertTx({
+          date,
+          description: `归还贷款本金 · ${loan.name}`,
+          note: note || '贷款本金偿还，负债减少，不计入消费',
+          type: 'transfer', amount: principal, category: '',
+          accountId: payAcc.id, toAccountId: loan.account_id, src: '[fixed:loan-principal]'
+        })
+      }
+      if (interest > 0.005) {
+        expenseTxId = this._fixedInsertTx({
+          date,
+          description: `贷款利息 · ${loan.name}`,
+          note: note || '贷款利息，计入支出',
+          type: 'expense', amount: interest, category: interestCategory,
+          accountId: payAcc.id, src: '[fixed:loan-interest]'
+        })
+      }
+      this.db.prepare(`
+        UPDATE fixed_asset_loan_payments SET transfer_tx_id = ?, expense_tx_id = ? WHERE id = ?
+      `).run(transferTxId, expenseTxId, paymentId)
+      const afterAcc = this.db.prepare('SELECT balance FROM finance_accounts WHERE id = ?').get(loan.account_id)
+      if (Math.abs(Number(afterAcc?.balance) || 0) < 0.005) {
+        this.db.prepare("UPDATE fixed_asset_loans SET status = 'closed', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(loan.id)
+      }
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  deleteFixedAssetLoanPayment(paymentId) {
+    const payment = this.db.prepare('SELECT * FROM fixed_asset_loan_payments WHERE id = ?').get(Number(paymentId))
+    if (!payment) throw new Error('还款记录不存在')
+    const run = this.db.transaction(() => {
+      for (const txId of [payment.transfer_tx_id, payment.expense_tx_id]) {
+        if (!txId) continue
+        const tx = this.db.prepare('SELECT id, type, amount, account_id AS accountId, to_account_id AS toAccountId FROM finance_transactions WHERE id = ?').get(txId)
+        if (!tx) continue
+        this._financeApplyTxEffect(tx, -1)
+        this.db.prepare('DELETE FROM finance_transactions WHERE id = ?').run(tx.id)
+      }
+      this.db.prepare('DELETE FROM fixed_asset_loan_payments WHERE id = ?').run(payment.id)
+      const loan = this.db.prepare('SELECT id, account_id, status FROM fixed_asset_loans WHERE id = ?').get(payment.loan_id)
+      if (loan && loan.status === 'closed') {
+        const acc = this.db.prepare('SELECT balance FROM finance_accounts WHERE id = ?').get(loan.account_id)
+        if (Math.abs(Number(acc?.balance) || 0) > 0.005) {
+          this.db.prepare("UPDATE fixed_asset_loans SET status = 'active', updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(loan.id)
+        }
+      }
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  deleteFixedAssetLoan(loanId) {
+    const loan = this.db.prepare('SELECT * FROM fixed_asset_loans WHERE id = ?').get(Number(loanId))
+    if (!loan) throw new Error('贷款不存在')
+    const payCount = this.db.prepare('SELECT COUNT(*) AS c FROM fixed_asset_loan_payments WHERE loan_id = ?').get(loan.id).c
+    if (payCount > 0) throw new Error('该贷款已有还款记录，不能直接删除')
+    const run = this.db.transaction(() => {
+      const disbTx = this.db.prepare("SELECT id, type, amount, account_id AS accountId, to_account_id AS toAccountId FROM finance_transactions WHERE source = '[fixed:loan-disbursement]' AND account_id = ?").get(loan.account_id)
+      const otherTx = this.db.prepare(`
+        SELECT COUNT(*) AS c FROM finance_transactions
+        WHERE (account_id = ? OR to_account_id = ?) AND id <> ?
+      `).get(loan.account_id, loan.account_id, disbTx ? disbTx.id : -1).c
+      if (otherTx > 0) throw new Error('该贷款账户还有关联流水，不能直接删除')
+      if (disbTx) {
+        this._financeApplyTxEffect(disbTx, -1)
+        this.db.prepare('DELETE FROM finance_transactions WHERE id = ?').run(disbTx.id)
+      }
+      this.db.prepare('DELETE FROM fixed_asset_loans WHERE id = ?').run(loan.id)
+      this.db.prepare("DELETE FROM finance_accounts WHERE id = ? AND type = 'loan'").run(loan.account_id)
+    })
+    run()
+    return this.listFixedAssetsData()
+  }
+
+  /* ══════════════ 投资独立台账 ══════════════ */
+
+  _investRound2(v) {
+    const n = Number(v) || 0
+    return Math.round((n + Number.EPSILON) * 100) / 100
+  }
+
+  _investRound6(v) {
+    const n = Number(v) || 0
+    return Math.round((n + Number.EPSILON) * 1e6) / 1e6
+  }
+
+  _investLocalNow(withSeconds = false) {
+    const d = new Date()
+    const pad = n => String(n).padStart(2, '0')
+    const base = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
+    return withSeconds ? `${base}:${pad(d.getSeconds())}` : base
+  }
+
+  _investToday() {
+    return this._investLocalNow().slice(0, 10)
+  }
+
+  _investGetAccount(accountId, requireInvest = false) {
+    const id = Number(accountId)
+    if (!id) throw new Error('请选择账户')
+    const account = this.db.prepare('SELECT id, name, type, balance, month_change AS monthChange FROM finance_accounts WHERE id = ?').get(id)
+    if (!account) throw new Error('账户不存在')
+    if (requireInvest && account.type !== 'invest') throw new Error('请选择投资账户')
+    return account
+  }
+
+  _investGetCashBalance(accountId) {
+    const row = this.db.prepare('SELECT cash_balance AS cashBalance FROM investment_accounts WHERE account_id = ?').get(Number(accountId))
+    return this._investRound2(row ? row.cashBalance : 0)
+  }
+
+  _investSetCashBalance(accountId, value) {
+    const id = Number(accountId)
+    const next = this._investRound2(value)
+    this.db.prepare(`
+      INSERT INTO investment_accounts (account_id, cash_balance, updated_at)
+      VALUES (?, ?, CURRENT_TIMESTAMP)
+      ON CONFLICT(account_id) DO UPDATE SET cash_balance = excluded.cash_balance, updated_at = CURRENT_TIMESTAMP
+    `).run(id, next)
+    return next
+  }
+
+  _investHoldingsValue(accountId) {
+    const row = this.db.prepare('SELECT COALESCE(SUM(shares * nav), 0) AS v FROM investment_holdings WHERE account_id = ?').get(Number(accountId))
+    return this._investRound2(row ? row.v : 0)
+  }
+
+  /* 投资账户余额 = 持仓市值合计 + 投资账户可用现金；市值变动直接同步到财务账户余额，不生成收支流水 */
+  _investSyncAccountBalance(accountId) {
+    const id = Number(accountId)
+    if (!id) return 0
+    const account = this.db.prepare('SELECT id, type, balance FROM finance_accounts WHERE id = ?').get(id)
+    if (!account) return 0
+    const target = this._investRound2(this._investHoldingsValue(id) + this._investGetCashBalance(id))
+    const delta = this._investRound2(target - (Number(account.balance) || 0))
+    if (Math.abs(delta) >= 0.005 || target !== Number(account.balance)) {
+      this.db.prepare('UPDATE finance_accounts SET balance = ?, month_change = month_change + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(target, delta, id)
+    }
+    return delta
+  }
+
+  /* 现金变动：普通账户直接改财务余额；投资账户计入其可用现金后再同步账户余额 */
+  _investApplyCashDelta(accountId, delta) {
+    const id = Number(accountId)
+    const d = this._investRound2(delta)
+    if (!id || !d) return 0
+    const account = this._investGetAccount(id)
+    if (account.type === 'invest') {
+      this._investSetCashBalance(id, this._investGetCashBalance(id) + d)
+      return this._investSyncAccountBalance(id)
+    }
+    this.db.prepare('UPDATE finance_accounts SET balance = balance + ?, month_change = month_change + ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(d, d, id)
+    return d
+  }
+
+  _investRecordValuation(source = 'manual', note = '', snapshotAt = '') {
+    const at = String(snapshotAt || '').trim() || this._investLocalNow()
+    const rows = this.db.prepare(`
+      SELECT h.id, h.account_id AS accountId, h.name, h.code, h.asset_class AS assetClass,
+        h.shares, h.nav, h.cost, a.name AS accountName
+      FROM investment_holdings h
+      JOIN finance_accounts a ON a.id = h.account_id
+      ORDER BY h.account_id, h.sort_order, h.id
+    `).all()
+    let totalValue = 0
+    let totalCost = 0
+    const details = rows.map(h => {
+      const shares = Number(h.shares) || 0
+      const nav = Number(h.nav) || 0
+      const cost = this._investRound2(h.cost)
+      const value = this._investRound2(shares * nav)
+      totalValue += value
+      totalCost += cost
+      return {
+        id: h.id, accountId: h.accountId, accountName: h.accountName,
+        name: h.name, code: h.code || '', assetClass: h.assetClass,
+        shares, nav, value, cost, pnl: this._investRound2(value - cost)
+      }
+    })
+    totalValue = this._investRound2(totalValue)
+    totalCost = this._investRound2(totalCost)
+    const floatPnl = this._investRound2(totalValue - totalCost)
+    const realizedRow = this.db.prepare('SELECT COALESCE(SUM(realized_pnl), 0) AS v FROM investment_trades').get()
+    const realizedPnl = this._investRound2(realizedRow ? realizedRow.v : 0)
+    const totalPnl = this._investRound2(floatPnl + realizedPnl)
+    const src = ['mcp', 'manual', 'auto'].includes(source) ? source : 'manual'
+    this.db.prepare(`
+      INSERT INTO investment_valuations
+        (snapshot_at, total_value, total_cost, float_pnl, realized_pnl, total_pnl, source, details_json, note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(at, totalValue, totalCost, floatPnl, realizedPnl, totalPnl, src, JSON.stringify(details), String(note || '').trim())
+    return { snapshotAt: at, totalValue, totalCost, floatPnl, realizedPnl, totalPnl, source: src, details }
+  }
+
+  _investXirr(trades, holdings, totalValue) {
+    const flows = []
+    const buyHoldingIds = new Set()
+    for (const t of trades) {
+      const date = String(t.date || '').slice(0, 10)
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue
+      const amount = Number(t.amount) || 0
+      const fee = Number(t.fee) || 0
+      if (t.type === 'buy') {
+        if (t.holding_id || t.holdingId) buyHoldingIds.add(t.holding_id || t.holdingId)
+        flows.push({ date, amount: -(amount + fee) })
+      } else if (t.type === 'sell') {
+        flows.push({ date, amount: amount - fee })
+      } else if (t.type === 'dividend') {
+        // 收益再投（无现金流出、份额增加）不构成现金流
+        const reinvested = Number(t.shares) > 0 && !t.cash_account_id
+        if (!reinvested) flows.push({ date, amount })
+      } else if (t.type === 'fee') {
+        flows.push({ date, amount: -amount })
+      } else if (t.type === 'transfer_in') {
+        flows.push({ date, amount: -amount })
+      } else if (t.type === 'transfer_out') {
+        flows.push({ date, amount })
+      }
+    }
+    for (const h of holdings) {
+      if (buyHoldingIds.has(h.id)) continue
+      const created = String(h.created_at || h.createdAt || '').slice(0, 10)
+      const date = /^\d{4}-\d{2}-\d{2}$/.test(created) ? created : this._investToday()
+      const cost = Number(h.cost) || 0
+      if (cost > 0) flows.push({ date, amount: -cost })
+    }
+    if (!flows.some(f => f.amount < 0) || totalValue <= 0) return null
+    const today = this._investToday()
+    flows.push({ date: today, amount: totalValue })
+    const start = flows.reduce((m, f) => (f.date < m ? f.date : m), flows[0].date)
+    const dayOf = d => Math.round((Date.parse(d + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000)
+    const npv = rate => flows.reduce((sum, f) => sum + f.amount / Math.pow(1 + rate, dayOf(f.date) / 365), 0)
+    let lo = -0.9999
+    let hi = 10
+    let fLo = npv(lo)
+    let fHi = npv(hi)
+    if (!Number.isFinite(fLo) || !Number.isFinite(fHi) || fLo * fHi > 0) return null
+    for (let i = 0; i < 80; i += 1) {
+      const mid = (lo + hi) / 2
+      const fMid = npv(mid)
+      if (Math.abs(fMid) < 1e-7) return mid
+      if (fLo * fMid <= 0) { hi = mid; fHi = fMid } else { lo = mid; fLo = fMid }
+    }
+    return (lo + hi) / 2
+  }
+
+  listInvestmentData() {
+    const cashRows = this.db.prepare('SELECT account_id AS accountId, cash_balance AS cashBalance FROM investment_accounts').all()
+    const cashMap = new Map(cashRows.map(r => [r.accountId, this._investRound2(r.cashBalance)]))
+    const accounts = this.db.prepare('SELECT id, name, type, glyph, balance, note, month_change AS monthChange FROM finance_accounts ORDER BY sort_order, id').all()
+      .map(a => ({ ...a, balance: Number(a.balance) || 0, monthChange: Number(a.monthChange) || 0, investCash: cashMap.get(a.id) || 0 }))
+
+    const holdingsRows = this.db.prepare(`
+      SELECT h.id, h.account_id AS accountId, a.name AS accountName, h.name, h.code,
+        h.asset_class AS assetClass, h.shares, h.nav, h.cost, h.note,
+        h.nav_updated_at AS navUpdatedAt, h.created_at AS createdAt, h.sort_order AS sortOrder,
+        COALESCE((SELECT SUM(t.realized_pnl) FROM investment_trades t WHERE t.holding_id = h.id), 0) AS realizedPnl
+      FROM investment_holdings h
+      JOIN finance_accounts a ON a.id = h.account_id
+      ORDER BY h.sort_order, h.id
+    `).all()
+    const holdings = holdingsRows.map(h => {
+      const shares = Number(h.shares) || 0
+      const nav = Number(h.nav) || 0
+      const cost = this._investRound2(h.cost)
+      const value = this._investRound2(shares * nav)
+      const pnl = this._investRound2(value - cost)
+      return {
+        id: h.id,
+        accountId: h.accountId,
+        accountName: h.accountName,
+        name: h.name,
+        code: h.code || '',
+        assetClass: h.assetClass || '股票类',
+        shares,
+        nav,
+        cost,
+        value,
+        pnl,
+        pnlRate: cost > 0 ? pnl / cost * 100 : null,
+        realizedPnl: this._investRound2(h.realizedPnl),
+        note: h.note || '',
+        navUpdatedAt: h.navUpdatedAt || '',
+        createdAt: h.createdAt || '',
+        sortOrder: h.sortOrder || 0
+      }
+    })
+
+    const trades = this.db.prepare(`
+      SELECT t.id, t.holding_id AS holdingId, t.account_id AS accountId, t.cash_account_id AS cashAccountId,
+        t.date, t.type, t.shares, t.nav, t.amount, t.fee, t.realized_pnl AS realizedPnl, t.cost_basis AS costBasis,
+        t.instrument_name AS instrumentName, t.instrument_code AS instrumentCode, t.asset_class AS assetClass,
+        t.note,
+        COALESCE(h.name, t.instrument_name, '') AS holdingName,
+        COALESCE(h.code, t.instrument_code, '') AS holdingCode,
+        COALESCE(a.name, '') AS accountName,
+        COALESCE(ca.name, '') AS cashAccountName
+      FROM investment_trades t
+      LEFT JOIN investment_holdings h ON h.id = t.holding_id
+      LEFT JOIN finance_accounts a ON a.id = t.account_id
+      LEFT JOIN finance_accounts ca ON ca.id = t.cash_account_id
+      ORDER BY t.date DESC, t.id DESC
+    `).all().map(t => ({
+      ...t,
+      shares: Number(t.shares) || 0,
+      nav: Number(t.nav) || 0,
+      amount: Number(t.amount) || 0,
+      fee: Number(t.fee) || 0,
+      realizedPnl: Number(t.realizedPnl) || 0,
+      costBasis: Number(t.costBasis) || 0
+    }))
+
+    const valuations = this.db.prepare(`
+      SELECT id, snapshot_at AS snapshotAt, total_value AS totalValue, total_cost AS totalCost,
+        float_pnl AS floatPnl, realized_pnl AS realizedPnl, total_pnl AS totalPnl,
+        source, details_json AS detailsJson, note
+      FROM investment_valuations
+      ORDER BY snapshot_at DESC, id DESC
+      LIMIT 240
+    `).all().map(v => {
+      let details = []
+      try { details = JSON.parse(v.detailsJson || '[]') } catch { details = [] }
+      return {
+        id: v.id, snapshotAt: v.snapshotAt, totalValue: Number(v.totalValue) || 0,
+        totalCost: Number(v.totalCost) || 0, floatPnl: Number(v.floatPnl) || 0,
+        realizedPnl: Number(v.realizedPnl) || 0, totalPnl: Number(v.totalPnl) || 0,
+        source: v.source || 'manual', details, note: v.note || ''
+      }
+    })
+
+    const totalValue = this._investRound2(holdings.reduce((s, h) => s + h.value, 0))
+    const totalCost = this._investRound2(holdings.reduce((s, h) => s + h.cost, 0))
+    const floatPnl = this._investRound2(totalValue - totalCost)
+    const realizedRaw = this.db.prepare('SELECT COALESCE(SUM(realized_pnl), 0) AS v FROM investment_trades').get()
+    const realizedPnl = this._investRound2(realizedRaw ? realizedRaw.v : 0)
+    const totalPnl = this._investRound2(floatPnl + realizedPnl)
+    const accountIds = new Set(holdings.map(h => h.accountId))
+    for (const a of accounts) {
+      if (a.type === 'invest' && (Math.abs(a.balance) > 0.005 || Math.abs(a.investCash) > 0.005)) accountIds.add(a.id)
+    }
+    const rawHoldings = this.db.prepare('SELECT id, account_id AS accountId, shares, nav, cost, created_at FROM investment_holdings').all()
+    const rawTrades = this.db.prepare('SELECT holding_id, type, date, amount, fee, shares, cash_account_id FROM investment_trades').all()
+    const xirr = this._investXirr(rawTrades, rawHoldings, totalValue)
+    const latestNavAt = holdings.reduce((m, h) => (h.navUpdatedAt > m ? h.navUpdatedAt : m), '')
+    const latestSnapshotAt = valuations.length ? valuations[0].snapshotAt : ''
+    const summary = {
+      totalValue,
+      totalCost,
+      floatPnl,
+      realizedPnl,
+      totalPnl,
+      returnRate: totalCost > 0 ? totalPnl / totalCost * 100 : null,
+      xirr: xirr == null ? null : xirr * 100,
+      holdingsCount: holdings.length,
+      accountCount: accountIds.size,
+      latestNavAt,
+      latestSnapshotAt
+    }
+    return { accounts, holdings, trades, valuations, summary, generatedAt: this._investLocalNow(true) }
+  }
+
+  createInvestmentHolding(data = {}) {
+    const account = this._investGetAccount(data.accountId, true)
+    const name = String(data.name || '').trim()
+    if (!name) throw new Error('请填写持仓名称')
+    const shares = Number(data.shares)
+    if (!Number.isFinite(shares) || shares <= 0) throw new Error('请输入正确的份额')
+    const nav = Number(data.nav)
+    if (!Number.isFinite(nav) || nav < 0) throw new Error('请输入正确的净值')
+    const costRaw = data.cost === undefined || data.cost === null || data.cost === '' ? this._investRound2(shares * nav) : Number(data.cost)
+    if (!Number.isFinite(costRaw) || costRaw < 0) throw new Error('请输入正确的成本')
+    const assetClass = String(data.assetClass || data.asset_class || '股票类').trim() || '股票类'
+    const navUpdatedAt = String(data.navUpdatedAt || data.nav_updated_at || '').trim() || this._investLocalNow()
+    const createdAt = String(data.createdAt || data.created_at || '').trim()
+    const maxOrder = this.db.prepare('SELECT COALESCE(MAX(sort_order), 0) AS m FROM investment_holdings').get().m
+    const run = this.db.transaction(() => {
+      if (createdAt) {
+        this.db.prepare(`
+          INSERT INTO investment_holdings
+            (account_id, name, code, asset_class, shares, nav, cost, note, nav_updated_at, sort_order, created_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(account.id, name, String(data.code || '').trim(), assetClass, shares, nav, this._investRound2(costRaw), String(data.note || '').trim(), navUpdatedAt, maxOrder + 1, createdAt)
+      } else {
+        this.db.prepare(`
+          INSERT INTO investment_holdings
+            (account_id, name, code, asset_class, shares, nav, cost, note, nav_updated_at, sort_order)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        `).run(account.id, name, String(data.code || '').trim(), assetClass, shares, nav, this._investRound2(costRaw), String(data.note || '').trim(), navUpdatedAt, maxOrder + 1)
+      }
+      this._investSyncAccountBalance(account.id)
+      this._investRecordValuation('manual', `新增持仓：${name}`)
+    })
+    run()
+    return this.listInvestmentData()
+  }
+
+  updateInvestmentHolding(id, data = {}) {
+    const current = this.db.prepare('SELECT * FROM investment_holdings WHERE id = ?').get(Number(id))
+    if (!current) throw new Error('持仓不存在')
+    const accountId = data.accountId !== undefined ? Number(data.accountId) : current.account_id
+    const account = this._investGetAccount(accountId, true)
+    const name = data.name !== undefined ? String(data.name || '').trim() : current.name
+    if (!name) throw new Error('请填写持仓名称')
+    const shares = data.shares !== undefined ? Number(data.shares) : Number(current.shares)
+    if (!Number.isFinite(shares) || shares <= 0) throw new Error('请输入正确的份额')
+    const nav = data.nav !== undefined ? Number(data.nav) : Number(current.nav)
+    if (!Number.isFinite(nav) || nav < 0) throw new Error('请输入正确的净值')
+    const cost = data.cost !== undefined ? Number(data.cost) : Number(current.cost)
+    if (!Number.isFinite(cost) || cost < 0) throw new Error('请输入正确的成本')
+    const code = data.code !== undefined ? String(data.code || '').trim() : (current.code || '')
+    const assetClass = data.assetClass !== undefined ? String(data.assetClass || '').trim() || '股票类' : (data.asset_class !== undefined ? String(data.asset_class || '').trim() || '股票类' : (current.asset_class || '股票类'))
+    const note = data.note !== undefined ? String(data.note || '').trim() : (current.note || '')
+    const navChanged = Math.abs(nav - Number(current.nav)) > 1e-9
+    const navUpdatedAt = data.navUpdatedAt !== undefined ? String(data.navUpdatedAt || '').trim() : (data.nav_updated_at !== undefined ? String(data.nav_updated_at || '').trim() : (navChanged ? this._investLocalNow() : (current.nav_updated_at || this._investLocalNow())))
+    const run = this.db.transaction(() => {
+      this.db.prepare(`
+        UPDATE investment_holdings
+        SET account_id = ?, name = ?, code = ?, asset_class = ?, shares = ?, nav = ?, cost = ?, note = ?, nav_updated_at = ?, updated_at = CURRENT_TIMESTAMP
+        WHERE id = ?
+      `).run(account.id, name, code, assetClass, shares, nav, this._investRound2(cost), note, navUpdatedAt || this._investLocalNow(), current.id)
+      this._investSyncAccountBalance(current.account_id)
+      if (account.id !== current.account_id) this._investSyncAccountBalance(account.id)
+      this._investRecordValuation('manual', `更新持仓：${name}${navChanged ? '（手动改净值）' : ''}`)
+    })
+    run()
+    return this.listInvestmentData()
+  }
+
+  deleteInvestmentHolding(id) {
+    const current = this.db.prepare('SELECT * FROM investment_holdings WHERE id = ?').get(Number(id))
+    if (!current) throw new Error('持仓不存在')
+    const run = this.db.transaction(() => {
+      this.db.prepare('DELETE FROM investment_holdings WHERE id = ?').run(current.id)
+      this._investSyncAccountBalance(current.account_id)
+      this._investRecordValuation('manual', `删除持仓：${current.name}`)
+    })
+    run()
+    return this.listInvestmentData()
+  }
+
+  syncInvestmentNavs(data = {}) {
+    const rawUpdates = Array.isArray(data.updates) ? data.updates : (Array.isArray(data.holdings) ? data.holdings : [])
+    if (!rawUpdates.length) throw new Error('没有需要更新的净值')
+    const source = ['mcp', 'manual', 'auto'].includes(data.source) ? data.source : 'manual'
+    const snapshotAt = String(data.snapshotAt || data.snapshot_at || '').trim() || this._investLocalNow()
+    const note = String(data.note || '').trim()
+    const run = this.db.transaction(() => {
+      const affected = new Set()
+      const applied = []
+      for (const item of rawUpdates) {
+        const holdingId = Number(item.holdingId ?? item.holding_id ?? item.id)
+        const nav = Number(item.nav ?? item.navValue)
+        if (!holdingId) throw new Error('缺少持仓 ID')
+        if (!Number.isFinite(nav) || nav < 0) throw new Error('净值必须是非负数字')
+        const holding = this.db.prepare('SELECT id, account_id AS accountId, name FROM investment_holdings WHERE id = ?').get(holdingId)
+        if (!holding) throw new Error(`持仓ID ${holdingId} 不存在`)
+        this.db.prepare('UPDATE investment_holdings SET nav = ?, nav_updated_at = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(nav, snapshotAt, holdingId)
+        affected.add(holding.accountId)
+        applied.push(`${holding.name} → ${nav}`)
+      }
+      for (const accountId of affected) this._investSyncAccountBalance(accountId)
+      this._investRecordValuation(source, note || `净值同步（${applied.length} 只）`, snapshotAt)
+    })
+    run()
+    return this.listInvestmentData()
+  }
+
+  _investInsertTrade(row) {
+    const res = this.db.prepare(`
+      INSERT INTO investment_trades
+        (holding_id, account_id, cash_account_id, date, type, shares, nav, amount, fee, realized_pnl, cost_basis,
+         instrument_name, instrument_code, asset_class, note)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      row.holdingId || null, row.accountId, row.cashAccountId || null, row.date, row.type,
+      this._investRound6(row.shares || 0), Number(row.nav) || 0, this._investRound2(row.amount || 0),
+      this._investRound2(row.fee || 0), this._investRound2(row.realizedPnl || 0), this._investRound2(row.costBasis || 0),
+      row.instrumentName || '', row.instrumentCode || '', row.assetClass || '', row.note || ''
+    )
+    return Number(res.lastInsertRowid)
+  }
+
+  createInvestmentTrade(data = {}) {
+    const type = String(data.type || 'buy')
+    if (!['buy', 'sell', 'dividend', 'fee', 'transfer_in', 'transfer_out'].includes(type)) throw new Error('不支持的投资交易类型')
+    const date = String(data.date || '').trim() || this._investToday()
+    const note = String(data.note || '').trim()
+    const fee = Math.max(0, Number(data.fee) || 0)
+    const rawHoldingId = Number(data.holdingId ?? data.holding_id ?? 0)
+    const rawCashAccountId = Number(data.cashAccountId ?? data.cash_account_id ?? 0)
+    const rawAccountId = Number(data.accountId ?? data.account_id ?? 0)
+    const skipCashFlow = Boolean(data.skipCashFlow ?? data.skip_cash_flow)
+    const reinvest = Boolean(data.reinvest ?? data.reinvested)
+    const now = this._investLocalNow()
+
+    const run = this.db.transaction(() => {
+      let holding = null
+      if (rawHoldingId) {
+        holding = this.db.prepare('SELECT * FROM investment_holdings WHERE id = ?').get(rawHoldingId)
+        if (!holding) throw new Error('持仓不存在')
+      }
+      const requireCashAccount = () => {
+        if (!rawCashAccountId) throw new Error('请选择资金账户')
+        return this._investGetAccount(rawCashAccountId)
+      }
+
+      if (type === 'buy') {
+        const shares = Number(data.shares)
+        const nav = Number(data.nav)
+        if (!Number.isFinite(shares) || shares <= 0) throw new Error('请输入正确的买入份额')
+        if (!Number.isFinite(nav) || nav <= 0) throw new Error('请输入正确的买入净值')
+        const amount = this._investRound2(shares * nav)
+        let accountId
+        if (holding) {
+          accountId = holding.account_id
+        } else {
+          const account = this._investGetAccount(rawAccountId, true)
+          accountId = account.id
+          const name = String(data.holdingName || data.holding_name || data.name || '').trim()
+          if (!name) throw new Error('请选择已有持仓，或填写新持仓名称')
+          const code = String(data.holdingCode || data.holding_code || data.code || '').trim()
+          const assetClass = String(data.assetClass || data.asset_class || '股票类').trim() || '股票类'
+          const res = this.db.prepare(`
+            INSERT INTO investment_holdings
+              (account_id, name, code, asset_class, shares, nav, cost, note, nav_updated_at, sort_order)
+            VALUES (?, ?, ?, ?, 0, ?, 0, '', ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM investment_holdings))
+          `).run(accountId, name, code, assetClass, nav, now)
+          holding = this.db.prepare('SELECT * FROM investment_holdings WHERE id = ?').get(Number(res.lastInsertRowid))
+        }
+        if (!skipCashFlow) requireCashAccount()
+        this.db.prepare(`
+          UPDATE investment_holdings
+          SET shares = shares + ?, cost = cost + ?, nav = ?, nav_updated_at = ?, updated_at = CURRENT_TIMESTAMP
+          WHERE id = ?
+        `).run(shares, this._investRound2(amount + fee), nav, now, holding.id)
+        if (!skipCashFlow) this._investApplyCashDelta(rawCashAccountId, -(amount + fee))
+        this._investSyncAccountBalance(accountId)
+        this._investInsertTrade({
+          holdingId: holding.id, accountId, cashAccountId: rawCashAccountId, date, type,
+          shares, nav, amount, fee, realizedPnl: 0, costBasis: amount + fee,
+          instrumentName: holding.name, instrumentCode: holding.code, assetClass: holding.asset_class, note
+        })
+        return
+      }
+
+      if (type === 'sell') {
+        if (!holding) throw new Error('请选择要卖出的持仓')
+        const shares = Number(data.shares)
+        const nav = Number(data.nav)
+        if (!Number.isFinite(shares) || shares <= 0) throw new Error('请输入正确的卖出份额')
+        if (shares > Number(holding.shares) + 1e-6) throw new Error(`卖出份额不能超过持有份额（${holding.shares}）`)
+        if (!Number.isFinite(nav) || nav <= 0) throw new Error('请输入正确的卖出净值')
+        if (!skipCashFlow) requireCashAccount()
+        const amount = this._investRound2(shares * nav)
+        const proceeds = this._investRound2(amount - fee)
+        const avgCost = Number(holding.shares) > 0 ? Number(holding.cost) / Number(holding.shares) : 0
+        const costBasis = this._investRound2(avgCost * shares)
+        const realized = this._investRound2(amount - fee - costBasis)
+        const remaining = this._investRound6(Number(holding.shares) - shares)
+        const newCost = Math.max(0, this._investRound2(Number(holding.cost) - costBasis))
+        if (remaining <= 1e-6) {
+          this.db.prepare('DELETE FROM investment_holdings WHERE id = ?').run(holding.id)
+        } else {
+          this.db.prepare(`
+            UPDATE investment_holdings
+            SET shares = ?, cost = ?, nav = ?, nav_updated_at = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).run(remaining, newCost, nav, now, holding.id)
+        }
+        if (!skipCashFlow) this._investApplyCashDelta(rawCashAccountId, proceeds)
+        this._investSyncAccountBalance(holding.account_id)
+        this._investInsertTrade({
+          holdingId: holding.id, accountId: holding.account_id, cashAccountId: rawCashAccountId, date, type,
+          shares, nav, amount, fee, realizedPnl: realized, costBasis,
+          instrumentName: holding.name, instrumentCode: holding.code, assetClass: holding.asset_class, note
+        })
+        return
+      }
+
+      if (type === 'dividend') {
+        if (reinvest) {
+          if (!holding) throw new Error('收益再投需要选择持仓')
+          const shares = Number(data.shares)
+          if (!Number.isFinite(shares) || shares <= 0) throw new Error('请输入正确的再投份额')
+          const nav = Number(data.nav) > 0 ? Number(data.nav) : (Number(holding.nav) > 0 ? Number(holding.nav) : 1)
+          const amount = Number(data.amount) > 0 ? this._investRound2(Number(data.amount)) : this._investRound2(shares * nav)
+          this.db.prepare(`
+            UPDATE investment_holdings
+            SET shares = shares + ?, nav = ?, nav_updated_at = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+          `).run(shares, nav, now, holding.id)
+          this._investSyncAccountBalance(holding.account_id)
+          this._investInsertTrade({
+            holdingId: holding.id, accountId: holding.account_id, cashAccountId: null, date, type,
+            shares, nav, amount, fee: 0, realizedPnl: 0, costBasis: 0,
+            instrumentName: holding.name, instrumentCode: holding.code, assetClass: holding.asset_class, note
+          })
+          return
+        }
+        const amount = Number(data.amount)
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error('请输入正确的分红金额')
+        if (!skipCashFlow) requireCashAccount()
+        let accountId
+        if (holding) accountId = holding.account_id
+        else {
+          const account = this._investGetAccount(rawAccountId, true)
+          accountId = account.id
+        }
+        if (!skipCashFlow) this._investApplyCashDelta(rawCashAccountId, amount)
+        this._investInsertTrade({
+          holdingId: holding ? holding.id : null, accountId, cashAccountId: rawCashAccountId, date, type,
+          shares: 0, nav: 0, amount, fee: 0, realizedPnl: amount, costBasis: 0,
+          instrumentName: holding ? holding.name : String(data.holdingName || data.holding_name || '投资收益'),
+          instrumentCode: holding ? holding.code : '',
+          assetClass: holding ? holding.asset_class : (String(data.assetClass || data.asset_class || '货币基金')),
+          note
+        })
+        return
+      }
+
+      if (type === 'fee') {
+        const amount = Number(data.amount ?? data.fee)
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error('请输入正确的手续费金额')
+        requireCashAccount()
+        let accountId
+        if (holding) accountId = holding.account_id
+        else if (rawAccountId) accountId = this._investGetAccount(rawAccountId, true).id
+        else {
+          const cash = this._investGetAccount(rawCashAccountId)
+          if (cash.type !== 'invest') throw new Error('请选择持仓或投资账户')
+          accountId = cash.id
+        }
+        this._investApplyCashDelta(rawCashAccountId, -amount)
+        this._investInsertTrade({
+          holdingId: holding ? holding.id : null, accountId, cashAccountId: rawCashAccountId, date, type,
+          shares: 0, nav: 0, amount, fee: 0, realizedPnl: -amount, costBasis: 0,
+          instrumentName: holding ? holding.name : '投资费用',
+          instrumentCode: holding ? holding.code : '',
+          assetClass: holding ? holding.asset_class : '',
+          note
+        })
+        return
+      }
+
+      if (type === 'transfer_in' || type === 'transfer_out') {
+        const amount = Number(data.amount)
+        if (!Number.isFinite(amount) || amount <= 0) throw new Error('请输入正确的划转金额')
+        const investAccount = this._investGetAccount(rawAccountId, true)
+        if (!rawCashAccountId) throw new Error('请选择资金账户')
+        if (rawCashAccountId === investAccount.id) throw new Error('资金账户不能与投资账户相同')
+        const cashAccount = this._investGetAccount(rawCashAccountId)
+        if (cashAccount.type === 'invest') throw new Error('资金账户需选择普通账户（银行卡 / 支付账户 / 现金）')
+        if (type === 'transfer_in') {
+          this._investApplyCashDelta(cashAccount.id, -amount)
+          this._investApplyCashDelta(investAccount.id, amount)
+        } else {
+          const available = this._investGetCashBalance(investAccount.id)
+          if (available + 0.005 < amount) throw new Error(`投资账户可用现金不足（当前 ¥${available.toFixed(2)}），请先记卖出或调整划转金额`)
+          this._investApplyCashDelta(investAccount.id, -amount)
+          this._investApplyCashDelta(cashAccount.id, amount)
+        }
+        this._investInsertTrade({
+          holdingId: null, accountId: investAccount.id, cashAccountId: cashAccount.id, date, type,
+          shares: 0, nav: 0, amount, fee: 0, realizedPnl: 0, costBasis: 0,
+          instrumentName: type === 'transfer_in' ? `${cashAccount.name} → ${investAccount.name}` : `${investAccount.name} → ${cashAccount.name}`,
+          instrumentCode: '', assetClass: '', note
+        })
+        return
+      }
+    })
+    run()
+    return this.listInvestmentData()
+  }
+
+  deleteInvestmentTrade(id) {
+    const trade = this.db.prepare('SELECT * FROM investment_trades WHERE id = ?').get(Number(id))
+    if (!trade) throw new Error('投资交易不存在')
+    const run = this.db.transaction(() => {
+      const amount = Number(trade.amount) || 0
+      const fee = Number(trade.fee) || 0
+      if (trade.type === 'buy') {
+        const holding = trade.holding_id ? this.db.prepare('SELECT * FROM investment_holdings WHERE id = ?').get(trade.holding_id) : null
+        if (!holding) throw new Error('无法删除：对应持仓已不存在，请用反向交易调整')
+        if (Number(holding.shares) + 1e-6 < Number(trade.shares)) throw new Error('无法删除：后续已卖出部分份额，请用反向交易调整')
+        const remaining = this._investRound6(Number(holding.shares) - Number(trade.shares))
+        const newCost = Math.max(0, this._investRound2(Number(holding.cost) - Number(trade.cost_basis || (amount + fee))))
+        if (remaining <= 1e-6) this.db.prepare('DELETE FROM investment_holdings WHERE id = ?').run(holding.id)
+        else this.db.prepare('UPDATE investment_holdings SET shares = ?, cost = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(remaining, newCost, holding.id)
+        if (trade.cash_account_id) this._investApplyCashDelta(trade.cash_account_id, amount + fee)
+        this._investSyncAccountBalance(trade.account_id)
+      } else if (trade.type === 'sell') {
+        const existing = trade.holding_id ? this.db.prepare('SELECT * FROM investment_holdings WHERE id = ?').get(trade.holding_id) : null
+        if (existing) {
+          this.db.prepare('UPDATE investment_holdings SET shares = ?, cost = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+            .run(this._investRound6(Number(existing.shares) + Number(trade.shares)), this._investRound2(Number(existing.cost) + Number(trade.cost_basis)), existing.id)
+        } else {
+          const res = this.db.prepare(`
+            INSERT INTO investment_holdings (account_id, name, code, asset_class, shares, nav, cost, note, nav_updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, '', ?)
+          `).run(trade.account_id, trade.instrument_name || '恢复持仓', trade.instrument_code || '', trade.asset_class || '股票类',
+            Number(trade.shares), Number(trade.nav) || 0, Number(trade.cost_basis) || 0, this._investLocalNow())
+          if (trade.holding_id) {
+            this.db.prepare('UPDATE investment_trades SET holding_id = ? WHERE holding_id = ?').run(Number(res.lastInsertRowid), trade.holding_id)
+          }
+        }
+        if (trade.cash_account_id) this._investApplyCashDelta(trade.cash_account_id, -(amount - fee))
+        this._investSyncAccountBalance(trade.account_id)
+      } else if (trade.type === 'dividend') {
+        if (trade.cash_account_id) this._investApplyCashDelta(trade.cash_account_id, -amount)
+      } else if (trade.type === 'fee') {
+        if (trade.cash_account_id) this._investApplyCashDelta(trade.cash_account_id, amount)
+      } else if (trade.type === 'transfer_in') {
+        if (trade.cash_account_id) this._investApplyCashDelta(trade.cash_account_id, amount)
+        const available = this._investGetCashBalance(trade.account_id)
+        if (available + 0.005 < amount) throw new Error('无法删除：投资账户现金已变动')
+        this._investApplyCashDelta(trade.account_id, -amount)
+      } else if (trade.type === 'transfer_out') {
+        this._investApplyCashDelta(trade.account_id, amount)
+        if (trade.cash_account_id) this._investApplyCashDelta(trade.cash_account_id, -amount)
+      }
+      this.db.prepare('DELETE FROM investment_trades WHERE id = ?').run(trade.id)
+    })
+    run()
+    return this.listInvestmentData()
+  }
+
+  createInvestmentValuationSnapshot(data = {}) {
+    const source = ['mcp', 'manual', 'auto'].includes(data.source) ? data.source : 'manual'
+    const snapshotAt = String(data.snapshotAt || data.snapshot_at || '').trim() || this._investLocalNow()
+    const note = String(data.note || '').trim()
+    this._investRecordValuation(source, note, snapshotAt)
+    return this.listInvestmentData()
+  }
+
+  listInvestmentNavHistory(code) {
+    const c = String(code || '').trim()
+    if (!c) return []
+    return this.db.prepare('SELECT date, nav FROM investment_nav_history WHERE code = ? ORDER BY date ASC').all(c)
+      .map(r => ({ date: r.date, nav: Number(r.nav) || 0 }))
+  }
+
+  upsertInvestmentNavHistory(code, rows = []) {
+    const c = String(code || '').trim()
+    if (!c || !Array.isArray(rows)) return 0
+    const stmt = this.db.prepare(`
+      INSERT INTO investment_nav_history (code, date, nav) VALUES (?, ?, ?)
+      ON CONFLICT(code, date) DO UPDATE SET nav = excluded.nav
+    `)
+    const run = this.db.transaction(() => {
+      let n = 0
+      for (const r of rows) {
+        const date = String(r.date || '').slice(0, 10)
+        const nav = Number(r.nav ?? r.value)
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(nav) || nav < 0) continue
+        stmt.run(c, date, nav)
+        n += 1
+      }
+      return n
+    })
+    return run()
   }
 
 }

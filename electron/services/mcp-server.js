@@ -11,9 +11,13 @@ const path = require('path')
 const { DatabaseService } = require('./database-service')
 const { grantBalatroReward } = require('./balatro-reward.cjs')
 const FIN_ACCOUNT_TYPE_LABELS = {
-  bank: '银行卡', payment: '支付账户', invest: '投资', cash: '现金', credit: '信用卡', other: '其他'
+  bank: '银行卡', payment: '支付账户', invest: '投资', cash: '现金', credit: '信用卡', other: '其他',
+  fixed: '固定资产', loan: '贷款负债'
 }
 const FIN_TX_TYPE_LABELS = { expense: '支出', income: '收入', transfer: '转账' }
+const INVEST_TRADE_TYPE_LABELS = {
+  buy: '买入', sell: '卖出', dividend: '分红', fee: '手续费', transfer_in: '转入', transfer_out: '转出'
+}
 
 // §19 Balatro 金币：MCP 路径（绕过渲染进程挂接点）的生产力事件在此补发奖励。
 // 静默兜底：发放失败绝不打断工具响应；发放成功在回复末尾附金币提示，方便业主感知。
@@ -1966,6 +1970,284 @@ class McpServerService {
           },
           required: ['payment']
         }
+      },
+      {
+        name: 'list_investment_holdings',
+        description: '列出投资持仓：ID、名称、代码、类型、所属投资账户、份额、最新净值、成本、市值、浮动盈亏、净值更新时间',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_investment_holding',
+        description: '新增一只投资持仓（基金/股票/货币基金等），会同步对应投资账户余额并记录快照',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            account: { type: 'string', description: '投资账户名称（type=invest）' },
+            account_id: { type: 'number', description: '投资账户ID，优先于 account' },
+            name: { type: 'string', description: '持仓名称，如「易方达沪深300ETF联接A」' },
+            code: { type: 'string', description: '基金代码/股票代码' },
+            asset_class: { type: 'string', description: '资产类型：股票类 / 混合型 / 黄金商品 / 货币基金 / 债券类 / 其他' },
+            shares: { type: 'number', description: '持有份额/股数' },
+            nav: { type: 'number', description: '最新净值/价格' },
+            cost: { type: 'number', description: '持仓成本；省略时按 shares*nav 计' },
+            note: { type: 'string', description: '备注' }
+          },
+          required: ['name', 'shares', 'nav']
+        }
+      },
+      {
+        name: 'update_investment_holding',
+        description: '修改投资持仓的名称、代码、类型、所属账户、份额、净值、成本或备注，未传字段保持原值',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            holding_id: { type: 'number', description: '持仓ID' },
+            account_id: { type: 'number', description: '新投资账户ID' },
+            name: { type: 'string', description: '新名称' },
+            code: { type: 'string', description: '新代码' },
+            asset_class: { type: 'string', description: '新资产类型' },
+            shares: { type: 'number', description: '新份额' },
+            nav: { type: 'number', description: '新净值' },
+            cost: { type: 'number', description: '新成本' },
+            note: { type: 'string', description: '新备注' }
+          },
+          required: ['holding_id']
+        }
+      },
+      {
+        name: 'delete_investment_holding',
+        description: '删除一只投资持仓，并同步投资账户余额与快照',
+        inputSchema: {
+          type: 'object',
+          properties: { holding_id: { type: 'number', description: '持仓ID' } },
+          required: ['holding_id']
+        }
+      },
+      {
+        name: 'sync_investment_navs',
+        description: '批量同步持仓最新净值（供 BongInvestor MCP 调用）：更新持仓净值/市值与投资账户余额，并写入一条净值快照；不生成财务收支流水',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            updates: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  holding_id: { type: 'number', description: '持仓ID' },
+                  code: { type: 'string', description: '基金/股票代码；holding_id 未给时按代码匹配' },
+                  name: { type: 'string', description: '持仓名称；holding_id 与 code 未给时按名称匹配' },
+                  nav: { type: 'number', description: '最新净值/价格' }
+                },
+                required: ['nav']
+              },
+              description: '待更新的持仓净值列表'
+            },
+            source: { type: 'string', enum: ['mcp', 'manual', 'auto'], description: '快照来源，默认 mcp' },
+            snapshot_at: { type: 'string', description: '快照时间 YYYY-MM-DD HH:mm，省略为当前时间' },
+            note: { type: 'string', description: '备注' }
+          },
+          required: ['updates']
+        }
+      },
+      {
+        name: 'list_investment_trades',
+        description: '查询投资交易记录（买入/卖出/分红/手续费/转入/转出），可按类型、日期范围、持仓过滤',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['buy', 'sell', 'dividend', 'fee', 'transfer_in', 'transfer_out'], description: '交易类型' },
+            from: { type: 'string', description: '开始日期 YYYY-MM-DD' },
+            to: { type: 'string', description: '结束日期 YYYY-MM-DD' },
+            holding: { type: 'string', description: '持仓名称或ID' },
+            limit: { type: 'number', description: '最多返回笔数，默认 100' }
+          }
+        }
+      },
+      {
+        name: 'create_investment_trade',
+        description: '记录一笔投资交易：买入/卖出/分红/手续费/转入/转出。买入可指定已有持仓，或传新持仓名称与投资账户自动建仓；资金账户会联动更新余额，不生成财务收支流水',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', enum: ['buy', 'sell', 'dividend', 'fee', 'transfer_in', 'transfer_out'], description: '交易类型' },
+            date: { type: 'string', description: '日期 YYYY-MM-DD，省略为今天' },
+            holding_id: { type: 'number', description: '持仓ID（买入/卖出/分红/手续费）' },
+            holding_name: { type: 'string', description: '新持仓名称（买入且未给 holding_id 时）' },
+            holding_code: { type: 'string', description: '新持仓代码' },
+            asset_class: { type: 'string', description: '新持仓资产类型' },
+            account_id: { type: 'number', description: '投资账户ID（转入/转出必填；买入新持仓时必填）' },
+            shares: { type: 'number', description: '份额/股数（买入、卖出）' },
+            nav: { type: 'number', description: '净值/价格（买入、卖出）' },
+            amount: { type: 'number', description: '金额（分红、手续费、转入、转出）' },
+            fee: { type: 'number', description: '手续费，默认 0' },
+            cash_account: { type: 'string', description: '资金账户名称（银行卡/支付账户/现金/投资账户）' },
+            cash_account_id: { type: 'number', description: '资金账户ID，优先于 cash_account' },
+            note: { type: 'string', description: '备注' }
+          },
+          required: ['type']
+        }
+      },
+      {
+        name: 'delete_investment_trade',
+        description: '删除一笔投资交易，并尽量回滚其对持仓、现金与账户余额的影响',
+        inputSchema: {
+          type: 'object',
+          properties: { trade_id: { type: 'number', description: '交易ID' } },
+          required: ['trade_id']
+        }
+      },
+      {
+        name: 'list_investment_valuations',
+        description: '列出投资净值快照历史（总市值、成本、浮动盈亏、已实现盈亏、来源）',
+        inputSchema: {
+          type: 'object',
+          properties: { limit: { type: 'number', description: '最多返回条数，默认 50' } }
+        }
+      },
+      {
+        name: 'get_investment_summary',
+        description: '获取投资汇总：总市值、持仓成本、浮动盈亏、已实现盈亏、累计收益、收益率、XIRR、持仓与账户概览',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'list_fixed_assets',
+        description: '列出固定资产台账：总览指标、资产明细（当前估值、购置成本、估值变动、历史重估记录）、贷款与还款记录。估值变动不计入日常收支。',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'get_fixed_assets_summary',
+        description: '获取固定资产汇总：固定资产总值、购置成本、累计估值变动、未偿贷款、固定资产净值、分类构成',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_fixed_asset',
+        description: '新增固定资产（房产/汽车/设备/其他）。可选关联购置扣款账户；不填则只登记资产，不扣减银行卡/支付宝（适用于消费流水里已记录大额支出）。',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: '资产名称，如 汽车、自住房' },
+            category: { type: 'string', enum: ['房产', '汽车', '设备', '其他'], description: '资产类别，默认 其他' },
+            usage: { type: 'string', enum: ['自用', '投资'], description: '用途，默认 自用' },
+            purchase_date: { type: 'string', description: '购置日期 YYYY-MM-DD' },
+            purchase_cost: { type: 'number', description: '购置成本' },
+            current_value: { type: 'number', description: '当前估值，省略则等于购置成本' },
+            purchase_account_id: { type: 'number', description: '可选：购置扣款账户 ID；填写后会生成账户互转，不记为消费' },
+            valuation_method: { type: 'string', enum: ['manual', 'straight_line'], description: '估值方式，默认 manual（手动重估）' },
+            note: { type: 'string', description: '备注（估值方式/来源等）' }
+          },
+          required: ['name']
+        }
+      },
+      {
+        name: 'update_fixed_asset',
+        description: '修改固定资产基础信息（名称、类别、用途、购置日期、购置成本、估值方式、备注）。修改当前估值请用 record_fixed_asset_valuation。',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            asset_id: { type: 'number', description: '固定资产 ID' },
+            name: { type: 'string' }, category: { type: 'string', enum: ['房产', '汽车', '设备', '其他'] },
+            usage: { type: 'string', enum: ['自用', '投资'] },
+            purchase_date: { type: 'string' }, purchase_cost: { type: 'number' },
+            valuation_method: { type: 'string', enum: ['manual', 'straight_line'] },
+            note: { type: 'string' }
+          },
+          required: ['asset_id']
+        }
+      },
+      {
+        name: 'record_fixed_asset_valuation',
+        description: '记录固定资产手动重估（如 AI 爬取二手车行情/房价后录入）。只调整资产当前估值和关联财务账户余额，不计入收入/支出；同时保存重估历史和涨跌额。',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            asset_id: { type: 'number', description: '固定资产 ID' },
+            value: { type: 'number', description: '新的当前估值' },
+            valued_at: { type: 'string', description: '重估日期 YYYY-MM-DD，默认今天' },
+            note: { type: 'string', description: '重估说明，如 来源网站/行情日期/估值依据' },
+            source: { type: 'string', enum: ['manual', 'auto', 'mcp', 'import'], description: '来源，默认 manual' }
+          },
+          required: ['asset_id', 'value']
+        }
+      },
+      {
+        name: 'dispose_fixed_asset',
+        description: '处置/卖出固定资产：清零资产账面价值，单独记录处置作价与处置损益（作价 - 账面价值），可选指定收款账户。处置损益不计入日常收支。',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            asset_id: { type: 'number', description: '固定资产 ID' },
+            disposed_at: { type: 'string', description: '处置日期 YYYY-MM-DD' },
+            proceeds: { type: 'number', description: '处置作价/卖出收款' },
+            disposal_account_id: { type: 'number', description: '可选：收款入账账户 ID' },
+            note: { type: 'string', description: '处置备注' }
+          },
+          required: ['asset_id', 'proceeds']
+        }
+      },
+      {
+        name: 'list_fixed_asset_loans',
+        description: '列出贷款负债：未偿本金、原始本金、利率、期限、关联资产与每次还款明细',
+        inputSchema: { type: 'object', properties: {} }
+      },
+      {
+        name: 'create_fixed_asset_loan',
+        description: '新建贷款（房贷/车贷等），自动生成负债账户，余额为负的未偿本金。可选放款入账账户：填写则同时给该账户加余额；不填则仅记负债（如直接支付给卖方）。',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', description: '贷款名称，如 房贷' },
+            principal: { type: 'number', description: '贷款本金' },
+            asset_id: { type: 'number', description: '可选：关联的固定资产 ID' },
+            start_date: { type: 'string', description: '起始日期 YYYY-MM-DD' },
+            term_months: { type: 'number', description: '期限（月）' },
+            annual_rate: { type: 'number', description: '年利率（%），如 3.1' },
+            disbursement_account_id: { type: 'number', description: '可选：放款到账账户 ID' },
+            account_name: { type: 'string', description: '可选：负债账户名称，默认「贷款名（负债）」' },
+            note: { type: 'string' }
+          },
+          required: ['name', 'principal']
+        }
+      },
+      {
+        name: 'update_fixed_asset_loan',
+        description: '修改贷款基础信息（名称、关联资产、起始日期、期限、年利率、备注）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            loan_id: { type: 'number' }, name: { type: 'string' }, asset_id: { type: 'number' },
+            start_date: { type: 'string' }, term_months: { type: 'number' }, annual_rate: { type: 'number' }, note: { type: 'string' }
+          },
+          required: ['loan_id']
+        }
+      },
+      {
+        name: 'delete_fixed_asset_loan',
+        description: '删除尚未还款的贷款并撤销其负债账户（如有放款流水会一并回滚）',
+        inputSchema: { type: 'object', properties: { loan_id: { type: 'number' } }, required: ['loan_id'] }
+      },
+      {
+        name: 'record_fixed_asset_loan_payment',
+        description: '记录贷款还款，月供自动拆成「本金转账（减少负债，不计消费）」和「利息支出（计入支出）」。可分别传 principal/interest；都不传时按年利率估算当月利息并拆分。',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            loan_id: { type: 'number', description: '贷款 ID' },
+            amount: { type: 'number', description: '总还款金额（本金 + 利息）' },
+            principal: { type: 'number', description: '本金部分；省略则用总额减利息' },
+            interest: { type: 'number', description: '利息部分；省略则用总额减本金' },
+            date: { type: 'string', description: '还款日期 YYYY-MM-DD' },
+            account_id: { type: 'number', description: '还款扣款账户 ID（银行卡/支付账户等）' },
+            interest_category: { type: 'string', description: '利息计入的支出分类，默认「其他」' },
+            note: { type: 'string' }
+          },
+          required: ['loan_id', 'amount', 'account_id']
+        }
+      },
+      {
+        name: 'delete_fixed_asset_loan_payment',
+        description: '删除一笔贷款还款记录，并回滚本金转账与利息支出流水',
+        inputSchema: { type: 'object', properties: { payment_id: { type: 'number' } }, required: ['payment_id'] }
       }
     ]
   }
@@ -2010,6 +2292,85 @@ class McpServerService {
     return acct
   }
 
+  resolveInvestmentAccount(data, id, name) {
+    if (id !== undefined && id !== null && String(id).trim() !== '') {
+      const acct = data.accounts.find(a => a.id === Number(id))
+      if (!acct) throw new Error(`账户ID ${id} 不存在`)
+      if (acct.type !== 'invest') throw new Error(`账户「${acct.name}」不是投资账户`)
+      return acct
+    }
+    const label = String(name || '').trim()
+    if (!label) throw new Error('请提供投资账户名称或账户ID')
+    const acct = data.accounts.find(a => a.name === label)
+    if (!acct) throw new Error(`账户「${label}」不存在`)
+    if (acct.type !== 'invest') throw new Error(`账户「${label}」不是投资账户`)
+    return acct
+  }
+
+  resolveInvestmentCashAccount(data, id, name) {
+    if (id !== undefined && id !== null && String(id).trim() !== '') {
+      const acct = data.accounts.find(a => a.id === Number(id))
+      if (!acct) throw new Error(`账户ID ${id} 不存在`)
+      return acct
+    }
+    const label = String(name || '').trim()
+    if (!label) return null
+    const acct = data.accounts.find(a => a.name === label)
+    if (!acct) throw new Error(`账户「${label}」不存在`)
+    return acct
+  }
+
+  resolveInvestmentHolding(data, { id, code, name } = {}) {
+    if (id !== undefined && id !== null && String(id).trim() !== '') {
+      const h = data.holdings.find(x => x.id === Number(id))
+      if (!h) throw new Error(`持仓ID ${id} 不存在`)
+      return h
+    }
+    if (code !== undefined && code !== null && String(code).trim() !== '') {
+      const c = String(code).trim()
+      const matches = data.holdings.filter(h => String(h.code || '').trim() === c)
+      if (matches.length === 1) return matches[0]
+      if (!matches.length) throw new Error(`代码「${c}」没有对应持仓`)
+      throw new Error(`代码「${c}」对应多只持仓，请改传 holding_id`)
+    }
+    if (name !== undefined && name !== null && String(name).trim() !== '') {
+      const n = String(name).trim()
+      const matches = data.holdings.filter(h => h.name === n)
+      if (matches.length === 1) return matches[0]
+      if (!matches.length) throw new Error(`持仓「${n}」不存在`)
+      throw new Error(`名称「${n}」对应多只持仓，请改传 holding_id`)
+    }
+    return null
+  }
+
+  formatInvestmentHoldingLine(h) {
+    const pnlRate = h.pnlRate == null ? '-' : `${h.pnlRate >= 0 ? '+' : ''}${h.pnlRate.toFixed(2)}%`
+    return `ID:${h.id} | ${h.name}${h.code ? `(${h.code})` : ''} | ${h.assetClass} | 账户:${h.accountName} | 份额:${h.shares} | 净值:${h.nav} | 成本:¥${(Number(h.cost) || 0).toFixed(2)} | 市值:¥${(Number(h.value) || 0).toFixed(2)} | 浮动盈亏:${h.pnl >= 0 ? '+' : ''}¥${(Number(h.pnl) || 0).toFixed(2)} (${pnlRate}) | 净值更新:${h.navUpdatedAt || '-'}${h.note ? ` | ${h.note}` : ''}`
+  }
+
+  formatFixedAssetLine(a) {
+    const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+    const rate = a.valuationChangeRate == null ? '-' : `${a.valuationChangeRate >= 0 ? '+' : ''}${a.valuationChangeRate.toFixed(2)}%`
+    const status = a.status === 'active' ? '使用中' : '已处置'
+    if (a.status !== 'active') {
+      return `ID:${a.id} | ${a.name} | ${a.category} · ${a.usage} | ${status} | 购置 ${a.purchaseDate || '-'} | 成本 ${fmt(a.purchaseCost)} | 处置日 ${String(a.disposedAt || '').slice(0, 10) || '-'} | 作价 ${fmt(a.disposalProceeds)} | 处置损益 ${a.disposalGainLoss >= 0 ? '+' : ''}${fmt(a.disposalGainLoss)}${a.disposalNote ? ` | ${a.disposalNote}` : ''}`
+    }
+    return `ID:${a.id} | ${a.name} | ${a.category} · ${a.usage} | ${status} | 当前估值 ${fmt(a.currentValue)} | 购置成本 ${fmt(a.purchaseCost)} | 估值变动 ${a.valuationChange >= 0 ? '+' : ''}${fmt(a.valuationChange)} (${rate}) | 购置日 ${a.purchaseDate || '-'} | 关联账户:${a.accountName}${a.note ? ` | ${a.note}` : ''}`
+  }
+
+  formatFixedLoanLine(l) {
+    const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+    return `ID:${l.id} | ${l.name} | 负债账户:${l.accountName} | 未偿本金 ${fmt(l.outstanding)} / 原始本金 ${fmt(l.principal)} | 年利率 ${l.annualRate ? `${l.annualRate}%` : '-'} | 期限 ${l.termMonths ? `${l.termMonths}个月` : '-'} | 起始 ${l.startDate || '-'} | 关联资产:${l.assetName || '-'} | 状态:${l.status === 'closed' || l.outstanding <= 0.005 ? '已结清' : '还款中'}${l.note ? ` | ${l.note}` : ''}`
+  }
+
+  formatInvestmentTradeLine(t) {
+    const sharePart = t.shares ? ` | 份额:${t.shares} | 净值:${t.nav}` : ''
+    const feePart = t.fee ? ` | 费用:¥${t.fee.toFixed(2)}` : ''
+    const realizedPart = t.type === 'sell' || t.type === 'dividend' || t.type === 'fee'
+      ? ` | 已实现:${t.realizedPnl >= 0 ? '+' : ''}¥${t.realizedPnl.toFixed(2)}` : ''
+    return `ID:${t.id} | ${t.date} | ${INVEST_TRADE_TYPE_LABELS[t.type] || t.type} | ${t.holdingName || '-'} | 账户:${t.accountName || '-'}${sharePart} | 金额:¥${(Number(t.amount) || 0).toFixed(2)}${feePart}${realizedPart}${t.cashAccountName ? ` | 资金账户:${t.cashAccountName}` : ''}${t.note ? ` | ${t.note}` : ''}`
+  }
+
   resolveFinanceTagIds(data, tags) {
     const arr = Array.isArray(tags)
       ? tags
@@ -2050,7 +2411,11 @@ class McpServerService {
     const currentMonth = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`
     const month = args.month ? String(args.month) : (!args.year ? currentMonth : null)
     const year = args.year ? String(args.year) : null
-    let rows = data.transactions.slice()
+    const excludedAcctIds = new Set(data.accounts.filter(a => ['invest', 'fixed', 'loan'].includes(a.type)).map(a => a.id))
+    let rows = data.transactions.filter(t =>
+      t.category !== '投资' && t.category !== '投资收入' && t.category !== '资产折旧' &&
+      !excludedAcctIds.has(t.accountId) && !excludedAcctIds.has(t.toAccountId)
+    )
     if (month) rows = rows.filter(t => String(t.date || '').startsWith(month))
     else if (year) rows = rows.filter(t => String(t.date || '').startsWith(year))
 
@@ -3525,7 +3890,11 @@ class McpServerService {
         const data = this.dbService.listFinanceData()
         const acctName = new Map(data.accounts.map(a => [a.id, a.name]))
         const tagName = new Map(data.tags.map(t => [t.id, t.name]))
-        let rows = data.transactions.slice()
+        const investAcctIds = new Set(data.accounts.filter(a => a.type === 'invest').map(a => a.id))
+        let rows = data.transactions.filter(t =>
+          t.category !== '投资' && t.category !== '投资收入' &&
+          !investAcctIds.has(t.accountId) && !investAcctIds.has(t.toAccountId)
+        )
         if (args.month) rows = rows.filter(t => String(t.date || '').startsWith(String(args.month)))
         if (args.from) rows = rows.filter(t => String(t.date || '') >= String(args.from))
         if (args.to) rows = rows.filter(t => String(t.date || '') <= String(args.to))
@@ -3667,6 +4036,329 @@ class McpServerService {
         if (!result.account) return `未命中账户映射：${result.note}`
         const rule = result.matchedRule
         return `账户: ${result.account} | 命中规则: ID:${rule.id} | ${rule.matchType}:${rule.pattern} → ${rule.target}${result.note ? ` | ${result.note}` : ''}`
+      }
+
+      case 'list_investment_holdings': {
+        const data = this.dbService.listInvestmentData()
+        if (!data.holdings.length) return '暂无投资持仓'
+        const { summary } = data
+        const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+        const head = `总市值 ${fmt(summary.totalValue)} | 成本 ${fmt(summary.totalCost)} | 浮动 ${summary.floatPnl >= 0 ? '+' : ''}${fmt(summary.floatPnl)} | 已实现 ${summary.realizedPnl >= 0 ? '+' : ''}${fmt(summary.realizedPnl)} | 累计收益 ${summary.totalPnl >= 0 ? '+' : ''}${fmt(summary.totalPnl)}${summary.returnRate == null ? '' : ` (${summary.returnRate >= 0 ? '+' : ''}${summary.returnRate.toFixed(2)}%)`}`
+        return head + '\n' + data.holdings.map(h => this.formatInvestmentHoldingLine(h)).join('\n')
+      }
+
+      case 'create_investment_holding': {
+        const data = this.dbService.listInvestmentData()
+        const acct = this.resolveInvestmentAccount(data, args.account_id, args.account)
+        const next = this.dbService.createInvestmentHolding({
+          accountId: acct.id, name: args.name, code: args.code, assetClass: args.asset_class,
+          shares: args.shares, nav: args.nav, cost: args.cost, note: args.note, navUpdatedAt: args.nav_updated_at
+        })
+        const h = next.holdings.reduce((m, x) => (!m || x.id > m.id ? x : m), null)
+        return `已新增持仓：${this.formatInvestmentHoldingLine(h)}\n账户余额已同步：${acct.name} → ¥${(next.accounts.find(a => a.id === acct.id)?.balance || 0).toFixed(2)}`
+      }
+
+      case 'update_investment_holding': {
+        const data = this.dbService.listInvestmentData()
+        const current = data.holdings.find(h => h.id === Number(args.holding_id))
+        if (!current) throw new Error(`持仓ID ${args.holding_id} 不存在`)
+        const next = this.dbService.updateInvestmentHolding(current.id, {
+          accountId: args.account_id !== undefined ? args.account_id : current.accountId,
+          name: args.name !== undefined ? args.name : current.name,
+          code: args.code !== undefined ? args.code : current.code,
+          assetClass: args.asset_class !== undefined ? args.asset_class : current.assetClass,
+          shares: args.shares !== undefined ? args.shares : current.shares,
+          nav: args.nav !== undefined ? args.nav : current.nav,
+          cost: args.cost !== undefined ? args.cost : current.cost,
+          note: args.note !== undefined ? args.note : current.note
+        })
+        const updated = next.holdings.find(h => h.id === current.id)
+        return `已更新持仓：${this.formatInvestmentHoldingLine(updated)}`
+      }
+
+      case 'delete_investment_holding': {
+        const data = this.dbService.listInvestmentData()
+        const current = data.holdings.find(h => h.id === Number(args.holding_id))
+        if (!current) throw new Error(`持仓ID ${args.holding_id} 不存在`)
+        this.dbService.deleteInvestmentHolding(current.id)
+        return `已删除持仓：${current.name}（ID: ${current.id}），账户余额与快照已同步`
+      }
+
+      case 'sync_investment_navs': {
+        const data = this.dbService.listInvestmentData()
+        const updates = (Array.isArray(args.updates) ? args.updates : []).map(item => {
+          const h = this.resolveInvestmentHolding(data, { id: item.holding_id ?? item.id, code: item.code, name: item.name })
+          if (!h) throw new Error('每条更新需提供 holding_id / code / name 之一')
+          return { holdingId: h.id, nav: item.nav }
+        })
+        if (!updates.length) throw new Error('updates 不能为空')
+        const beforeTotal = data.summary.totalValue
+        const beforeBalances = new Map(data.accounts.map(a => [a.id, a.balance]))
+        const next = this.dbService.syncInvestmentNavs({
+          updates, source: args.source || 'mcp', snapshotAt: args.snapshot_at, note: args.note
+        })
+        const lines = updates.map(u => {
+          const h = next.holdings.find(x => x.id === u.holdingId)
+          return h ? this.formatInvestmentHoldingLine(h) : `ID:${u.holdingId} → ${u.nav}`
+        })
+        const delta = next.summary.totalValue - beforeTotal
+        const changedAccounts = next.accounts
+          .filter(a => a.type === 'invest' && Math.abs(a.balance - (beforeBalances.get(a.id) || 0)) >= 0.005)
+          .map(a => `${a.name} → ¥${a.balance.toFixed(2)}`)
+        const latest = next.valuations[0]
+        return `已同步 ${updates.length} 只持仓净值，生成快照 ${latest ? latest.snapshotAt : ''}\n${lines.join('\n')}\n总市值：¥${next.summary.totalValue.toFixed(2)}（${delta >= 0 ? '+' : ''}¥${delta.toFixed(2)}）${changedAccounts.length ? `\n投资账户余额：${changedAccounts.join('；')}` : ''}\n未生成财务收支流水。`
+      }
+
+      case 'list_investment_trades': {
+        const data = this.dbService.listInvestmentData()
+        let rows = data.trades.slice()
+        if (args.type) rows = rows.filter(t => t.type === args.type)
+        if (args.from) rows = rows.filter(t => String(t.date) >= String(args.from))
+        if (args.to) rows = rows.filter(t => String(t.date) <= String(args.to))
+        if (args.holding !== undefined && args.holding !== null && String(args.holding).trim() !== '') {
+          const q = String(args.holding).trim()
+          rows = rows.filter(t => String(t.holdingId) === q || t.holdingName === q || t.holdingCode === q)
+        }
+        const limitRaw = Number(args.limit)
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(500, Math.floor(limitRaw)) : 100
+        const shown = rows.slice(0, limit)
+        if (!rows.length) return '暂无投资交易记录'
+        const head = rows.length > shown.length ? `共 ${rows.length} 笔，显示最近 ${shown.length} 笔` : `共 ${rows.length} 笔`
+        return head + '\n' + shown.map(t => this.formatInvestmentTradeLine(t)).join('\n')
+      }
+
+      case 'create_investment_trade': {
+        const data = this.dbService.listInvestmentData()
+        const cash = this.resolveInvestmentCashAccount(data, args.cash_account_id, args.cash_account)
+        let holdingId = args.holding_id
+        if (holdingId === undefined && args.holding_name) {
+          // 买入新持仓由数据库层直接创建
+        } else if (holdingId !== undefined) {
+          holdingId = this.resolveInvestmentHolding(data, { id: holdingId }).id
+        }
+        let accountId = args.account_id !== undefined ? Number(args.account_id) : undefined
+        if (accountId !== undefined) accountId = this.resolveInvestmentAccount(data, accountId).id
+        else if (args.account) accountId = this.resolveInvestmentAccount(data, undefined, args.account).id
+        if (!holdingId && !accountId && args.holding_name) {
+          // 若只给了 holding_name，仍需要 account_id / account
+          throw new Error('买入新持仓需提供投资账户 account 或 account_id')
+        }
+        const next = this.dbService.createInvestmentTrade({
+          type: args.type, date: args.date, holdingId, accountId,
+          holdingName: args.holding_name, holdingCode: args.holding_code, assetClass: args.asset_class,
+          shares: args.shares, nav: args.nav, amount: args.amount, fee: args.fee,
+          cashAccountId: cash ? cash.id : undefined, note: args.note
+        })
+        const created = next.trades.reduce((m, t) => (!m || t.id > m.id ? t : m), null)
+        return `已记录投资交易：${this.formatInvestmentTradeLine(created)}`
+      }
+
+      case 'delete_investment_trade': {
+        const data = this.dbService.listInvestmentData()
+        const current = data.trades.find(t => t.id === Number(args.trade_id))
+        if (!current) throw new Error(`投资交易ID ${args.trade_id} 不存在`)
+        this.dbService.deleteInvestmentTrade(current.id)
+        return `已删除投资交易：${this.formatInvestmentTradeLine(current)}`
+      }
+
+      case 'list_investment_valuations': {
+        const data = this.dbService.listInvestmentData()
+        if (!data.valuations.length) return '暂无投资净值快照'
+        const limitRaw = Number(args.limit)
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(240, Math.floor(limitRaw)) : 50
+        return data.valuations.slice(0, limit).map(v =>
+          `${v.snapshotAt} | 总市值:¥${v.totalValue.toFixed(2)} | 成本:¥${v.totalCost.toFixed(2)} | 浮动:${v.floatPnl >= 0 ? '+' : ''}¥${v.floatPnl.toFixed(2)} | 已实现:${v.realizedPnl >= 0 ? '+' : ''}¥${v.realizedPnl.toFixed(2)} | 来源:${v.source}${v.note ? ` | ${v.note}` : ''}`
+        ).join('\n')
+      }
+
+      case 'get_investment_summary': {
+        const data = this.dbService.listInvestmentData()
+        const s = data.summary
+        const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+        const lines = [
+          '投资汇总',
+          `总市值: ${fmt(s.totalValue)}（${s.holdingsCount} 只持仓 · ${s.accountCount} 个账户）`,
+          `持仓成本: ${fmt(s.totalCost)}`,
+          `浮动盈亏: ${s.floatPnl >= 0 ? '+' : ''}${fmt(s.floatPnl)}`,
+          `已实现盈亏: ${s.realizedPnl >= 0 ? '+' : ''}${fmt(s.realizedPnl)}`,
+          `累计收益: ${s.totalPnl >= 0 ? '+' : ''}${fmt(s.totalPnl)}${s.returnRate == null ? '' : `（${s.returnRate >= 0 ? '+' : ''}${s.returnRate.toFixed(2)}%）`}`,
+          `年化 XIRR: ${s.xirr == null ? '—' : `${s.xirr.toFixed(2)}%`}`,
+          `最新净值更新: ${s.latestNavAt || '-'}`,
+          `备注: 投资独立核算，不计入财务支出、收入与结余；账户余额已联动调整。`
+        ]
+        if (data.holdings.length) {
+          lines.push('')
+          lines.push('持仓明细:')
+          lines.push(...data.holdings.map(h => '  ' + this.formatInvestmentHoldingLine(h)))
+        }
+        const investAccounts = data.accounts.filter(a => a.type === 'invest')
+        if (investAccounts.length) {
+          lines.push('')
+          lines.push('投资账户余额:')
+          lines.push(...investAccounts.map(a => `  ID:${a.id} | ${a.name} | ${fmt(a.balance)}${a.investCash ? `（可用现金 ${fmt(a.investCash)}）` : ''}`))
+        }
+        return lines.join('\n')
+      }
+
+      case 'list_fixed_assets': {
+        const data = this.dbService.listFixedAssetsData()
+        const s = data.summary
+        const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+        const lines = [
+          `固定资产总值: ${fmt(s.totalValue)}（${s.activeCount} 项使用中 · ${s.disposedCount} 项已处置）`,
+          `购置成本: ${fmt(s.totalCost)} | 累计估值变动: ${s.totalValueChange >= 0 ? '+' : ''}${fmt(s.totalValueChange)}${s.totalValueChangeRate == null ? '' : `（${s.totalValueChangeRate >= 0 ? '+' : ''}${s.totalValueChangeRate.toFixed(2)}%）`}`,
+          `未偿贷款: ${fmt(s.totalLoansOutstanding)}（${s.loanCount} 笔） | 固定资产净值: ${fmt(s.netValue)}`,
+          `备注: 固定资产购置、重估、折旧与处置均不计入日常收支；估值变化直接联动财务账户余额。`
+        ]
+        if (!data.assets.length) lines.push('暂无固定资产')
+        else {
+          lines.push('')
+          lines.push('固定资产明细:')
+          lines.push(...data.assets.map(a => '  ' + this.formatFixedAssetLine(a)))
+          const recent = data.assets.flatMap(a => a.valuations.map(v => ({ ...v, assetName: a.name })))
+            .sort((x, y) => String(y.valuedAt).localeCompare(String(x.valuedAt))).slice(0, 12)
+          if (recent.length) {
+            lines.push('')
+            lines.push('最近重估记录:')
+            for (const v of recent) {
+              lines.push(`  ${String(v.valuedAt).slice(0, 10)} | ${v.assetName} | ${fmt(v.previousValue)} → ${fmt(v.value)} | 变动 ${v.changeAmount >= 0 ? '+' : ''}${fmt(v.changeAmount)} | ${v.source}${v.note ? ` | ${v.note}` : ''}`)
+            }
+          }
+        }
+        if (data.loans.length) {
+          lines.push('')
+          lines.push('贷款负债:')
+          lines.push(...data.loans.map(l => '  ' + this.formatFixedLoanLine(l)))
+        }
+        return lines.join('\n')
+      }
+
+      case 'get_fixed_assets_summary': {
+        const s = this.dbService.listFixedAssetsData().summary
+        const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+        const lines = [
+          '固定资产汇总',
+          `固定资产总值: ${fmt(s.totalValue)}（${s.activeCount} 项使用中）`,
+          `购置成本: ${fmt(s.totalCost)}`,
+          `累计估值变动: ${s.totalValueChange >= 0 ? '+' : ''}${fmt(s.totalValueChange)}${s.totalValueChangeRate == null ? '' : `（${s.totalValueChangeRate >= 0 ? '+' : ''}${s.totalValueChangeRate.toFixed(2)}%）`}`,
+          `未偿贷款: ${fmt(s.totalLoansOutstanding)}（${s.loanCount} 笔）`,
+          `固定资产净值: ${fmt(s.netValue)}`,
+          `已处置资产处置损益: ${s.totalDisposalGainLoss >= 0 ? '+' : ''}${fmt(s.totalDisposalGainLoss)}`,
+          `分类构成: ${s.categories.length ? s.categories.map(c => `${c.name} ${fmt(c.value)} (${c.pc.toFixed(1)}%)`).join('、') : '无'}`
+        ]
+        return lines.join('\n')
+      }
+
+      case 'create_fixed_asset': {
+        const next = this.dbService.createFixedAsset({
+          name: args.name, category: args.category, usage: args.usage,
+          purchaseDate: args.purchase_date, purchaseCost: args.purchase_cost, currentValue: args.current_value,
+          purchaseAccountId: args.purchase_account_id, valuationMethod: args.valuation_method, note: args.note
+        })
+        const created = next.assets.reduce((m, a) => (!m || a.id > m.id ? a : m), null)
+        return `已新增固定资产：${this.formatFixedAssetLine(created)}\n财务账户余额已联动：${created.accountName} → ¥${(Number(created.accountBalance) || 0).toFixed(2)}`
+      }
+
+      case 'update_fixed_asset': {
+        const data = this.dbService.listFixedAssetsData()
+        const current = data.assets.find(a => a.id === Number(args.asset_id))
+        if (!current) throw new Error(`固定资产ID ${args.asset_id} 不存在`)
+        const next = this.dbService.updateFixedAsset(current.id, {
+          name: args.name, category: args.category, usage: args.usage,
+          purchaseDate: args.purchase_date, purchaseCost: args.purchase_cost,
+          valuationMethod: args.valuation_method, note: args.note
+        })
+        const updated = next.assets.find(a => a.id === current.id)
+        return `已更新固定资产：${this.formatFixedAssetLine(updated)}`
+      }
+
+      case 'record_fixed_asset_valuation': {
+        const data = this.dbService.listFixedAssetsData()
+        const current = data.assets.find(a => a.id === Number(args.asset_id))
+        if (!current) throw new Error(`固定资产ID ${args.asset_id} 不存在`)
+        const before = current.currentValue
+        const next = this.dbService.recordFixedAssetValuation(current.id, {
+          value: args.value, valuedAt: args.valued_at, note: args.note, source: args.source || 'mcp'
+        })
+        const updated = next.assets.find(a => a.id === current.id)
+        const diff = updated.currentValue - before
+        const valNote = args.note || (diff >= 0 ? '手动重估上调' : '手动重估下调')
+        return `已记录重估：${updated.name} | ¥${before.toFixed(2)} → ¥${updated.currentValue.toFixed(2)} | 本次变动 ${diff >= 0 ? '+' : ''}¥${diff.toFixed(2)}\n说明: ${valNote}\n仅调整资产估值和账户余额，不计入收入/支出。`
+      }
+
+      case 'dispose_fixed_asset': {
+        const data = this.dbService.listFixedAssetsData()
+        const current = data.assets.find(a => a.id === Number(args.asset_id))
+        if (!current) throw new Error(`固定资产ID ${args.asset_id} 不存在`)
+        const next = this.dbService.disposeFixedAsset(current.id, {
+          disposedAt: args.disposed_at, proceeds: args.proceeds,
+          disposalAccountId: args.disposal_account_id, note: args.note
+        })
+        const updated = next.assets.find(a => a.id === current.id)
+        return `已处置固定资产：${updated.name}\n账面价值已清零（原 ¥${current.currentValue.toFixed(2)}） | 处置作价 ¥${updated.disposalProceeds.toFixed(2)} | 处置损益 ${updated.disposalGainLoss >= 0 ? '+' : ''}¥${updated.disposalGainLoss.toFixed(2)}${updated.disposalAccountName ? ` | 收款账户: ${updated.disposalAccountName}` : ''}\n处置损益单独记录，不计入日常收支。`
+      }
+
+      case 'list_fixed_asset_loans': {
+        const data = this.dbService.listFixedAssetsData()
+        if (!data.loans.length) return '暂无贷款'
+        const fmt = v => `¥${(Number(v) || 0).toFixed(2)}`
+        return data.loans.map(l => {
+          const payments = l.payments.length
+            ? '\n    还款: ' + l.payments.map(p => `${p.date} 总额 ${fmt(p.amount)}（本金 ${fmt(p.principal)} + 利息 ${fmt(p.interest)}，账户:${p.accountName || '-'}${p.interestCategory ? `，利息分类:${p.interestCategory}` : ''}）`).join('；')
+            : ''
+          return this.formatFixedLoanLine(l) + payments
+        }).join('\n')
+      }
+
+      case 'create_fixed_asset_loan': {
+        const next = this.dbService.createFixedAssetLoan({
+          name: args.name, principal: args.principal, assetId: args.asset_id,
+          startDate: args.start_date, termMonths: args.term_months, annualRate: args.annual_rate,
+          disbursementAccountId: args.disbursement_account_id, accountName: args.account_name, note: args.note
+        })
+        const created = next.loans.reduce((m, l) => (!m || l.id > m.id ? l : m), null)
+        return `已新增贷款：${this.formatFixedLoanLine(created)}\n已生成负债账户「${created.accountName}」，余额 ¥${(Number(next.accounts.find(a => a.id === created.accountId)?.balance) || 0).toFixed(2)}`
+      }
+
+      case 'update_fixed_asset_loan': {
+        const data = this.dbService.listFixedAssetsData()
+        const current = data.loans.find(l => l.id === Number(args.loan_id))
+        if (!current) throw new Error(`贷款ID ${args.loan_id} 不存在`)
+        const next = this.dbService.updateFixedAssetLoan(current.id, {
+          name: args.name, assetId: args.asset_id, startDate: args.start_date,
+          termMonths: args.term_months, annualRate: args.annual_rate, note: args.note
+        })
+        return `已更新贷款：${this.formatFixedLoanLine(next.loans.find(l => l.id === current.id))}`
+      }
+
+      case 'delete_fixed_asset_loan': {
+        const data = this.dbService.listFixedAssetsData()
+        const current = data.loans.find(l => l.id === Number(args.loan_id))
+        if (!current) throw new Error(`贷款ID ${args.loan_id} 不存在`)
+        this.dbService.deleteFixedAssetLoan(current.id)
+        return `已删除贷款：${current.name}（ID: ${current.id}），负债账户已同步撤销`
+      }
+
+      case 'record_fixed_asset_loan_payment': {
+        const data = this.dbService.listFixedAssetsData()
+        const current = data.loans.find(l => l.id === Number(args.loan_id))
+        if (!current) throw new Error(`贷款ID ${args.loan_id} 不存在`)
+        const next = this.dbService.recordFixedAssetLoanPayment(current.id, {
+          amount: args.amount, principal: args.principal, interest: args.interest,
+          date: args.date, accountId: args.account_id, interestCategory: args.interest_category, note: args.note
+        })
+        const updated = next.loans.find(l => l.id === current.id)
+        const payment = updated.payments.reduce((m, p) => (!m || p.id > m.id ? p : m), null)
+        return `已记录还款：${updated.name} | ${payment.date} | 总额 ¥${payment.amount.toFixed(2)} = 本金 ¥${payment.principal.toFixed(2)} + 利息 ¥${payment.interest.toFixed(2)}（利息分类: ${payment.interestCategory}）\n剩余未偿本金: ¥${updated.outstanding.toFixed(2)}${updated.outstanding <= 0.005 ? '（已结清）' : ''}\n本金部分为负债减少不计消费；利息已计入支出。`
+      }
+
+      case 'delete_fixed_asset_loan_payment': {
+        const data = this.dbService.listFixedAssetsData()
+        const target = data.loans.flatMap(l => l.payments).find(p => p.id === Number(args.payment_id))
+        if (!target) throw new Error(`还款记录ID ${args.payment_id} 不存在`)
+        const next = this.dbService.deleteFixedAssetLoanPayment(target.id)
+        const loan = next.loans.find(l => l.id === target.loanId)
+        return `已删除还款记录：${loan ? loan.name : ''} | ${target.date} ¥${target.amount.toFixed(2)}，已回滚本金转账与利息支出流水`
       }
 
       default:

@@ -266,4 +266,25 @@ onBeforeUnmount(() => {
   .wi-orb { animation: none; }
   .wi-ld, .wi-ld * { animation-play-state: paused !important; }
 }
+
+/* ── bencho-ui · compact working pill ── */
+.bp-kimi-working {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  padding: 0 11px 0 9px;
+  border-radius: 999px;
+  background: var(--surface, #f7f7f6);
+  color: var(--ink-3, #5c5b56);
+  font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.bp-kimi-working.idle { background: transparent; padding: 0; }
+.wi-orb { width: 16px; height: 16px; color: var(--ink-2, #3c3b37); }
+.wi-css-slot { width: 16px; height: 16px; color: var(--ink-2, #3c3b37); font-size: 16px; }
+.wi-bot { transform: scale(.78); transform-origin: center; --bot-body: var(--ink-3, #5c5b56); }
+.wi-time { margin-left: 1px; color: var(--ink-5, #85847e); font: 9.5px var(--font-mono, 'SFMono-Regular', Menlo, monospace); font-variant-numeric: tabular-nums; }
+.wi-label { color: var(--ink-3, #5c5b56); font-size: 11px; font-weight: 500; }
 </style>

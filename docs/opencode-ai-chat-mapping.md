@@ -1,6 +1,6 @@
 # BongMaster OpenCode AI 对话模块映射
 
-> 最后更新：2026-12-17（已同步 BongProject 12:43–12:51 的修复：steer 投递（session.inbox.delivered）后活跃 turn 切到该用户消息、steer 回执区分“已插入未读/模型已读”、KimiWorkingIndicator 轮播类名冲突、KimiSideChat 语音按钮样式类名冲突。BongProject 12:45 main.js 的多内核会话路由在 BongMaster 单 OpenCode 内核下不适用；此前已同步 11:28–11:29 草稿归属修复、10:32 内核过期 active prompt/steer 收敛修复等）
+> 最后更新：2026-12-17（已同步 BongProject 14:29 的 AiChatView 滚动修复：stickBottom / keepThreadPinned 用 ResizeObserver 保持贴底、restoreThreadPosition 支持 running 会话落到底部并支持用户滚动/点击打断恢复、sessionIsRunning 判定、打开会话/激活恢复位置；并修复 BongMaster 因 Bootstrap `kbd` 样式导致斜杠菜单快捷键显示为黑块的问题。此前已同步 12:43–12:51 steer 投递/回执与样式类名修复、11:28–11:29 草稿归属修复、10:32 内核修复等）
 >
 > 本文档用于从 BongProject 同步 OpenCode AI 对话界面模块到 BongMaster。以后 BongProject 更新 AI 对话时，先对照本文档做 diff，再按"合并方式"快速搬运，不要整目录覆写。
 

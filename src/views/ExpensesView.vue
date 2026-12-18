@@ -169,7 +169,7 @@
               @pointercancel="chartAt = null; chartWas = null"
               @pointerleave="onChartLeave"
             >
-              <span class="stb-base2" :style="{ top: chartLayout.CH + 'px' }"></span>
+              <span class="stb-base2"></span>
               <div
                 v-for="(col, i) in chartLayout.cols"
                 :key="i"
@@ -194,7 +194,7 @@
                 class="stb-ring2"
                 :style="{
                   width: (chartLayout.bw + 8).toFixed(2) + 'px',
-                  height: (chartLayout.CH + 8) + 'px',
+                  height: (chartLayout.PLOT_H + 8) + 'px',
                   transform: `translate(${chartRing.x.toFixed(2)}px, -4px)`
                 }"
               ></span>
@@ -259,9 +259,12 @@
                   v-for="(row, index) in rows"
                   :key="row.id"
                   class="row-wrap enter"
-                  :class="{ open: expandedId === row.id && detailOpen, removing: removingId === row.id }"
+                  :class="{ open: expandedId === row.id && detailOpen, removing: removingId === row.id, 'drop-target': dropTargetId === row.id }"
                   :style="{ '--i': index }"
                   @contextmenu.prevent="openContext($event, row)"
+                  @dragover="onDragOver($event, row)"
+                  @dragleave="onDragLeave($event, row)"
+                  @drop.stop.prevent="onDrop($event, row)"
                 >
                   <div class="ledger-row" @click="toggleExpand(row)">
                     <div class="row-date">{{ String(row.spent_on || '').slice(5) }}</div>
@@ -334,6 +337,17 @@
                                 <svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/></svg>
                                 <span class="nm" :title="r.original_filename">{{ r.original_filename || r.name }}</span>
                                 <span class="sz">{{ formatFileSize(r.file_size) }}</span>
+                                <button
+                                  v-if="r.id"
+                                  type="button"
+                                  class="receipt-del"
+                                  title="删除凭证"
+                                  aria-label="删除凭证"
+                                  :disabled="deletingReceiptId === r.id"
+                                  @click.stop="removeReceipt(r)"
+                                >
+                                  <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                </button>
                               </div>
                             </template>
                             <div v-else style="font-size:11px;color:var(--ink-5);padding:4px 0 8px">还没有凭证，可拖拽文件或点下方上传。</div>
@@ -343,8 +357,8 @@
                             :class="{ drag: dropTargetId === row.id }"
                             @click.stop="uploadTo(row)"
                             @dragover="onDragOver($event, row)"
-                            @dragleave="onDragLeave(row)"
-                            @drop.stop="onDrop($event, row)"
+                            @dragleave="onDragLeave($event, row)"
+                            @drop.stop.prevent="onDrop($event, row)"
                           >
                             <span>拖拽凭证到这里，或</span>
                             <button type="button" @click.stop="uploadTo(row)">上传凭证</button>
@@ -428,7 +442,8 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, reactive, ref, watch } from 'vue'
+defineOptions({ name: 'ExpensesView' })
 import { useRouter } from 'vue-router'
 import { useExpenseStore } from '@stores/expense-store'
 import { useUndoStore } from '@stores/undo-store'
@@ -704,6 +719,7 @@ const fundDialogOpen = ref(false)
 const fundEditId = ref(null)
 const dropTargetId = ref(null)
 const uploadingId = ref(null)
+const deletingReceiptId = ref(null)
 const context = reactive({ show: false, x: 0, y: 0, item: null })
 let exportTimer = 0
 const toasts = reactive([])
@@ -737,6 +753,20 @@ const openReceipt = async receipt => {
     const res = await window.electronAPI.openExpenseReceipt(receipt.id)
     if (res && res.success === false) pushToast(res.error || '无法打开凭证')
   } catch (err) { pushToast(err.message || '无法打开凭证') }
+}
+const removeReceipt = async receipt => {
+  if (!receipt?.id || deletingReceiptId.value) return
+  deletingReceiptId.value = receipt.id
+  store.error = ''
+  try {
+    await store.removeReceipt(receipt.id)
+    playExpenseSound('tick', { volume: 0.26 })
+    pushToast(`已删除凭证「${receipt.original_filename || receipt.name || ''}」`, 'trash')
+  } catch (err) {
+    store.error = err.message || '删除凭证失败'
+  } finally {
+    deletingReceiptId.value = null
+  }
 }
 const openEdit = row => {
   editing.value = store.items.find(item => item.id === row.id) || row
@@ -828,10 +858,15 @@ const onDragOver = (event, row) => {
   event.dataTransfer.dropEffect = 'copy'
   if (dropTargetId.value !== row.id) dropTargetId.value = row.id
 }
-const onDragLeave = row => { if (dropTargetId.value === row.id) dropTargetId.value = null }
+const onDragLeave = (event, row) => {
+  const next = event?.relatedTarget
+  if (next && event.currentTarget?.contains?.(next)) return
+  if (dropTargetId.value === row.id) dropTargetId.value = null
+}
 const onDrop = async (event, row) => {
   event.preventDefault()
   dropTargetId.value = null
+  if (!row || uploadingId.value) return
   const files = [...(event.dataTransfer?.files || [])]
   if (!files.length) return
   uploadingId.value = row.id
@@ -999,17 +1034,18 @@ const createAction = key => {
 }
 
 /* ── Stacked bars 图表 ── */
-const chartWeekEnd = (() => {
+const CHART_WEEK_MS = 7 * 86400000
+const chartWeekStart = (() => {
   const now = new Date()
   const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())
   const mondayOffset = (new Date(todayUtc).getUTCDay() + 6) % 7
   return todayUtc - mondayOffset * 86400000
 })()
 const CHART_WEEKS = Array.from({ length: 52 }, (_, i) => {
-  const end = chartWeekEnd - (51 - i) * 7 * 86400000
-  const d = new Date(end)
-  const short = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`
-  return { label: `${short} 当周`, short, endMs: end }
+  const start = chartWeekStart - (51 - i) * CHART_WEEK_MS
+  const d = new Date(start)
+  const md = `${d.getUTCMonth() + 1}/${d.getUTCDate()}`
+  return { label: `${md} 当周`, short: `${d.getUTCFullYear()}/${md}`, startMs: start, endMs: start + CHART_WEEK_MS }
 })
 const chartMode = ref('amount')
 const chartAt = ref(null)
@@ -1038,24 +1074,23 @@ const chartData = computed(() => {
   const isCount = chartMode.value === 'count'
   const valsByWeek = CHART_WEEKS.map(() => [0, 0, 0, 0])
   const statusIdx = { '已到账': 0, '审批中': 1, '待提交': 2, '待凭证': 2, '已退回': 3 }
+  const firstStart = CHART_WEEKS[0].startMs
   for (const it of store.items) {
     const raw = String(it.spent_on || '').slice(0, 10)
     if (!raw) continue
     const ms = Date.parse(`${raw}T00:00:00Z`)
     if (Number.isNaN(ms)) continue
-    for (let i = 0; i < CHART_WEEKS.length; i++) {
-      const end = CHART_WEEKS[i].endMs
-      if (ms <= end && ms > end - 7 * 86400000) {
-        const k = statusIdx[it.status]
-        if (k !== undefined) valsByWeek[i][k] += isCount ? 1 : (Number(it.amount) || 0)
-        break
-      }
-    }
+    const idx = Math.floor((ms - firstStart) / CHART_WEEK_MS)
+    if (idx < 0 || idx >= CHART_WEEKS.length) continue
+    const k = statusIdx[it.status]
+    if (k === undefined) continue
+    valsByWeek[idx][k] += isCount ? 1 : (Number(it.amount) || 0)
   }
   return CHART_WEEKS.map((w, i) => ({ label: w.label, short: w.short, vals: valsByWeek[i] }))
 })
 const chartLayout = computed(() => {
   const CW = Math.max(260, chartWidth.value || 760)
+  const PLOT_H = 96
   const CH = 84
   const data = chartData.value
   const n = data.length
@@ -1063,19 +1098,22 @@ const chartLayout = computed(() => {
   const bw = (CW - gap * (n - 1)) / n
   const totals = data.map(d => d.vals.reduce((s, v) => s + v, 0))
   const maxT = Math.max(1, ...totals)
-  const scale = (CH - 4) / maxT
+  const maxSegs = data.reduce((m, d) => Math.max(m, d.vals.filter(v => v > 0).length), 0)
+  const stackGap = 2
+  const scale = Math.max(0.0001, (CH - 4 - Math.max(0, maxSegs - 1) * stackGap) / maxT)
   const cols = data.map((d, i) => {
     let y = 0
     const segs = d.vals.map(v => {
-      const h = v > 0 ? Math.max(2, v * scale) : 0
+      if (!(v > 0)) return { bottom: y, h: 0 }
+      const h = Math.max(2, v * scale)
       const s = { bottom: y, h }
-      if (h > 0) y += h + 2
+      y += h + stackGap
       return s
     })
     return { left: i * (bw + gap), width: bw, segs }
   })
   const total = totals.reduce((s, v) => s + v, 0)
-  return { CW, CH, gap, bw, n, cols, totals, total, scale }
+  return { CW, PLOT_H, CH, gap, bw, n, cols, totals, total, scale }
 })
 const chartHeadline = computed(() => {
   const total = chartLayout.value.total
@@ -1093,8 +1131,12 @@ const setChartMode = mode => {
 const chartPick = event => {
   const b = chartPlotRef.value?.getBoundingClientRect()
   if (!b || !b.width) return null
-  const i = Math.floor(((event.clientX - b.left) / b.width) * 52)
-  return clamp(i, 0, 51)
+  const L = chartLayout.value
+  const pitch = L.bw + L.gap
+  if (pitch <= 0) return null
+  const x = clamp(event.clientX - b.left, 0, b.width)
+  const i = Math.round((x - L.bw / 2) / pitch)
+  return clamp(i, 0, L.n - 1)
 }
 const updateChartScrub = idx => {
   if (idx === null || idx < 0 || idx >= 52) {
@@ -1212,7 +1254,18 @@ const onPullUp = () => {
 }
 
 /* ── 生命周期 / 全局事件 ── */
+let pageActive = true
+onActivated(() => {
+  pageActive = true
+  nextTick(() => {
+    measureCreate()
+    if (chartPlotRef.value) chartWidth.value = chartPlotRef.value.clientWidth || 760
+    updateChartThumb()
+  })
+})
+onDeactivated(() => { pageActive = false })
 const onGlobalKeydown = event => {
+  if (!pageActive) return
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault()
     openSeek()
@@ -1428,9 +1481,20 @@ onBeforeUnmount(() => {
   .rows { padding-bottom: 4px; }
   .row-wrap { position: relative; border-bottom: 1px solid var(--line-soft); }
   .row-wrap:last-child { border-bottom: 0; }
-  .ledger-row { padding: 10px 20px; cursor: pointer; transition: background .15s ease; }
+  .ledger-row { position: relative; padding: 10px 20px; cursor: pointer; transition: background .15s ease; }
   .ledger-row:hover { background: #fafafa; }
   .row-wrap.open .ledger-row { background: #fbfbfa; }
+  .row-wrap.drop-target .ledger-row { background: var(--surface); }
+  .row-wrap.drop-target .ledger-row::before {
+    content: '松开上传凭证'; position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    z-index: 3; padding: 4px 12px; border-radius: 999px; background: var(--ink); color: #fff;
+    font-size: 11.5px; font-weight: 500; line-height: 1.45; white-space: nowrap;
+    box-shadow: 0 6px 18px rgba(23,24,26,.18); pointer-events: none;
+  }
+  .row-wrap.drop-target .ledger-row::after {
+    content: ''; position: absolute; inset: 4px 10px; z-index: 2; border-radius: 12px;
+    border: 1.5px dashed var(--ink); pointer-events: none;
+  }
   .row-wrap.enter { animation: rowIn .42s cubic-bezier(.22,1,.36,1) both; animation-delay: calc(var(--i,0) * 24ms); }
   @keyframes chartPop { from { opacity: 0; transform: translateY(.18em); filter: blur(2px); } to { opacity: 1; transform: none; filter: blur(0); } }
   @keyframes rowIn { from { opacity: 0; transform: translateY(7px); } to { opacity: 1; transform: none; } }
@@ -1529,6 +1593,11 @@ onBeforeUnmount(() => {
   .receipt-item svg { width: 14px; height: 14px; stroke: var(--ink-4); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
   .receipt-item .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
   .receipt-item .sz { color: var(--ink-5); font-size: 10.5px; flex: none; }
+  .receipt-item .receipt-del { width: 22px; height: 22px; padding: 0; margin-right: -4px; border: 0; border-radius: 6px; background: none; color: var(--ink-5); display: inline-grid; place-items: center; flex: none; cursor: pointer; transition: background .15s ease, color .15s ease, opacity .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1); }
+  .receipt-item .receipt-del:hover { background: #fdf1ee; color: var(--ember); }
+  .receipt-item .receipt-del:active { transform: scale(.86); }
+  .receipt-item .receipt-del:disabled { opacity: .35; cursor: default; }
+  .receipt-item .receipt-del svg { width: 12px; height: 12px; stroke: currentColor; stroke-width: 2.1; }
   .dropzone { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 8px; border: 1.5px dashed var(--pane-edge-strong); border-radius: 12px; color: var(--ink-5); font-size: 11px; text-align: center; transition: border-color .2s, background .2s, transform .2s cubic-bezier(.34,1.56,.64,1); }
   .dropzone.drag { border-color: var(--ink); background: #fff; color: var(--ink-2); transform: scale(1.015); }
   .dropzone button { border: 0; background: none; padding: 0; color: var(--ink-2); font-size: 11.5px; text-decoration: underline; text-underline-offset: 2px; }
@@ -1550,7 +1619,7 @@ onBeforeUnmount(() => {
   .stb-plot2 { position: relative; height: 96px; margin-top: 8px; cursor: crosshair; touch-action: none; }
   .stb-col2 { position: absolute; top: 0; bottom: 0; }
   .stb-bar2 { position: absolute; left: 0; right: 0; border-radius: 2.5px; background: var(--c); transition: height .62s cubic-bezier(.22,1,.36,1) calc(var(--i) * 6ms), bottom .62s cubic-bezier(.22,1,.36,1) calc(var(--i) * 6ms), background-color .16s ease; }
-  .stb-base2 { position: absolute; left: 0; right: 0; height: 1px; background: rgba(23,24,26,.12); }
+  .stb-base2 { position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: rgba(23,24,26,.12); pointer-events: none; }
   .stb-ring2 { position: absolute; top: 0; left: 0; border: 1.5px solid var(--ink-4); border-radius: 5.5px; opacity: 0; pointer-events: none; transition: opacity .16s ease; }
   .chart-card[data-scrub] .stb-ring2 { opacity: 1; }
   .chart-card[data-scrub] .stb-col2:not([data-on]) .stb-bar2 { background-color: color-mix(in srgb, var(--c) 36%, #fff); }

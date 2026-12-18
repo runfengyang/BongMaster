@@ -145,13 +145,38 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteFinanceTransaction: (id) => ipcRenderer.invoke('finance:deleteTransaction', id),
   createFinanceAccount: (data) => ipcRenderer.invoke('finance:createAccount', data),
   updateFinanceAccount: (id, data) => ipcRenderer.invoke('finance:updateAccount', id, data),
-  deleteFinanceAccount: (id) => ipcRenderer.invoke('finance:deleteAccount', id),
+  deleteFinanceAccount: (id, options) => ipcRenderer.invoke('finance:deleteAccount', id, options || {}),
   createFinanceCategory: (data) => ipcRenderer.invoke('finance:createCategory', data),
   updateFinanceCategory: (kind, oldName, data) => ipcRenderer.invoke('finance:updateCategory', kind, oldName, data),
   deleteFinanceCategory: (data) => ipcRenderer.invoke('finance:deleteCategory', data),
   createFinanceTag: (data) => ipcRenderer.invoke('finance:createTag', data),
   updateFinanceTag: (id, data) => ipcRenderer.invoke('finance:updateTag', id, data),
   deleteFinanceTag: (id) => ipcRenderer.invoke('finance:deleteTag', id),
+
+  // ===== 投资独立台账 =====
+  getInvestmentData: () => ipcRenderer.invoke('investment:getData'),
+  createInvestmentHolding: (data) => ipcRenderer.invoke('investment:createHolding', data),
+  updateInvestmentHolding: (id, data) => ipcRenderer.invoke('investment:updateHolding', id, data),
+  deleteInvestmentHolding: (id) => ipcRenderer.invoke('investment:deleteHolding', id),
+  syncInvestmentNavs: (data) => ipcRenderer.invoke('investment:syncNavs', data),
+  createInvestmentTrade: (data) => ipcRenderer.invoke('investment:createTrade', data),
+  deleteInvestmentTrade: (id) => ipcRenderer.invoke('investment:deleteTrade', id),
+  recordInvestmentValuation: (data) => ipcRenderer.invoke('investment:recordValuation', data),
+  getInvestmentNavHistory: (code, options) => ipcRenderer.invoke('investment:navHistory', code, options || {}),
+
+  // ===== 固定资产与贷款台账 =====
+  getFixedAssetsData: () => ipcRenderer.invoke('fixedAssets:getData'),
+  createFixedAsset: (data) => ipcRenderer.invoke('fixedAssets:createAsset', data),
+  updateFixedAsset: (id, data) => ipcRenderer.invoke('fixedAssets:updateAsset', id, data),
+  deleteFixedAsset: (id) => ipcRenderer.invoke('fixedAssets:deleteAsset', id),
+  recordFixedAssetValuation: (assetId, data) => ipcRenderer.invoke('fixedAssets:recordValuation', assetId, data),
+  disposeFixedAsset: (assetId, data) => ipcRenderer.invoke('fixedAssets:disposeAsset', assetId, data),
+  createFixedAssetLoan: (data) => ipcRenderer.invoke('fixedAssets:createLoan', data),
+  updateFixedAssetLoan: (id, data) => ipcRenderer.invoke('fixedAssets:updateLoan', id, data),
+  deleteFixedAssetLoan: (id) => ipcRenderer.invoke('fixedAssets:deleteLoan', id),
+  recordFixedAssetLoanPayment: (loanId, data) => ipcRenderer.invoke('fixedAssets:recordLoanPayment', loanId, data),
+  deleteFixedAssetLoanPayment: (paymentId) => ipcRenderer.invoke('fixedAssets:deleteLoanPayment', paymentId),
+
   onFinanceChanged: (callback) => {
     const listener = () => callback()
     ipcRenderer.on('finance:changed', listener)
