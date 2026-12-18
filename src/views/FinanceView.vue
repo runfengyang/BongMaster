@@ -211,21 +211,47 @@
             </div>
             </div>
 
-            <div class="card accounts-card">
+            <div class="card spending-card income-card flip-card" id="income-card" data-side="front">
+            <div class="spending-flip" id="income-flip" data-side="front">
+            <div class="spending-lift">
+            <div class="spending-face spending-face-front">
             <div class="card-head">
             <div>
-            <h3>账户</h3>
-            <p class="card-sub" id="ov-acct-sub">6 个资产账户 · 1 个负债</p>
+            <h3 id="ov-income-ring-title">本月收入</h3>
+            <p class="card-sub" id="ov-income-ring-sub">按分类 · 2026 年 12 月</p>
             </div>
-            <div class="accounts-head-actions">
-            <button class="text-btn" id="open-account-top">＋ 新建</button>
-            <button class="text-btn" data-goto="accounts">管理</button>
+            <div class="spending-head-actions">
+            <button class="text-btn" data-goto="ledger">明细 →</button>
+            <button type="button" class="summary-flip-btn" id="income-flip-btn" title="翻转到年度收入" aria-label="翻转收入卡片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
             </div>
             </div>
-            <div class="mini-acct-list" id="overview-accounts"></div>
-            <div class="card-foot">
-            <span>本月净变动 <b id="ov-net-change">+42,452.09</b></span>
-            <button class="text-btn" data-goto="accounts">全部账户 →</button>
+            <div class="spending-body">
+            <div class="ring-wrap" id="income-ring-wrap"></div>
+            <div class="ring-legend" id="income-ring-legend"></div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+            <div class="spending-face spending-face-back">
+            <div class="card-head">
+            <div>
+            <h3>年度收入</h3>
+            <p class="card-sub" id="ov-income-ring-year-sub">2026 年 · 按分类</p>
+            </div>
+            <div class="spending-head-actions">
+            <button type="button" class="summary-flip-btn summary-flip-btn-back" id="income-flip-btn-back" title="翻回本月收入" aria-label="翻回本月收入卡片">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+            </button>
+            </div>
+            </div>
+            <div class="spending-body">
+            <div class="ring-wrap" id="income-ring-wrap-year"></div>
+            <div class="ring-legend" id="income-ring-legend-year"></div>
+            </div>
+            <div class="summary-shade" aria-hidden="true"></div>
+            </div>
+            </div>
             </div>
             </div>
           </div>
@@ -326,6 +352,24 @@
             <button class="text-btn" data-goto="ledger">全部流水 →</button>
             </div>
             <div class="recent-list" id="overview-recent"></div>
+            </div>
+
+            <div class="card accounts-card">
+            <div class="card-head">
+            <div>
+            <h3>账户</h3>
+            <p class="card-sub" id="ov-acct-sub">6 个资产账户 · 1 个负债</p>
+            </div>
+            <div class="accounts-head-actions">
+            <button class="text-btn" id="open-account-top">＋ 新建</button>
+            <button class="text-btn" data-goto="accounts">管理</button>
+            </div>
+            </div>
+            <div class="mini-acct-list" id="overview-accounts"></div>
+            <div class="card-foot">
+            <span>本月净变动 <b id="ov-net-change">+42,452.09</b></span>
+            <button class="text-btn" data-goto="accounts">全部账户 →</button>
+            </div>
             </div>
           </div>
           </div>
@@ -1008,6 +1052,9 @@ let ledgerAnimKey = '';
     const ringTitle = $('#ov-ring-title'); if (ringTitle) ringTitle.textContent = `${prefix}支出`;
     const ringSub = $('#ov-ring-sub'); if (ringSub) ringSub.textContent = `按分类 · ${label}`;
     const ringYearSub = $('#ov-ring-year-sub'); if (ringYearSub) ringYearSub.textContent = `${getSummaryYear()} 年 · 按分类`;
+    const incRingTitle = $('#ov-income-ring-title'); if (incRingTitle) incRingTitle.textContent = `${prefix}收入`;
+    const incRingSub = $('#ov-income-ring-sub'); if (incRingSub) incRingSub.textContent = `按分类 · ${label}`;
+    const incRingYearSub = $('#ov-income-ring-year-sub'); if (incRingYearSub) incRingYearSub.textContent = `${getSummaryYear()} 年 · 按分类`;
   }
 
   function renderSummary() {
@@ -1122,13 +1169,14 @@ let ledgerAnimKey = '';
     });
   }
 
-  function ringData(mode = 'month') {
+  function ringData(mode = 'month', kind = 'expense') {
     const yearPrefix = mode === 'year' ? getSummaryYear() : String(state.month || TODAY_MONTH).slice(0, 4);
-    const expenses = state.transactions.filter(t => t.type === 'expense' && (mode === 'year' ? String(t.date || '').startsWith(yearPrefix) : inMonth(t)));
-    const total = expenses.reduce((s, t) => s + t.amount, 0);
-    if (!total) return { total: 0, entries: [], count: expenses.length };
+    const type = kind === 'income' ? 'income' : 'expense';
+    const rows = state.transactions.filter(t => t.type === type && (mode === 'year' ? String(t.date || '').startsWith(yearPrefix) : inMonth(t)));
+    const total = rows.reduce((s, t) => s + t.amount, 0);
+    if (!total) return { total: 0, entries: [], count: rows.length };
     const map = new Map();
-    expenses.forEach(t => {
+    rows.forEach(t => {
       const entry = map.get(t.category) || { name: t.category, amount: 0, count: 0 };
       entry.amount += t.amount; entry.count += 1;
       map.set(t.category, entry);
@@ -1144,7 +1192,7 @@ let ledgerAnimKey = '';
       if (other.amount > 0) head.push(other);
       entries = head.sort((a, b) => b.amount - a.amount);
     }
-    return { total, entries, count: expenses.length };
+    return { total, entries, count: rows.length };
   }
 
   function ringIconSvg(kind, name) {
@@ -1185,13 +1233,15 @@ let ledgerAnimKey = '';
     return ringMeasureCtx.measureText(text).width;
   }
 
-  function renderRingInto(wrap, legend, mode = 'month') {
+  function renderRingInto(wrap, legend, mode = 'month', kind = 'expense') {
     if (!wrap || !legend) return;
-    const { total, entries, count } = ringData(mode);
+    const type = kind === 'income' ? 'income' : 'expense';
+    const kindLabel = type === 'income' ? '收入' : '支出';
+    const { total, entries, count } = ringData(mode, type);
     const year = getSummaryYear();
-    const baseLabel = mode === 'year' ? `${year} 年支出` : `${monthPrefix()}支出`;
+    const baseLabel = mode === 'year' ? `${year} 年${kindLabel}` : `${monthPrefix()}${kindLabel}`;
     if (!entries.length) {
-      wrap.innerHTML = `<div class="ring-empty">${mode === 'year' ? `${year} 年还没有支出记录` : `${monthPrefix()}还没有支出记录`}</div>`;
+      wrap.innerHTML = `<div class="ring-empty">${mode === 'year' ? `${year} 年还没有${kindLabel}记录` : `${monthPrefix()}还没有${kindLabel}记录`}</div>`;
       legend.innerHTML = '';
       return;
     }
@@ -1238,11 +1288,11 @@ let ledgerAnimKey = '';
     const shortAmt = i => '¥' + Math.round(entries[i].amount).toLocaleString('zh-CN');
     let partsHtml = '';
     entries.forEach((e, i) => {
-      const color = categoryColor(e.name, 'expense');
+      const color = categoryColor(e.name, type);
       partsHtml += `
         <g class="fpr-part" data-ring-part="${i}" style="--c:${color};--k:${i};--thick:${SW}px">
           <path class="fpr-arc" pathLength="1" d=""></path>
-          <g class="fpr-ic" data-ring-ic="${i}">${ringIconSvg('expense', e.name)}</g>
+          <g class="fpr-ic" data-ring-ic="${i}">${ringIconSvg(type, e.name)}</g>
           <g class="fpr-num-g" data-ring-num="${i}"><text class="fpr-num" x="0" y="4" text-anchor="middle">${shortAmt(i)}</text></g>
         </g>`;
     });
@@ -1258,7 +1308,7 @@ let ledgerAnimKey = '';
     legend.innerHTML = entries.map((e, i) => {
       const share = e.amount / totalShare;
       return `<div class="ring-row" data-ring-row="${i}">
-        <span class="nm" style="color:${categoryTextColor(e.name, 'expense')}">${esc(e.name)}</span>
+        <span class="nm" style="color:${categoryTextColor(e.name, type)}">${esc(e.name)}</span>
         <span class="amt">¥${money(e.amount)}</span>
         <span class="pct">${(share * 100).toFixed(share < .1 ? 1 : 0)}%</span>
       </div>`;
@@ -1369,12 +1419,12 @@ let ledgerAnimKey = '';
       state.filterCategory = entry.name === '其他' ? 'all' : entry.name;
       state.filterAccount = 'all';
       state.dateFrom = ''; state.dateTo = '';
-      state.txType = entry.name === '其他' ? 'all' : 'expense';
+      state.txType = entry.name === '其他' ? 'all' : type;
       state.ledgerRange = 'month';
       clearSearch({ render: false, close: true });
       if (mode === 'year') {
         const latest = state.transactions
-          .filter(t => t.type === 'expense' && String(t.date || '').startsWith(year) && (entry.name === '其他' || t.category === entry.name))
+          .filter(t => t.type === type && String(t.date || '').startsWith(year) && (entry.name === '其他' || t.category === entry.name))
           .map(t => monthKey(t.date)).filter(Boolean).sort().pop();
         if (latest) state.month = latest;
       }
@@ -1395,8 +1445,10 @@ let ledgerAnimKey = '';
   }
 
   function renderRing() {
-    renderRingInto($('#ring-wrap'), $('#ring-legend'), 'month');
-    renderRingInto($('#ring-wrap-year'), $('#ring-legend-year'), 'year');
+    renderRingInto($('#ring-wrap'), $('#ring-legend'), 'month', 'expense');
+    renderRingInto($('#ring-wrap-year'), $('#ring-legend-year'), 'year', 'expense');
+    renderRingInto($('#income-ring-wrap'), $('#income-ring-legend'), 'month', 'income');
+    renderRingInto($('#income-ring-wrap-year'), $('#income-ring-legend-year'), 'year', 'income');
   }
 
   function renderOverviewRecent() {
@@ -2272,11 +2324,11 @@ let ledgerAnimKey = '';
     });
   }
 
-  let spendingFlipTimer = 0;
-  function initSpendingFlip() {
-    const card = $('#spending-card');
-    const flip = $('#spending-flip');
+  function initRingFlip(cardSel, flipSel, frontBtnSel, backBtnSel) {
+    const card = $(cardSel);
+    const flip = $(flipSel);
     if (!card || !flip) return;
+    let flipTimer = 0;
     const toggle = () => {
       const next = flip.dataset.side === 'back' ? 'front' : 'back';
       flip.dataset.side = next;
@@ -2284,13 +2336,13 @@ let ledgerAnimKey = '';
       flip.classList.remove('is-flipping');
       void flip.offsetWidth;
       flip.classList.add('is-flipping');
-      clearTimeout(spendingFlipTimer);
-      spendingFlipTimer = setTimeout(() => flip.classList.remove('is-flipping'), 660);
+      clearTimeout(flipTimer);
+      flipTimer = setTimeout(() => flip.classList.remove('is-flipping'), 660);
       if (next === 'back') renderRing();
       sfx('tick', { volume: .3 });
     };
-    const frontBtn = $('#spending-flip-btn');
-    const backBtn = $('#spending-flip-btn-back');
+    const frontBtn = $(frontBtnSel);
+    const backBtn = $(backBtnSel);
     if (frontBtn) frontBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
     if (backBtn) backBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
     card.addEventListener('click', e => {
@@ -4272,7 +4324,8 @@ let ledgerAnimKey = '';
   initStackedBars();
   initPull();
   initSummaryFlip();
-  initSpendingFlip();
+  initRingFlip('#spending-card', '#spending-flip', '#spending-flip-btn', '#spending-flip-btn-back');
+  initRingFlip('#income-card', '#income-flip', '#income-flip-btn', '#income-flip-btn-back');
   initStbFlip();
   initBalanceCard();
 
@@ -4753,11 +4806,11 @@ onBeforeUnmount(() => {
   }
   .finance-root .panel-toolbar{ display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; }
   .finance-root .ledger-toolbar{ flex-wrap: wrap; gap: 8px 10px; }
-  .finance-root .ledger-range{ margin-bottom: 0; padding: 2px; flex: none; background: var(--surface); transition: opacity .18s ease; }
-  .finance-root .ledger-range button{ height: 24px; padding: 0 9px; font-size: 11px; }
-  .finance-root .ledger-range .seg-thumb{ top: 2px; bottom: 2px; }
-  .finance-root .ledger-range.is-searching{ opacity: .5; }
-  .finance-root .ledger-range.is-searching:hover{ opacity: .78; }
+  .finance-root .seg.ledger-range{ margin-bottom: 0; padding: 2px; flex: none; background: var(--surface); transition: opacity .18s ease; }
+  .finance-root .seg.ledger-range button{ height: 24px; padding: 0 9px; font-size: 11px; }
+  .finance-root .seg.ledger-range .seg-thumb{ top: 2px; bottom: 2px; }
+  .finance-root .seg.ledger-range.is-searching{ opacity: .5; }
+  .finance-root .seg.ledger-range.is-searching:hover{ opacity: .78; }
   .finance-root .ledger-filters{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .finance-root #active-filter-tags{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .finance-root .ledger-toolbar .clear{ flex: none; }
@@ -4811,9 +4864,9 @@ onBeforeUnmount(() => {
   .finance-root .ledger .month-row:not(:first-child) td{ border-top: 1px solid var(--line-soft); }
   .finance-root .ledger .month-row .month-title{ font-weight: 500; }
   .finance-root .ledger .month-row .stats{ margin-left: 8px; color: var(--ink-5); font-weight: 400; font-size: 11px; }
-  .finance-root .ledger td.time.with-date{ width: 58px; line-height: 1.25; }
-  .finance-root .ledger td.time.with-date b{ display: block; font-weight: 500; font-size: 11px; color: var(--ink-3); }
-  .finance-root .ledger td.time.with-date span{ display: block; font-size: 10px; color: var(--ink-5); }
+  .finance-root .ledger td.time.with-date{ width: 64px; line-height: 1.25; white-space: nowrap; }
+  .finance-root .ledger td.time.with-date b{ display: block; font-weight: 500; font-size: 11px; color: var(--ink-3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .finance-root .ledger td.time.with-date span{ display: block; font-size: 10px; color: var(--ink-5); white-space: nowrap; font-variant-numeric: tabular-nums; }
   .finance-root .ledger mark.search-hl{ background: #fff1b8; color: inherit; border-radius: 3px; padding: 0 1px; }
   .finance-root .ledger tbody tr.row{ cursor: pointer; }
   .finance-root .ledger tbody tr.row:hover td{ background: #fafafa; }
@@ -5623,10 +5676,9 @@ onBeforeUnmount(() => {
   .finance-root .ledger .date-row .stats{ font-size: 10px; margin-left: 6px; }
   .finance-root .ledger .month-row td{ padding: 10px 9px 4px; font-size: 11px; }
   .finance-root .ledger .month-row .stats{ font-size: 10px; margin-left: 6px; }
-  .finance-root .ledger td.time.with-date{ width: 50px; }
+  .finance-root .ledger td.time.with-date{ width: 58px; }
   .finance-root .ledger td.time.with-date b{ font-size: 10px; }
   .finance-root .ledger td.time.with-date span{ font-size: 9px; }
-  .finance-root .ledger-range button{ height: 22px; padding: 0 7px; font-size: 10px; }
   .finance-root .ledger tbody tr.row td{ padding: 5.5px 9px; }
   .finance-root .ledger td.time{ width: 44px; font-size: 10px; }
   .finance-root .ledger td.desc b{ font-size: 11.5px; }
@@ -5796,8 +5848,16 @@ onBeforeUnmount(() => {
   .finance-root .summary-table tfoot td:first-child{ color: var(--ink-4); font-weight: 400; }
   .finance-root .summary-table td.neg{ color: var(--neg) !important; }
   .finance-root .summary-table td.pos{ color: var(--pos) !important; }
+  .finance-root .overview-grid.bottom-grid{
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .finance-root .bottom-grid .recent-card .recent-list{ grid-template-columns: 1fr; }
+  .finance-root .bottom-grid .accounts-card .card-head{ padding: 11px 14px 0; }
+  .finance-root .bottom-grid .accounts-card .card-foot{ padding: 8px 14px; }
   @media (max-width: 1180px){
-    .finance-root .overview-grid.top-grid{ grid-template-columns: 1fr; }
+    .finance-root .overview-grid.top-grid,
+    .finance-root .overview-grid.bottom-grid{ grid-template-columns: 1fr; }
     .finance-root .summary-table-wrap{ height: auto; max-height: 220px; }
   }
   @media (max-width: 820px){
