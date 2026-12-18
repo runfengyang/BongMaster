@@ -12,6 +12,7 @@ const { OpenCodeUpdater } = require('./services/opencode-updater')
 const { ImageService } = require('./services/image-service')
 const { AppleNotesService } = require('./services/apple-notes-service')
 const { fetchSiteFavicon } = require('./services/favicon-service')
+const { TushareMcpService } = require('./services/tushare-mcp-service')
 const macCalendarService = require('./services/macos-calendar-service')
 const updateService = require('./services/update-service')
 const macRemindersService = require('./services/macos-reminders-service')
@@ -27,6 +28,7 @@ let aiService = null
 let opencodeKernel = null
 let opencodeUpdater = null
 let imageService = null
+let tushareMcpService = null
 let appleNotesService = null
 let reminderNotificationService = null
 let permissionsConfigured = false
@@ -769,42 +771,9 @@ const exportDesktopNoteToPdf = async (noteId) => {
   }
 }
 
-// 从 BongInvestor MCP（本地工作台 API 127.0.0.1:8791-8800）拉取基金历史净值
-const discoverBongInvestorWorkbench = async () => {
-  for (let port = 8791; port <= 8800; port += 1) {
-    try {
-      const controller = new AbortController()
-      const timer = setTimeout(() => controller.abort(), 1200)
-      const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: controller.signal })
-      clearTimeout(timer)
-      if (!res.ok) continue
-      const payload = await res.json()
-      if (payload && payload.app === 'backtest-research-workspace') return `http://127.0.0.1:${port}`
-    } catch { /* 尝试下一个端口 */ }
-  }
-  return ''
-}
-
-const pullInvestmentNavHistoryFromMcp = async (code) => {
-  const clean = String(code || '').trim().replace(/\.(OF|SH|SZ)$/i, '')
-  if (!dbService || !/^\d{6}$/.test(clean)) return dbService ? dbService.listInvestmentNavHistory(clean) : []
-  try {
-    const base = await discoverBongInvestorWorkbench()
-    if (!base) return dbService.listInvestmentNavHistory(clean)
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 10000)
-    const res = await fetch(`${base}/api/funds/${clean}.OF/history?start=2024-01-01&end=2026-12-31`, { signal: controller.signal })
-    clearTimeout(timer)
-    if (!res.ok) return dbService.listInvestmentNavHistory(clean)
-    const payload = await res.json()
-    const rows = Array.isArray(payload && payload.rows)
-      ? payload.rows.map(r => ({ date: r.date, nav: r.value })).filter(r => r.date && Number.isFinite(Number(r.nav)))
-      : []
-    if (rows.length) dbService.upsertInvestmentNavHistory(clean, rows)
-  } catch (err) {
-    console.warn('[Investment] MCP nav history pull failed:', err.message)
-  }
-  return dbService.listInvestmentNavHistory(clean)
+const getTushareMcpService = () => {
+  if (!tushareMcpService) tushareMcpService = new TushareMcpService({ rootDir: getUserDataPath() })
+  return tushareMcpService
 }
 
 // 注册 IPC 处理器
@@ -1090,10 +1059,63 @@ const registerIpcHandlers = () => {
   ipcMain.handle('investment:deleteTrade', (event, id) => dbService.deleteInvestmentTrade(id))
   ipcMain.handle('investment:recordValuation', (event, data) => dbService.createInvestmentValuationSnapshot(data))
   ipcMain.handle('investment:navHistory', async (event, code, options = {}) => {
-    const clean = String(code || '').trim().replace(/\.(OF|SH|SZ)$/i, '')
+    const clean = String(code || '').trim().replace(/\.(OF|SH|SZ)$/i, '').toUpperCase()
+    const service = getTushareMcpService()
     const cached = dbService.listInvestmentNavHistory(clean)
-    if (cached.length && !options?.refresh) return cached
-    return pullInvestmentNavHistoryFromMcp(clean)
+    const status = service.status()
+    const base = { rows: cached, source: 'cache', configured: status.configured }
+    if (!options?.refresh) return base
+    if (!status.configured) {
+      return { ...base, error: '尚未配置 Tushare MCP 服务地址：可在投资页「配置 MCP」中填写并保存。' }
+    }
+    if (!/^\d{6}$/.test(clean)) {
+      return { ...base, error: '基金代码格式不正确，无法从 Tushare MCP 拉取净值。' }
+    }
+    try {
+      const history = await service.fetchFundHistory(code, { days: options?.days })
+      if (history.rows.length) {
+        dbService.upsertInvestmentNavHistory(clean, history.rows)
+        return {
+          rows: history.rows,
+          source: 'mcp',
+          configured: true,
+          tsCode: history.tsCode,
+          market: history.market,
+          seriesSource: history.seriesSource
+        }
+      }
+      return { ...base, error: 'Tushare MCP 未返回该基金的历史净值。' }
+    } catch (err) {
+      const message = service.scrubErrorMessage(err)
+      console.warn('[Investment] Tushare MCP nav history failed:', message)
+      return { ...base, error: message }
+    }
+  })
+  ipcMain.handle('investment:mcpStatus', () => getTushareMcpService().status())
+  ipcMain.handle('investment:saveMcpEndpoint', (event, input) => {
+    const service = getTushareMcpService()
+    try {
+      return service.saveEndpoint(input)
+    } catch (err) {
+      throw new Error(service.scrubErrorMessage(err))
+    }
+  })
+  ipcMain.handle('investment:clearMcpEndpoint', () => getTushareMcpService().clearEndpoint())
+  ipcMain.handle('investment:testMcpConnection', async () => {
+    const service = getTushareMcpService()
+    try {
+      return await service.testConnection()
+    } catch (err) {
+      throw new Error(service.scrubErrorMessage(err))
+    }
+  })
+  ipcMain.handle('investment:fetchLatestNavs', async (event, items = []) => {
+    const service = getTushareMcpService()
+    try {
+      return await service.fetchLatestNavs(Array.isArray(items) ? items : [])
+    } catch (err) {
+      return { configured: service.status().configured, results: [], error: service.scrubErrorMessage(err) }
+    }
   })
 
   // ===== 固定资产与贷款台账 =====

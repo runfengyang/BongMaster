@@ -56,7 +56,7 @@
               <div>
                 <h3>净值走势</h3>
                 <p v-if="productChart">{{ productChart.startDate }} ~ {{ productChart.endDate }} · 蓝点买入 / 橙色三角卖出</p>
-                <p v-else>来自 BongInvestor MCP 的历史净值</p>
+                <p v-else>{{ detailNavSource === 'mcp' ? '来自 Tushare MCP 的历史净值' : '来自本地缓存的净值历史' }}</p>
               </div>
               <div class="right">
                 <div class="inv-chart-seg">
@@ -64,13 +64,14 @@
                 </div>
               </div>
             </div>
-            <div v-if="detailNavLoading" class="inv-empty compact-empty">正在从 MCP 拉取历史净值…</div>
+            <div v-if="detailNavLoading" class="inv-empty compact-empty">正在从 Tushare MCP 拉取历史净值…</div>
             <template v-else-if="productChart">
               <div class="inv-detail-chart-meta">
                 <span>最新净值 <b>{{ productChart.lastNav.toFixed(4) }}</b></span>
                 <span>区间涨跌 <b :class="cls(productChart.changePct)">{{ fmtPct(productChart.changePct) }}</b></span>
                 <span v-if="productChart.flat" class="faint">货币基金净值恒为 1.0000，收益以份额再投体现</span>
-                <span class="faint">数据来源：BongInvestor MCP</span>
+                <span class="faint">数据来源：{{ detailNavSource === 'mcp' ? 'Tushare MCP' : '本地缓存' }}</span>
+                <span v-if="detailNavError" class="faint inv-mcp-inline-error" :title="detailNavError">{{ detailNavError }}</span>
               </div>
               <div class="inv-detail-chart-wrap" @mouseleave="detailHover = null">
                 <svg :key="'pc-' + detailProduct.key + '-' + detailRange" viewBox="0 0 720 250" class="inv-detail-svg" role="img" aria-label="历史净值走势">
@@ -108,8 +109,16 @@
               </div>
             </template>
             <div v-else class="inv-prod-nochart detail-nochart">
-              <span v-if="!detailProduct.code">该产品没有基金代码，无法从 MCP 拉取净值序列。</span>
-              <span v-else-if="detailProduct.assetClass === '货币基金'">货币基金单位净值恒为 1.0000，收益以份额再投 / 分红体现。</span>
+              <template v-if="!detailProduct.code">
+                <span>该产品没有基金代码，无法从 MCP 拉取净值序列。</span>
+              </template>
+              <template v-else-if="detailProduct.assetClass === '货币基金' && !detailNavError">
+                <span>货币基金单位净值恒为 1.0000，收益以份额再投 / 分红体现。</span>
+              </template>
+              <template v-else-if="detailNavError">
+                <span>{{ detailNavError }}</span>
+                <button v-if="!detailNavConfigured" class="inv-btn sm" type="button" @click="openMcpSettings()">配置 Tushare MCP</button>
+              </template>
               <span v-else>MCP 暂未返回该基金的历史净值。</span>
             </div>
           </div>
@@ -631,7 +640,7 @@
                   <td class="r num" :class="cls(v.totalPnl)">{{ fmtSignedMoney(v.totalPnl) }}</td>
                   <td>
                     <span class="inv-snap-source" :class="{ manual: v.source !== 'mcp' }">
-                      <i></i>{{ v.source === 'mcp' ? 'BongInvestor MCP' : v.source === 'auto' ? '历史回算' : '手动' }}
+                      <i></i>{{ v.source === 'mcp' ? 'Tushare MCP' : v.source === 'auto' ? '历史回算' : '手动' }}
                     </span>
                   </td>
                 </tr>
@@ -649,23 +658,26 @@
             <div class="inv-panel-head" style="margin-bottom:10px;">
               <div>
                 <h3>更新流程</h3>
-                <p>手动 + BongInvestor MCP 双通道</p>
+                <p>手动 + Tushare MCP 双通道</p>
               </div>
             </div>
             <div class="inv-flow-card">
               <div class="fc-top">
                 <div class="fc-icon"><svg viewBox="0 0 24 24"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M7 15l4-4 3 2 5-6"/><path d="M15 7h4v4"/></svg></div>
-                <div>
-                  <b>BongInvestor MCP</b>
-                  <small>通过 sync_investment_navs 写入净值</small>
+                <div class="fc-title">
+                  <b>Tushare MCP</b>
+                  <small>{{ mcpStatus.configured ? (mcpStatus.masked || '已配置服务地址') : '需手动配置 MCP 服务地址' }}</small>
                 </div>
-                <span class="fc-status">工具就绪</span>
+                <span class="fc-status" :class="{ off: !mcpStatus.configured }">{{ mcpStatus.configured ? '已配置' : '未配置' }}</span>
               </div>
-              <p>从 BongInvestor 拉取持仓最新净值 / 价格后，可调用 BongMaster MCP 批量写入；也可以在这里手动修改净值并确认。</p>
-              <button class="inv-btn sm" :disabled="!holdings.length" @click="openSyncModal">更新净值</button>
+              <p>填写并保存 Tushare MCP 地址（可含 token）后，可从 MCP 拉取最新净值与历史净值；也可以手动修改净值并确认。Token 只保存在本机。</p>
+              <div class="fc-actions">
+                <button class="inv-btn sm" type="button" @click="openMcpSettings()">配置 MCP</button>
+                <button class="inv-btn sm" type="button" :disabled="!holdings.length" @click="openSyncModal()">更新净值</button>
+              </div>
             </div>
             <div class="inv-steps">
-              <div class="step"><span class="n">1</span><div><b>更新净值</b><span>手动填写单只持仓，或通过 BongInvestor MCP 批量同步。</span></div></div>
+              <div class="step"><span class="n">1</span><div><b>更新净值</b><span>手动填写单只持仓，或通过 Tushare MCP 拉取最新净值。</span></div></div>
               <div class="step"><span class="n">2</span><div><b>确认市值变化</b><span>写入持仓市值快照，差额计入浮动盈亏，不产生收支流水。</span></div></div>
               <div class="step"><span class="n">3</span><div><b>联动账户余额</b><span>投资账户余额自动调整为持仓市值 + 可用现金，财务总资产同步更新。</span></div></div>
             </div>
@@ -719,6 +731,18 @@
             <button class="inv-modal-close" aria-label="关闭" @click="syncModalOpen = false">×</button>
           </div>
           <div class="inv-modal-body">
+            <div class="inv-sync-mcp">
+              <div class="inv-sync-mcp-info">
+                <b>Tushare MCP</b>
+                <span v-if="mcpStatus.configured" class="mask">{{ mcpStatus.masked }}</span>
+                <span v-else>尚未配置服务地址，可先手动填写净值</span>
+              </div>
+              <div class="inv-sync-mcp-actions">
+                <button class="inv-btn sm" type="button" :disabled="mcpBusy || !syncRows.length" @click="pullLatestNavs">{{ mcpBusy ? '正在拉取…' : '拉取最新净值' }}</button>
+                <button class="inv-btn sm" type="button" @click="openMcpSettings(true)">配置</button>
+              </div>
+            </div>
+            <p v-if="syncMcpMessage" class="inv-sync-mcp-msg" :class="{ error: syncMcpError }">{{ syncMcpMessage }}</p>
             <div v-if="syncRows.length" class="inv-table-wrap">
               <table class="inv-sync-table">
                 <thead>
@@ -748,7 +772,7 @@
                 来源
                 <select v-model="syncSource">
                   <option value="manual">手动</option>
-                  <option value="mcp">BongInvestor MCP</option>
+                  <option value="mcp">Tushare MCP</option>
                 </select>
               </span>
             </div>
@@ -758,6 +782,47 @@
             <div class="actions">
               <button class="inv-btn" @click="syncModalOpen = false">取消</button>
               <button class="inv-btn primary" :disabled="busy || !syncRows.length" @click="confirmSync">确认同步</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- ═══════════ Tushare MCP 设置弹窗 ═══════════ -->
+    <Teleport to="body">
+      <div v-if="mcpModalOpen" class="inv-modal-backdrop" @click.self="closeMcpModal">
+        <div class="inv-modal inv-mcp-modal" role="dialog" aria-modal="true" aria-labelledby="inv-mcp-title">
+          <div class="inv-modal-head">
+            <div>
+              <h3 id="inv-mcp-title">Tushare MCP 设置</h3>
+              <p>用于拉取基金历史净值与最新净值；服务地址由你手动配置</p>
+            </div>
+            <button class="inv-modal-close" type="button" aria-label="关闭" @click="closeMcpModal">×</button>
+          </div>
+          <div class="inv-modal-body">
+            <div class="inv-mcp-status" :class="{ off: !mcpStatus.configured }">
+              <i></i>
+              <div>
+                <b>{{ mcpStatus.configured ? '已配置' : '尚未配置' }}</b>
+                <span>{{ mcpStatus.configured ? mcpStatus.masked : '保存 Tushare MCP 地址后即可拉取净值数据' }}</span>
+              </div>
+            </div>
+            <div class="inv-form-grid" style="grid-template-columns:1fr; gap:10px;">
+              <div class="field full">
+                <label for="inv-mcp-url">MCP 服务地址</label>
+                <input id="inv-mcp-url" v-model="mcpForm.url" type="password" autocomplete="off" spellcheck="false" placeholder="https://api.tushare.pro/mcp/?token=..." @keydown.enter.prevent="saveMcp">
+              </div>
+            </div>
+            <p class="inv-mcp-hint">可直接粘贴 URL，也可粘贴类似 <code v-pre>{"mcpServers":{"tushareMcp":{"url":"..."}}}</code> 的配置 JSON。Token 只保存在本机受限文件（0600），界面、错误提示和日志只显示掩码。</p>
+            <p v-if="mcpForm.error" class="inv-mcp-message error" role="alert">{{ mcpForm.error }}</p>
+            <p v-else-if="mcpForm.message" class="inv-mcp-message">{{ mcpForm.message }}</p>
+          </div>
+          <div class="inv-modal-foot">
+            <div class="note">保存并测试会校验连接并执行一次只读查询；<br>删除连接会移除本机保存的地址，不影响已缓存的历史净值。</div>
+            <div class="actions">
+              <button v-if="mcpStatus.configured" class="inv-btn danger" type="button" :disabled="mcpBusy" @click="clearMcp">删除连接</button>
+              <button class="inv-btn" type="button" :disabled="mcpBusy" @click="closeMcpModal">取消</button>
+              <button class="inv-btn primary" type="button" :disabled="mcpBusy" @click="saveMcp">{{ mcpBusy ? '处理中…' : (mcpStatus.configured && !mcpForm.url.trim() ? '测试连接' : '保存并测试') }}</button>
             </div>
           </div>
         </div>
@@ -982,9 +1047,18 @@ let growthAnimRaf = 0
 const detailKey = ref(null)
 const detailNavRows = ref([])
 const detailNavLoading = ref(false)
+const detailNavSource = ref('cache')
+const detailNavConfigured = ref(true)
+const detailNavError = ref('')
 const detailRange = ref('1y')
 const detailHover = ref(null)
 const detailTradesExpanded = ref(false)
+const mcpStatus = ref({ configured: false, masked: '', host: '', savedUtc: '' })
+const mcpModalOpen = ref(false)
+const mcpBusy = ref(false)
+const mcpForm = reactive({ url: '', error: '', message: '' })
+const syncMcpMessage = ref('')
+const syncMcpError = ref(false)
 const toastMsg = ref('')
 let toastTimer = 0
 
@@ -1013,6 +1087,7 @@ const CLASS_COLORS = {
 const CLASS_TAGS = { '股票类': 'blue', '混合型': 'gray', '黄金商品': 'gold', '货币基金': 'green', '债券类': 'green', '其他': 'gray' }
 const TRADE_TAGS = { buy: 'blue', sell: 'red', dividend: 'green', fee: 'gray', transfer_in: 'gray', transfer_out: 'gray' }
 
+const cleanIpcError = err => String(err?.message || err || '操作失败').replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/i, '')
 const money = n => Number(n || 0).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const fmt = n => '¥' + money(n)
 const fmtSignedMoney = n => {
@@ -1721,11 +1796,23 @@ const openProductPage = product => {
   detailTradesExpanded.value = false
   detailNavRows.value = []
   detailNavLoading.value = false
+  detailNavSource.value = 'cache'
+  detailNavConfigured.value = true
+  detailNavError.value = ''
   if (p.code && window.electronAPI?.getInvestmentNavHistory) {
     detailNavLoading.value = true
-    window.electronAPI.getInvestmentNavHistory(p.code, { refresh: true }).then(rows => {
-      if (detailKey.value === p.key) detailNavRows.value = Array.isArray(rows) ? rows : []
-    }).catch(() => {}).finally(() => {
+    window.electronAPI.getInvestmentNavHistory(p.code, { refresh: true }).then(result => {
+      if (detailKey.value !== p.key) return
+      const rows = Array.isArray(result) ? result : (result?.rows || [])
+      detailNavRows.value = Array.isArray(rows) ? rows : []
+      if (!Array.isArray(result)) {
+        detailNavSource.value = result?.source || 'cache'
+        detailNavConfigured.value = result?.configured !== false
+        detailNavError.value = result?.error || ''
+      }
+    }).catch(err => {
+      if (detailKey.value === p.key) detailNavError.value = cleanIpcError(err)
+    }).finally(() => {
       if (detailKey.value === p.key) detailNavLoading.value = false
     })
   }
@@ -1735,6 +1822,9 @@ const backFromProduct = () => {
   detailKey.value = null
   detailHover.value = null
   detailTradesExpanded.value = false
+  detailNavError.value = ''
+  detailNavSource.value = 'cache'
+  detailNavConfigured.value = true
 }
 const openProductForHolding = h => {
   const p = allProducts.value.find(x => x.key === productKeyOf(h.code, h.name))
@@ -1840,18 +1930,146 @@ async function applyMutation(promiseFactory) {
   }
 }
 
+/* ═══════════ Tushare MCP 设置 ═══════════ */
+async function refreshMcpStatus() {
+  if (!window.electronAPI?.getInvestmentMcpStatus) return
+  try {
+    const status = await window.electronAPI.getInvestmentMcpStatus()
+    if (status) mcpStatus.value = status
+  } catch { /* keep current status */ }
+}
+function openMcpSettings(closeSync = false) {
+  if (closeSync) syncModalOpen.value = false
+  mcpForm.url = ''
+  mcpForm.error = ''
+  mcpForm.message = ''
+  mcpModalOpen.value = true
+  refreshMcpStatus()
+}
+function closeMcpModal() {
+  if (mcpBusy.value) return
+  mcpModalOpen.value = false
+}
+async function saveMcp() {
+  if (mcpBusy.value) return
+  mcpForm.error = ''
+  mcpForm.message = ''
+  const draft = mcpForm.url.trim()
+  if (!draft && !mcpStatus.value.configured) {
+    mcpForm.error = '请输入 MCP 服务地址。'
+    return
+  }
+  mcpBusy.value = true
+  let savedNote = ''
+  try {
+    if (draft) {
+      const saved = await window.electronAPI.saveInvestmentMcpEndpoint(draft)
+      mcpStatus.value = saved || await window.electronAPI.getInvestmentMcpStatus()
+      mcpForm.url = ''
+      savedNote = `已保存：${mcpStatus.value.masked || mcpStatus.value.host || 'MCP 连接'}`
+    }
+    mcpForm.message = savedNote ? `${savedNote} · 正在测试连接…` : '正在测试连接…'
+    const result = await window.electronAPI.testInvestmentMcpConnection()
+    const summary = result?.summary || '连接成功。'
+    mcpForm.message = savedNote ? `${savedNote} · ${summary}` : summary
+    syncMcpMessage.value = ''
+    syncMcpError.value = false
+    showToast('Tushare MCP 已配置并连接成功')
+  } catch (err) {
+    const message = cleanIpcError(err)
+    mcpForm.message = ''
+    mcpForm.error = savedNote ? `${savedNote}；连接测试失败：${message}` : message
+  } finally {
+    mcpBusy.value = false
+  }
+}
+async function clearMcp() {
+  if (mcpBusy.value) return
+  if (!window.confirm('删除本机保存的 Tushare MCP 服务地址？')) return
+  mcpBusy.value = true
+  mcpForm.error = ''
+  try {
+    const next = await window.electronAPI.clearInvestmentMcpEndpoint()
+    mcpStatus.value = next || { configured: false }
+    mcpForm.url = ''
+    mcpForm.message = '已删除本机保存的 MCP 服务地址。'
+  } catch (err) {
+    mcpForm.error = cleanIpcError(err)
+  } finally {
+    mcpBusy.value = false
+  }
+}
+
 /* ═══════════ 同步净值弹窗 ═══════════ */
 const syncModalOpen = ref(false)
 const syncRows = ref([])
 const syncSource = ref('manual')
 function openSyncModal() {
   if (!holdings.value.length) { showToast('请先新增持仓'); return }
+  syncMcpMessage.value = ''
+  syncMcpError.value = false
   syncRows.value = holdings.value.map(h => ({
     id: h.id, name: h.name, code: h.code || '', account: h.accountName,
     oldNav: Number(h.nav) || 0, newNav: String(h.nav ?? ''), shares: Number(h.shares) || 0
   }))
   syncSource.value = 'manual'
   syncModalOpen.value = true
+  refreshMcpStatus()
+}
+async function pullLatestNavs() {
+  if (mcpBusy.value || !syncRows.value.length) return
+  syncMcpMessage.value = ''
+  syncMcpError.value = false
+  if (!mcpStatus.value.configured) {
+    syncMcpMessage.value = '尚未配置 Tushare MCP 服务地址，请先点击「配置」。'
+    syncMcpError.value = true
+    return
+  }
+  mcpBusy.value = true
+  syncMcpMessage.value = '正在从 Tushare MCP 拉取最新净值…'
+  try {
+    const items = syncRows.value.map(row => ({ holdingId: row.id, code: row.code, name: row.name }))
+    const result = await window.electronAPI.fetchInvestmentLatestNavs(items)
+    if (result && result.configured === false) {
+      mcpStatus.value = { ...mcpStatus.value, configured: false }
+      syncMcpError.value = true
+      syncMcpMessage.value = result.error || '尚未配置 Tushare MCP 服务地址，请先点击「配置」。'
+      return
+    }
+    const results = Array.isArray(result?.results) ? result.results : []
+    const byId = new Map(results.map(item => [item.holdingId, item]))
+    let okCount = 0
+    let latestDate = ''
+    const failures = []
+    for (const row of syncRows.value) {
+      if (!row.code) { failures.push(`${row.name}：缺少代码`); continue }
+      const item = byId.get(row.id)
+      if (!item) { failures.push(`${row.name}：未返回结果`); continue }
+      const nav = Number(item.nav)
+      if (!item.ok || !Number.isFinite(nav)) {
+        failures.push(`${row.name}：${item.error || '未返回最新净值'}`)
+        continue
+      }
+      okCount += 1
+      if (Math.abs(nav - Number(row.newNav || 0)) > 1e-9) row.newNav = String(Number(nav.toFixed(4)))
+      if (item.date && item.date > latestDate) latestDate = item.date
+    }
+    if (okCount > 0) syncSource.value = 'mcp'
+    const dateText = latestDate ? `（最新 ${latestDate}）` : ''
+    if (okCount > 0) {
+      const failedText = failures.length ? `；${failures.length} 只失败：${failures.slice(0, 2).join('，')}${failures.length > 2 ? ' 等' : ''}` : ''
+      syncMcpMessage.value = `已拉取 ${okCount}/${syncRows.value.length} 只持仓最新净值${dateText}${failedText}`
+      showToast(`Tushare MCP 已拉取 ${okCount} 只持仓净值`)
+    } else {
+      syncMcpError.value = true
+      syncMcpMessage.value = `未拉取到最新净值：${failures.slice(0, 2).join('，') || result?.error || 'MCP 未返回数据'}`
+    }
+  } catch (err) {
+    syncMcpError.value = true
+    syncMcpMessage.value = `拉取失败：${cleanIpcError(err)}`
+  } finally {
+    mcpBusy.value = false
+  }
 }
 const syncRowNewNav = r => {
   const n = Number(r.newNav)
@@ -2088,6 +2306,7 @@ const onInvestmentUpdated = () => {
 }
 onMounted(() => {
   refresh()
+  refreshMcpStatus()
   const api = window.electronAPI
   if (api?.onFinanceChanged) offFinanceChanged = api.onFinanceChanged(onInvestmentUpdated)
   window.addEventListener('bm-finance-view', onViewChanged)
@@ -2372,10 +2591,13 @@ tr.open .inv-expand-btn { transform: rotate(90deg); }
 .inv-flow-card .fc-top { display: flex; align-items: center; gap: 9px; }
 .inv-flow-card .fc-icon { width: 28px; height: 28px; border-radius: 9px; background: rgba(255,255,255,.12); display: grid; place-items: center; }
 .inv-flow-card .fc-icon svg { width: 15px; height: 15px; fill: none; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.inv-flow-card .fc-title { min-width: 0; flex: 1; }
 .inv-flow-card b { font-size: 12.5px; font-weight: 550; display: block; }
-.inv-flow-card small { font-size: 10.5px; color: rgba(255,255,255,.58); display: block; margin-top: 1px; }
+.inv-flow-card small { font-size: 10.5px; color: rgba(255,255,255,.58); display: block; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .inv-flow-card .fc-status { margin-left: auto; padding: 2px 8px; border-radius: 999px; background: rgba(34,197,94,.18); color: #86efac; font-size: 10px; font-weight: 500; white-space: nowrap; }
+.inv-flow-card .fc-status.off { background: rgba(255,255,255,.14); color: rgba(255,255,255,.68); }
 .inv-flow-card p { margin: 11px 0 12px; font-size: 11.5px; line-height: 1.6; color: rgba(255,255,255,.72); }
+.inv-flow-card .fc-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .inv-flow-card .inv-btn { background: #fff; border-color: #fff; color: var(--ink); height: 30px; font-size: 11.5px; }
 .inv-flow-card .inv-btn:hover { background: #ecebe7; }
 .inv-steps { display: grid; gap: 10px; margin-top: 2px; }
@@ -2451,6 +2673,7 @@ tr.open .inv-expand-btn { transform: rotate(90deg); }
 .inv-detail-chart-meta b { margin-left: 2px; color: var(--ink); font-weight: 550; font-variant-numeric: tabular-nums; }
 .inv-detail-chart-meta b.pos { color: var(--pos); }
 .inv-detail-chart-meta b.neg { color: var(--neg); }
+.inv-detail-chart-meta .inv-mcp-inline-error { max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--neg); }
 .inv-detail-chart-wrap { position: relative; }
 .inv-detail-chart-wrap svg { display: block; width: 100%; height: auto; overflow: visible; }
 .inv-detail-side { display: flex; flex-direction: column; gap: 9px; min-width: 0; }
@@ -2484,7 +2707,8 @@ tr.open .inv-expand-btn { transform: rotate(90deg); }
 @keyframes invFadeIn { from { opacity: 0; } to { opacity: 1; } }
 .inv-anim-marker { animation: invPop .32s ease both; transform-box: fill-box; transform-origin: center; }
 @keyframes invPop { from { opacity: 0; transform: scale(.2); } to { opacity: 1; transform: scale(1); } }
-.inv-nochart.detail-nochart { padding: 36px 14px; }
+.inv-nochart.detail-nochart { padding: 36px 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; }
+.inv-nochart.detail-nochart .inv-btn { height: 26px; font-size: 10.5px; }
 
 /* 弹窗 */
 .inv-modal-backdrop { position: fixed; inset: 0; z-index: 100; background: rgba(23,24,26,.32); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; padding: 24px; }
@@ -2512,6 +2736,25 @@ tr.open .inv-expand-btn { transform: rotate(90deg); }
 .inv-sync-summary b.neg { color: #b8431c; }
 .inv-sync-source-pick { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .inv-sync-source-pick select { height: 26px; border: 1px solid rgba(23,24,26,.14); border-radius: 8px; background: #fff; padding: 0 6px; font-size: 11px; }
+.inv-sync-mcp { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 11px; margin: 2px 0 9px; border-radius: 12px; background: var(--surface); }
+.inv-sync-mcp-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: 11px; color: var(--ink-4); }
+.inv-sync-mcp-info b { font-size: 11.5px; font-weight: 550; color: var(--ink-2); }
+.inv-sync-mcp-info .mask { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--ink-5); }
+.inv-sync-mcp-actions { display: flex; gap: 6px; flex: none; }
+.inv-sync-mcp-msg { margin: 0 0 8px; font-size: 11px; line-height: 1.5; color: var(--pos); overflow-wrap: anywhere; }
+.inv-sync-mcp-msg.error { color: var(--neg); }
+
+.inv-mcp-modal { width: min(600px, 100%); }
+.inv-mcp-status { display: flex; align-items: center; gap: 9px; padding: 10px 12px; margin: 4px 0 12px; border-radius: 12px; background: #eef7f0; color: #267340; }
+.inv-mcp-status.off { background: var(--surface); color: var(--ink-4); }
+.inv-mcp-status > i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; flex: none; }
+.inv-mcp-status > div { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.inv-mcp-status b { font-size: 11.5px; font-weight: 550; color: var(--ink); }
+.inv-mcp-status span { font-size: 10.5px; color: var(--ink-4); overflow-wrap: anywhere; line-height: 1.45; }
+.inv-mcp-hint { margin: 10px 0 0; font-size: 10.5px; color: var(--ink-5); line-height: 1.6; }
+.inv-mcp-hint code { padding: 1px 4px; border-radius: 4px; background: var(--surface); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; color: var(--ink-3); }
+.inv-mcp-message { margin: 10px 0 0; padding: 8px 10px; border-radius: 9px; background: var(--surface); font-size: 11px; line-height: 1.5; color: var(--ink-3); overflow-wrap: anywhere; }
+.inv-mcp-message.error { background: #fdf1ec; color: var(--neg); }
 
 .inv-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
 .inv-form-grid .field { display: grid; gap: 5px; }

@@ -163,6 +163,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   deleteInvestmentTrade: (id) => ipcRenderer.invoke('investment:deleteTrade', id),
   recordInvestmentValuation: (data) => ipcRenderer.invoke('investment:recordValuation', data),
   getInvestmentNavHistory: (code, options) => ipcRenderer.invoke('investment:navHistory', code, options || {}),
+  getInvestmentMcpStatus: () => ipcRenderer.invoke('investment:mcpStatus'),
+  saveInvestmentMcpEndpoint: (input) => ipcRenderer.invoke('investment:saveMcpEndpoint', input),
+  clearInvestmentMcpEndpoint: () => ipcRenderer.invoke('investment:clearMcpEndpoint'),
+  testInvestmentMcpConnection: () => ipcRenderer.invoke('investment:testMcpConnection'),
+  fetchInvestmentLatestNavs: (items) => ipcRenderer.invoke('investment:fetchLatestNavs', items || []),
 
   // ===== 固定资产与贷款台账 =====
   getFixedAssetsData: () => ipcRenderer.invoke('fixedAssets:getData'),

@@ -2025,7 +2025,7 @@ class McpServerService {
       },
       {
         name: 'sync_investment_navs',
-        description: '批量同步持仓最新净值（供 BongInvestor MCP 调用）：更新持仓净值/市值与投资账户余额，并写入一条净值快照；不生成财务收支流水',
+        description: '批量同步持仓最新净值（供外部 MCP / 脚本调用）：更新持仓净值/市值与投资账户余额，并写入一条净值快照；不生成财务收支流水',
         inputSchema: {
           type: 'object',
           properties: {
