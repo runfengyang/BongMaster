@@ -62,9 +62,22 @@ function isInterruptedStepMessage(message) {
   return /^step interrupted$/i.test(content)
 }
 
+function userPillKey(message) {
+  const metadata = message?.metadata || {}
+  const attachments = Array.isArray(metadata.attachments)
+    ? metadata.attachments.map(item => String(item?.name || '')).filter(Boolean).join(',')
+    : ''
+  const skills = Array.isArray(metadata.skills)
+    ? metadata.skills.map(item => String(typeof item === 'string' ? item : item?.name || item?.id || '')).filter(Boolean).join(',')
+    : ''
+  return `${attachments}|${skills}`
+}
+
 function userKey(message) {
   const content = normalizedContent(message)
+  const pills = userPillKey(message)
   if (content.length >= CONTENT_ANCHOR_MIN) return `user|${content}`
+  if (pills !== '|') return `user-chip|${content}|${pills}`
   return `${turnKey(message)}:${content}`
 }
 
@@ -222,21 +235,6 @@ export function buildChatTranscript(messages) {
         transcript.push(group)
       }
       continue
-    }
-    if (message.role === 'user' && Array.isArray(message.metadata?.skills)) {
-      message.metadata.skills.forEach((skill, index) => {
-        const name = typeof skill === 'string' ? skill.trim() : String(skill?.name || skill?.id || '').trim()
-        if (!name) return
-        transcript.push({
-          type: 'skill',
-          key: `skill-${message.seq}-${index}`,
-          message: {
-            ...message,
-            content: name,
-            metadata: { ...(message.metadata || {}), display: { ...(message.metadata?.display || {}), skill_name: name } }
-          }
-        })
-      })
     }
     transcript.push({ type: message.role, key: `${message.role}-${message.seq}`, message })
   }

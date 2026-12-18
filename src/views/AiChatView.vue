@@ -11,7 +11,9 @@ import { useKimiLiveStore } from '../stores/kimi-live-store'
 import { renderChatMarkdown } from '../utils/chat-markdown.mjs'
 import { buildChatTranscript, isBlankContent, mergeChatMessages, selectChatRange, selectMessageWindow } from '../utils/chat-transcript.mjs'
 import { htmlToMarkdown } from '../utils/chat-copy.mjs'
+import { parseCommentSegments } from '../utils/chat-comment.mjs'
 import KimiStatusBadge from '../components/kimi/KimiStatusBadge.vue'
+import KimiCommentChip from '../components/kimi/KimiCommentChip.vue'
 import OpenCodeSettingsDialog from '../components/kimi/OpenCodeSettingsDialog.vue'
 import KimiComposer from '../components/kimi/KimiComposer.vue'
 import KimiInteractionCards from '../components/kimi/KimiInteractionCards.vue'
@@ -344,19 +346,33 @@ const visiblePending = computed(() => {
     })
   })
 })
-const pendingMessages = computed(() => visiblePending.value.map((item, index) => ({
-  seq: 2000000 + index,
-  role: 'user',
-  content: item.text,
-  created_at: item.at,
-  metadata: {
-    pending: true,
-    submitStatus: item.status || 'submitting',
-    steered: Boolean(item.steer),
-    steerPhase: item.steer ? (item.steerPhase || 'sending') : undefined,
-    images: (item.attachments || []).filter(attachment => attachment.kind === 'image').map(attachment => ({ name: attachment.name, src: '' }))
+const pendingMessages = computed(() => visiblePending.value.map((item, index) => {
+  const attachments = (item.attachments || []).map(attachment => ({
+    name: String(attachment.name || '附件'),
+    fileId: String(attachment.fileId || attachment.file_id || ''),
+    kind: String(attachment.kind || 'file'),
+    mediaType: String(attachment.mediaType || attachment.media_type || '')
+  }))
+  const skills = (Array.isArray(item.skills) ? item.skills : []).map(skill => {
+    const name = String(typeof skill === 'string' ? skill : skill?.name || skill?.id || '').trim()
+    return name ? { id: name, name } : null
+  }).filter(Boolean)
+  return {
+    seq: 2000000 + index,
+    role: 'user',
+    content: item.text,
+    created_at: item.at,
+    metadata: {
+      pending: true,
+      submitStatus: item.status || 'submitting',
+      steered: Boolean(item.steer),
+      steerPhase: item.steer ? (item.steerPhase || 'sending') : undefined,
+      images: attachments.filter(attachment => attachment.kind === 'image').map(attachment => ({ ...attachment, src: '' })),
+      attachments,
+      skills
+    }
   }
-})))
+}))
 const MESSAGE_WINDOW = 24
 const messageWindow = ref(MESSAGE_WINDOW)
 function dedupeUserMessages(messages) {
@@ -576,7 +592,7 @@ const jumpMarks = computed(() => transcript.value
   .filter(item => item.type === 'user' && item.message)
   .map(item => ({
     seq: item.message.seq,
-    label: String(item.message.content || '附件消息').replace(/\s+/g, ' ').slice(0, 60)
+    label: String(item.message.content || userSkills(item.message)[0]?.name || userFileAttachments(item.message)[0]?.name || '附件消息').replace(/\s+/g, ' ').slice(0, 60)
   })))
 const activeJumpSeq = ref(0)
 const transcriptSwitch = ref(false)
@@ -642,8 +658,37 @@ function firstSession() {
 function visibleSessionIds() {
   return new Set(groupedSessions.value.map(item => item.id))
 }
+function userFileAttachments(message) {
+  const attachments = Array.isArray(message?.metadata?.attachments) ? message.metadata.attachments : []
+  return attachments.filter(attachment => String(attachment?.kind || 'file') !== 'image')
+}
+function userSkills(message) {
+  const skills = Array.isArray(message?.metadata?.skills) ? message.metadata.skills : []
+  return skills.map(skill => {
+    const name = String(typeof skill === 'string' ? skill : skill?.name || skill?.id || '').trim()
+    return name ? { id: String(skill?.id || name), name } : null
+  }).filter(Boolean)
+}
+const commentSegmentCache = new Map()
+function userMessageSegments(message) {
+  const content = String(message?.content || '')
+  if (!content) return []
+  if (!content.includes('评论')) return [{ type: 'text', text: content }]
+  if (!commentSegmentCache.has(content)) {
+    if (commentSegmentCache.size > 400) commentSegmentCache.clear()
+    commentSegmentCache.set(content, parseCommentSegments(content))
+  }
+  return commentSegmentCache.get(content) || []
+}
 function isLongUser(message) {
-  return message.content.length > 360 || message.content.split('\n').length > 7
+  const content = String(message?.content || '')
+  if (content.includes('评论')) {
+    const segments = userMessageSegments(message)
+    if (segments.some(segment => segment.type === 'comment')) {
+      return segments.reduce((sum, segment) => sum + (segment.type === 'comment' ? segment.comment.length + 40 : segment.text.length), 0) > 360
+    }
+  }
+  return content.length > 360 || content.split('\n').length > 7
 }
 function toggleUser(seq) {
   expandedUsers.value = { ...expandedUsers.value, [seq]: !expandedUsers.value[seq] }
@@ -719,9 +764,6 @@ async function saveImage(image) {
   } catch (failure) {
     notice.value = errorMessage(failure)
   }
-}
-function skillName(message) {
-  return message.metadata?.display?.skill_name || message.content || 'Skill'
 }
 function toolTitle(message) {
   if (message.role === 'tool_result') return '工具输出'
@@ -1117,7 +1159,15 @@ function useSelectionInComposer(prefix = '', suffix = '') {
 }
 
 function addSelectionToChat() { useSelectionInComposer() }
-function commentSelection() { useSelectionInComposer('', '\n\n评论：') }
+function commentSelection() {
+  const value = selectionBubble.value.text
+  if (!value) return
+  const composer = composerRef.value
+  if (!composer?.appendComment) { notice.value = '当前对话不可输入'; return }
+  composer.appendComment(value)
+  window.getSelection()?.removeAllRanges()
+  hideSelectionBubble()
+}
 
 function openThreadMenu(event) {
   if (!thread.value) return
@@ -2170,10 +2220,25 @@ watch(transcriptRef, (element, previous) => {
             <button type="button" title="仅统计对话消息，不含思考过程与工具调用" @click="loadEarlierMessages">载入更早的消息 · 还有 {{ hiddenMessageCount }} 条</button>
           </div>
           <template v-for="item in transcript" :key="item.key">
-            <article v-if="item.type === 'user'" class="bp-chat-msg bp-chat-user" :data-key="item.key" :data-jump-seq="item.message.seq">
-              <div class="bp-chat-user-card">
+            <article v-if="item.type === 'user'" class="bp-chat-msg bp-chat-user" :class="{ 'is-chip-only': !item.message.content && !item.message.metadata.images?.length }" :data-key="item.key" :data-jump-seq="item.message.seq">
+              <div v-if="userFileAttachments(item.message).length || userSkills(item.message).length" class="bp-chat-user-pills">
+                <span v-for="(file, index) in userFileAttachments(item.message)" :key="`file-${index}`" class="bp-chat-user-pill is-file" :title="file.name">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05 12.25 20.2a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.67 3.67 0 0 1 5.19 5.19l-9.2 9.19a1.83 1.83 0 0 1-2.59-2.59l8.49-8.49"/></svg>
+                  <span class="bp-chat-user-pill-text">{{ file.name }}</span>
+                </span>
+                <span v-for="(skill, index) in userSkills(item.message)" :key="`skill-${index}`" class="bp-chat-user-pill is-skill" :title="`技能 · ${skill.name}`">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5h9.2a2.3 2.3 0 0 1 2.3 2.3v10.4a2.3 2.3 0 0 1-2.3 2.3H6.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z"/><path d="M8.2 9h5.6M8.2 12.4h5.6M8.2 15.8h3.4"/><path d="M6.5 4.5v14.9"/></svg>
+                  <span class="bp-chat-user-pill-text">{{ skill.name }}</span>
+                </span>
+              </div>
+              <div v-if="item.message.content || item.message.metadata.images?.length" class="bp-chat-user-card">
                 <div class="bp-chat-user-content" :class="{ 'is-collapsed': isLongUser(item.message) && !expandedUsers[item.message.seq] }">
-                  <div v-if="item.message.content" :id="`user-content-${item.message.seq}`" class="bp-chat-user-text">{{ item.message.content }}</div>
+                  <div v-if="item.message.content" :id="`user-content-${item.message.seq}`" class="bp-chat-user-text">
+                    <template v-for="(segment, segmentIndex) in userMessageSegments(item.message)" :key="segmentIndex">
+                      <span v-if="segment.type === 'text'">{{ segment.text }}</span>
+                      <KimiCommentChip v-else :quote="segment.quote" :comment="segment.comment" />
+                    </template>
+                  </div>
                   <div v-if="item.message.metadata.images?.length" class="bp-chat-attachments">
                     <template v-for="(image, index) in item.message.metadata.images" :key="imageKey(item.message, index)">
                       <img v-if="image.src && !brokenImages[imageKey(item.message, index)]" :src="image.src" :alt="image.name" loading="lazy" @error="markImageBroken(item.message, index)" @click.stop="openImagePreview(image)" @contextmenu.prevent.stop="openImageMenu($event, image)">
@@ -2198,13 +2263,6 @@ watch(transcriptRef, (element, previous) => {
                 </button>
                 <time>{{ messageTime(item.message) }}</time>
               </footer>
-            </article>
-
-            <article v-else-if="item.type === 'skill'" class="bp-chat-msg bp-chat-skill">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5 14.1 9l5.4 2.1-5.4 2.1L12 18.7 9.9 13.2 4.5 11.1 9.9 9Z"/></svg>
-              <span>调用技能</span>
-              <strong :title="skillName(item.message)">{{ skillName(item.message) }}</strong>
-              <time v-if="messageTime(item.message)">{{ messageTime(item.message) }}</time>
             </article>
 
             <article v-else-if="item.type === 'assistant'" class="bp-chat-msg bp-chat-assistant-item" :class="{ 'is-streaming': item.key === streamingKey }" :data-key="item.key">
@@ -2679,6 +2737,11 @@ watch(transcriptRef, (element, previous) => {
 .bp-chat-msg { margin: 0 0 18px; opacity: 1; translate: 0; transition: opacity 180ms ease-out, translate 180ms ease-out; }
 .bp-chat button:active:not(:disabled) { scale: .97; }
 .bp-chat-user { display: flex; flex-direction: column; align-items: flex-end; margin-top: 28px; }
+.bp-chat-user.is-chip-only { margin-top: 12px; }
+.bp-chat-user-pills { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: min(82%, 650px); margin-bottom: 6px; }
+.bp-chat-user-pill { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--bm-text-primary) 5%, var(--bm-bg-card)); color: var(--bm-accent-blue, #2563eb); font-size: 14px; line-height: 1.35; }
+.bp-chat-user-pill svg { width: 17px; height: 17px; flex: none; }
+.bp-chat-user-pill-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bp-chat-user-card { max-width: min(82%, 650px); overflow: hidden; border-radius: 24px; corner-shape: superellipse(1.35); background: var(--bp-chat-user-tint, var(--bm-bg-hover)); color: var(--bm-text-primary); }
 .bp-chat-user-content { position: relative; padding: 12px 15px; }
 .bp-chat-user-content.is-collapsed { max-height: 164px; overflow: hidden; }
@@ -3136,6 +3199,11 @@ watch(transcriptRef, (element, previous) => {
 .bp-chat-load-earlier button:hover { background: var(--surface); border-color: var(--edge-strong); color: var(--ink); }
 .bp-chat-msg { margin-bottom: 16px; }
 .bp-chat-user { margin-top: 18px; }
+.bp-chat-user.is-chip-only { margin-top: 10px; }
+.bp-chat-user-pills { gap: 4px; max-width: min(80%, 620px); margin-bottom: 4px; }
+.bp-chat-user-pill { gap: 5px; padding: 5px 10px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink-2); font-size: 10.5px; }
+.bp-chat-user-pill svg { width: 12px; height: 12px; color: var(--ink-4); }
+.bp-chat-user-pill.is-skill { color: var(--ink-2); }
 .bp-chat-user-card { max-width: min(80%, 620px); border: 1px solid rgba(23, 24, 26, .04); border-radius: 15px; background: var(--surface); color: var(--ink); }
 .bp-chat-user-content { padding: 9px 13px; }
 .bp-chat-user-content.is-collapsed::after { background: linear-gradient(transparent, var(--surface) 85%); }

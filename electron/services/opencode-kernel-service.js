@@ -462,11 +462,44 @@ class OpenCodeKernelService {
     } catch { /* instructions are best effort */ }
   }
 
+  migrateCustomProviderAttachments(config) {
+    const providers = config && config.providers && typeof config.providers === 'object' ? config.providers : {}
+    let changed = false
+    for (const provider of Object.values(providers)) {
+      if (!provider || typeof provider !== 'object') continue
+      if (!/openai-compatible/i.test(String(provider.package || ''))) continue
+      if (!provider.settings || typeof provider.settings !== 'object') provider.settings = {}
+      if (provider.settings.attachments === undefined) {
+        provider.settings.attachments = true
+        changed = true
+      }
+      const allowAttachments = provider.settings.attachments !== false
+      const input = allowAttachments ? ['text', 'image', 'pdf'] : ['text']
+      const models = provider.models && typeof provider.models === 'object' ? provider.models : {}
+      for (const model of Object.values(models)) {
+        if (!model || typeof model !== 'object') continue
+        const existing = model.capabilities && typeof model.capabilities === 'object' ? model.capabilities : {}
+        const next = {
+          ...existing,
+          tools: existing.tools !== false,
+          input: [...input],
+          output: Array.isArray(existing.output) && existing.output.length ? existing.output : ['text']
+        }
+        if (JSON.stringify(next) !== JSON.stringify(existing)) {
+          model.capabilities = next
+          changed = true
+        }
+      }
+    }
+    return changed
+  }
+
   ensureProfileConfig() {
     const config = this.readConfigFile()
     if (!config.$schema) config.$schema = 'https://opencode.ai/config.json'
     const disabled = Array.isArray(config.disabled_providers) ? config.disabled_providers.map(String) : []
     if (!disabled.includes('opencode')) config.disabled_providers = [...disabled, 'opencode']
+    this.migrateCustomProviderAttachments(config)
     this.syncDbSkills()
     const userSkillsDir = this.userSkillsDir()
     const skillDirs = [this.bundledSkillsDir(), userSkillsDir].filter(Boolean)
@@ -1945,10 +1978,12 @@ class OpenCodeKernelService {
           protocol: this.protocolOfPackage(value.package),
           baseURL: String(value.settings?.baseURL || ''),
           hasApiKey: Boolean(value.settings?.apiKey),
+          attachments: value.settings?.attachments !== false,
           models: Object.entries(models).map(([modelId, model]) => ({
             id: modelId,
             name: String(model?.name || modelId),
-            context: Number(model?.limit?.context) || 128000
+            context: Number(model?.limit?.context) || 128000,
+            input: Array.isArray(model?.capabilities?.input) ? model.capabilities.input.map(String) : ['text']
           }))
         }
       })
@@ -1975,11 +2010,13 @@ class OpenCodeKernelService {
     const apiKey = String(input.apiKey ?? input.api_key ?? '').trim()
     if (apiKey) settings.apiKey = apiKey
     else if (!settings.apiKey) delete settings.apiKey
+    const allowAttachments = input.attachments !== false
+    settings.attachments = allowAttachments
     const modelMap = {}
     for (const model of models) {
       modelMap[model.id] = {
         name: model.name || model.id,
-        capabilities: { tools: true, input: ['text'], output: ['text'] },
+        capabilities: { tools: true, input: allowAttachments ? ['text', 'image', 'pdf'] : ['text'], output: ['text'] },
         limit: { context: model.context, output: Math.min(16000, model.context) }
       }
     }
@@ -1999,7 +2036,8 @@ class OpenCodeKernelService {
         protocol,
         baseURL,
         hasApiKey: Boolean(settings.apiKey),
-        models: models.map(model => ({ id: model.id, name: model.name, context: model.context }))
+        attachments: allowAttachments,
+        models: models.map(model => ({ id: model.id, name: model.name, context: model.context, input: allowAttachments ? ['text', 'image', 'pdf'] : ['text'] }))
       }
     }
   }
@@ -2556,20 +2594,26 @@ class OpenCodeKernelService {
       for (const item of turn.items || []) {
         const created = Number(item.created_at || item.started_at) || null
         if (item.type === 'user_message') {
-          const images = (item.attachments || [])
-            .filter(attachment => attachment.kind === 'image')
-            .map(attachment => ({
-              name: attachment.name,
-              fileId: String(attachment.file_id || attachment.fileId || ''),
-              kind: 'image',
-              ordinal: Number(attachment.ordinal) || 0,
-              mediaType: String(attachment.media_type || attachment.mediaType || '')
-            }))
+          const attachments = (item.attachments || []).map(attachment => ({
+            name: String(attachment.name || '附件'),
+            fileId: String(attachment.file_id || attachment.fileId || ''),
+            kind: String(attachment.kind || 'file'),
+            ordinal: Number(attachment.ordinal) || 0,
+            mediaType: String(attachment.media_type || attachment.mediaType || '')
+          }))
+          const images = attachments.filter(attachment => attachment.kind === 'image')
           messages.push({
             role: 'user',
             content: String(item.text || ''),
             createdAt: created,
-            metadata: { turnId: turn.turn_id, ordinal: turn.ordinal, images, promptIds: item.prompt_ids || [], ...(item.skills?.length ? { skills: skillList(item.skills) } : {}) }
+            metadata: {
+              turnId: turn.turn_id,
+              ordinal: turn.ordinal,
+              images,
+              attachments,
+              promptIds: item.prompt_ids || [],
+              ...(item.skills?.length ? { skills: skillList(item.skills) } : {})
+            }
           })
         } else if (item.type === 'assistant_message') {
           messages.push({ role: 'assistant', content: String(item.text || ''), createdAt: created, metadata: { turnId: turn.turn_id, ordinal: turn.ordinal } })
@@ -3019,8 +3063,11 @@ class OpenCodeKernelService {
     const name = String(input.name || '')
     if (!name) throw new OpenCodeApiError('缺少技能名称')
     const extra = Array.isArray(input.attachments) ? input.attachments : []
+    const args = String(input.args || '').trim()
+    const content = [...(args ? [{ type: 'text', text: args }] : []), ...extra]
     const result = await this.submitPrompt(sessionId, {
-      content: [{ type: 'text', text: String(input.args || '').trim() || name }, ...extra],
+      content,
+      text: args,
       skills: [{ id: name }],
       steer: false
     })

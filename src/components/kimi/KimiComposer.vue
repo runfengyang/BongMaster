@@ -6,6 +6,9 @@ import KimiModelMenu from './KimiModelMenu.vue'
 import KimiContextDialog from './KimiContextDialog.vue'
 import KimiSlashMenu from './KimiSlashMenu.vue'
 import KimiMentionMenu from './KimiMentionMenu.vue'
+import KimiCommentChip from './KimiCommentChip.vue'
+import { formatCommentMessage } from '../../utils/chat-comment.mjs'
+import { extractSkillInvocation, replaceSlashToken, slashTokenAt } from '../../utils/slash-skill.mjs'
 
 const props = defineProps({
   projectId: { type: Number, required: true },
@@ -21,6 +24,7 @@ const emit = defineEmits(['sent', 'error', 'fork', 'login', 'expand'])
 const store = useKimiLiveStore()
 const draftKernel = computed(() => store.kernelSource)
 const text = ref('')
+const commentQuote = ref('')
 const sending = ref(false)
 const uploading = ref(0)
 const localError = ref('')
@@ -42,6 +46,7 @@ const taskClock = ref(Date.now())
 let taskTimer = null
 const slashQuery = ref('')
 const slashActive = ref(0)
+let caretPos = 0
 const mentionStart = ref(-1)
 const mentionQuery = ref('')
 const mentionActive = ref(0)
@@ -102,7 +107,7 @@ const reason = computed(() => {
 })
 const isBusy = computed(() => sessionSynced.value && (Boolean(store.prompts.active) || store.busy))
 const attachments = computed(() => store.attachments || [])
-const canSend = computed(() => writable.value && (Boolean(text.value.trim()) || attachments.value.length > 0) && !sending.value && uploading.value === 0)
+const canSend = computed(() => writable.value && (commentQuote.value ? Boolean(text.value.trim()) : (Boolean(text.value.trim()) || attachments.value.length > 0)) && !sending.value && uploading.value === 0)
 const liveAgent = computed(() => {
   const agent = store.agent
   const session = String(props.session?.source_session_id || '')
@@ -246,32 +251,57 @@ function focus() {
   nextTick(() => textarea.value?.focus())
 }
 
+function syncCaret() {
+  const element = textarea.value
+  if (!element) return
+  if (element.value === text.value) caretPos = element.selectionStart ?? caretPos
+}
+
 function setCaret(position) {
+  caretPos = Math.max(0, Number(position) || 0)
   nextTick(() => {
     const element = textarea.value
     if (!element) return
     element.focus()
-    element.setSelectionRange(position, position)
+    element.setSelectionRange(caretPos, caretPos)
+    updateSlash()
+    updateMention()
   })
 }
 
 function updateSlash() {
+  if (commentQuote.value) {
+    if (menu.value === 'slash') menu.value = ''
+    return
+  }
   const element = textarea.value
-  if (!element) return
-  const before = text.value.slice(0, element.selectionStart)
-  if (before.startsWith('/') && !/\s/.test(before.slice(1))) {
-    slashQuery.value = before.slice(1)
-    slashActive.value = 0
+  const position = element && element.value === text.value ? (element.selectionStart ?? caretPos) : caretPos
+  caretPos = position
+  const token = slashTokenAt(text.value, position)
+  if (token) {
+    if (slashQuery.value !== token.query) {
+      slashQuery.value = token.query
+      slashActive.value = 0
+    }
     menu.value = 'slash'
     return
   }
   if (menu.value === 'slash') menu.value = ''
 }
 
+function onCaretChange(event) {
+  if (event?.key === 'Escape') return
+  syncCaret()
+  updateSlash()
+  updateMention()
+}
+
 function updateMention() {
+  if (menu.value === 'slash') return
   const element = textarea.value
   if (!element) return
-  const before = text.value.slice(0, element.selectionStart)
+  const position = element.value === text.value ? (element.selectionStart ?? caretPos) : caretPos
+  const before = text.value.slice(0, position)
   const match = /(?:^|\s)@([^\s@]*)$/.exec(before)
   if (!match) {
     mentionStart.value = -1
@@ -318,11 +348,31 @@ function pickMention(item) {
   setCaret(start + inserted.length + 1)
 }
 
+function activeSlashToken() {
+  const element = textarea.value
+  const position = element && element.value === text.value ? (element.selectionStart ?? caretPos) : caretPos
+  return slashTokenAt(text.value, position)
+}
+
 function completeSlash(item) {
   if (!item) return
-  text.value = `/${item.name} `
+  const token = activeSlashToken()
+  if (!token) return
+  const next = replaceSlashToken(text.value, token, item.name)
+  text.value = next.value
   menu.value = ''
-  setCaret(text.value.length)
+  setCaret(next.caret)
+}
+
+function removeSlashToken(token) {
+  if (!token) return 0
+  const before = text.value.slice(0, token.start)
+  const after = text.value.slice(token.end)
+  const next = `${before}${after}`.replace(/[ \t]{2,}/g, ' ').replace(/^[ \t]+/, '')
+  const caret = Math.min(before.replace(/[ \t]+$/, '').length, next.length)
+  text.value = next
+  setCaret(caret)
+  return caret
 }
 
 function appendMention(value) {
@@ -349,7 +399,16 @@ function appendText(value) {
     focus()
   })
 }
-defineExpose({ appendMention, appendText, focus, flushDraft: () => saveDraftSnapshot(true) })
+
+function appendComment(value) {
+  const quote = String(value || '').trim()
+  if (!quote) return
+  commentQuote.value = quote
+  menu.value = ''
+  nextTick(() => { resize(); focus() })
+}
+
+defineExpose({ appendMention, appendText, appendComment, focus, flushDraft: () => saveDraftSnapshot(true) })
 function toggleContext() {
   menu.value = ''
   contextOpen.value = !contextOpen.value
@@ -373,17 +432,25 @@ async function compactContext() {
 
 function pickSlash(item) {
   if (!item) return
+  const token = activeSlashToken()
   menu.value = ''
   if (item.type === 'skill') {
-    text.value = `/${item.name} `
-    setCaret(text.value.length)
+    if (!token) return
+    const next = replaceSlashToken(text.value, token, item.name)
+    text.value = next.value
+    setCaret(next.caret)
     return
   }
-  runCommand(item.id)
+  const before = token ? text.value.slice(0, token.start) : ''
+  const after = token ? text.value.slice(token.end) : ''
+  const inline = Boolean(token && `${before}${after}`.trim())
+  if (inline) removeSlashToken(token)
+  else text.value = ''
+  runCommand(item.id, { clear: !inline })
 }
 
-async function runCommand(id) {
-  text.value = ''
+async function runCommand(id, options = {}) {
+  if (options.clear !== false) text.value = ''
   if (id === 'model') { menu.value = 'model'; return }
   if (id === 'permission') { menu.value = 'mode'; return }
   if (id === 'plan') { if (isKimiKernel.value) await toggleMode('plan_mode', !planMode.value); return }
@@ -436,11 +503,8 @@ async function changeRoot(event) {
 }
 
 function matchesSkill() {
-  const match = /^\/([^\s/]+)\s*([\s\S]*)$/.exec(text.value.trim())
-  if (!match) return null
-  const skill = (store.skills || []).find(item => item.name === match[1])
-  if (!skill) return null
-  return { name: skill.name, args: match[2] || '' }
+  const invocation = extractSkillInvocation(text.value, store.skills || [])
+  return invocation ? invocation.skill : null
 }
 
 async function submit(options = {}) {
@@ -448,11 +512,15 @@ async function submit(options = {}) {
   sending.value = true
   try {
     const original = text.value.trim()
+    const comment = commentQuote.value
+    if (comment && !original) return
     if (!original && !attachments.value.length) return
     localError.value = ''
-    const command = /^\/(plan|model|permission|compact|fork|undo)\s*$/.exec(original)
+    const command = !comment && /^\/(plan|model|permission|compact|fork|undo)\s*$/.exec(original)
     if (command) { await runCommand(command[1]); return }
-    const skill = matchesSkill()
+    const invocation = comment ? null : extractSkillInvocation(original, store.skills || [])
+    const skill = invocation ? invocation.skill : null
+    const submission = comment ? formatCommentMessage(comment, original) : (invocation ? invocation.text : original)
     const steer = isBusy.value && canSteer.value && !options.queue
     clearTimeout(saveTimer)
     text.value = ''
@@ -460,7 +528,8 @@ async function submit(options = {}) {
     store.dropDraft(draftStorageKey.value)
     nextTick(resize)
     try {
-      const result = await store.send({ text: original, steer, skill, sessionId: props.draftMode ? '' : String(props.session?.source_session_id || '') })
+      const result = await store.send({ text: submission, steer, skill, sessionId: props.draftMode ? '' : String(props.session?.source_session_id || '') })
+      if (comment) commentQuote.value = ''
       store.pushHistory(original)
       emit('sent', result)
       focus()
@@ -719,6 +788,7 @@ function saveDraftSnapshot(force = false, owner = activeDraft || draftOwnerNow()
   const ownerDraft = Boolean(owner?.draftMode)
   const payload = {
     text: text.value,
+    comment: commentQuote.value,
     scope: ownerScope,
     kernel: ownerKernel,
     attachments: attachments.value.map(item => ({ fileId: item.fileId, name: item.name, mediaType: item.mediaType, size: item.size, kind: item.kind })),
@@ -740,6 +810,7 @@ function loadDraftSnapshot() {
   let saved = store.loadDraft(draftStorageKey.value)
   if (saved?.kernel && saved.kernel !== draftKernel.value) saved = null
   text.value = saved?.scope === scope.value ? String(saved.text || '') : ''
+  commentQuote.value = saved?.scope === scope.value ? String(saved.comment || '') : ''
   if (saved?.scope === scope.value) {
     store.attachments = Array.isArray(saved.attachments) ? saved.attachments.map(item => ({ ...item })) : []
     if (props.draftMode) {
@@ -760,6 +831,7 @@ function loadDraftSnapshot() {
 }
 
 watch(text, () => { resize(); updateSlash(); updateMention(); scheduleSave() })
+watch(commentQuote, () => { updateSlash(); scheduleSave() })
 watch(bgTasks, list => {
   if (!list.length && showTasks.value) {
     showTasks.value = false
@@ -857,6 +929,9 @@ onBeforeUnmount(() => {
       <svg v-if="!expanded" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-6.5 6.5M10 20H4v-6M4 20l6.5-6.5"/></svg>
       <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10h-6V4M14 10l6.5-6.5M4 14h6v6M10 14l-6.5 6.5"/></svg>
     </button>
+    <div v-if="commentQuote" class="bp-kimi-comments">
+      <KimiCommentChip :quote="commentQuote" :comment="text" removable @remove="commentQuote = ''" />
+    </div>
     <div v-if="attachments.length" class="bp-kimi-attachments">
       <div v-for="(item, index) in attachments" :key="`${item.fileId}-${index}`" class="bp-kimi-attachment" :title="item.name">
         <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.name">
@@ -871,11 +946,14 @@ onBeforeUnmount(() => {
           ref="textarea"
           v-model="text"
           class="bp-kimi-textarea"
-          :placeholder="writable ? (sending ? '正在发送…' : (props.draftMode ? `向 ${kernelLabel} 提问…` : `继续这段 ${kernelLabel} 对话…`)) : reason"
+          :placeholder="writable ? (sending ? '正在发送…' : (commentQuote ? '输入评论…' : (props.draftMode ? `向 ${kernelLabel} 提问…` : `继续这段 ${kernelLabel} 对话…`))) : reason"
           :disabled="!writable"
           rows="1"
           @keydown="onKeydown"
           @input="resize"
+          @keyup="onCaretChange"
+          @click="onCaretChange"
+          @select="onCaretChange"
           @contextmenu.prevent="openComposerMenu"
         ></textarea>
       </div>
@@ -1054,6 +1132,7 @@ onBeforeUnmount(() => {
 .bp-kimi-round.is-stop svg { width: 22px; height: 22px; }
 .bp-kimi-round svg { width: 15px; height: 15px; }
 .bp-kimi-queue-count { padding: 1px 5px; border-radius: 999px; background: var(--bm-bg-hover); color: var(--bm-text-muted); font-size: 10px; }
+.bp-kimi-comments { display: flex; flex-wrap: wrap; gap: 6px; padding: 3px 2px 4px; }
 .bp-kimi-attachments { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 2px 8px; }
 .bp-kimi-attachment { display: inline-flex; align-items: center; gap: 5px; max-width: 240px; height: 28px; padding: 0 4px 0 5px; border: 1px solid var(--bm-border-subtle); border-radius: 7px; background: var(--bm-bg-sidebar); font-size: 12px; }
 .bp-kimi-attachment img { width: 18px; height: 18px; border-radius: 4px; object-fit: cover; }
@@ -1248,6 +1327,8 @@ onBeforeUnmount(() => {
 .bp-kimi-expand-btn { top: 50%; right: 6px; width: 26px; height: 26px; border-radius: 8px; color: var(--ink-5, #85847e); }
 .bp-kimi-expand-btn:hover { background: var(--surface, #f7f7f6); color: var(--ink, #17181a); }
 .bp-kimi-expand-btn svg { width: 13px; height: 13px; }
+.bp-kimi-comments { padding: 2px 0 4px; }
+.bp-kimi-comments :deep(.bp-comment-chip) { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; line-height: 1.6; }
 .bp-kimi-attachments { gap: 5px; padding: 2px 0 6px; }
 .bp-kimi-attachment {
   gap: 5px;

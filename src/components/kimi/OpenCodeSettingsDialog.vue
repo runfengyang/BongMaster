@@ -37,7 +37,7 @@ const fetchingModels = ref(false)
 const providerError = ref('')
 const providerMessage = ref('')
 const showApiKey = ref(false)
-const providerForm = reactive({ id: '', name: '', protocol: 'openai_chat', baseURL: '', apiKey: '', models: [] })
+const providerForm = reactive({ id: '', name: '', protocol: 'openai_chat', baseURL: '', apiKey: '', attachments: true, models: [] })
 const protocols = [
   { id: 'openai_chat', label: 'OpenAI Chat Completions' },
   { id: 'openai_responses', label: 'OpenAI Responses' }
@@ -241,6 +241,7 @@ function resetProviderForm() {
   providerForm.protocol = 'openai_chat'
   providerForm.baseURL = ''
   providerForm.apiKey = ''
+  providerForm.attachments = true
   providerForm.models = []
   showApiKey.value = false
   providerError.value = ''
@@ -262,6 +263,7 @@ function editCustomProvider(provider) {
   providerForm.protocol = provider.protocol === 'openai_responses' ? 'openai_responses' : 'openai_chat'
   providerForm.baseURL = provider.baseURL || ''
   providerForm.apiKey = ''
+  providerForm.attachments = provider.attachments !== false
   providerForm.models = (provider.models || []).map(row => newModelRow(row))
   showApiKey.value = false
   providerError.value = ''
@@ -338,6 +340,7 @@ async function saveCustomProvider() {
       protocol: providerForm.protocol,
       baseURL: providerForm.baseURL.trim(),
       apiKey: providerForm.apiKey.trim(),
+      attachments: providerForm.attachments,
       models
     })
     message.value = editingProviderId.value ? '已更新自定义 Provider，内核已重启' : '已添加自定义 Provider，内核已重启'
@@ -484,6 +487,12 @@ async function restartKernel() {
               <label class="bp-oc-field">
                 <span class="bp-oc-label">Base URL <i>*</i></span>
                 <input v-model="providerForm.baseURL" class="bm-form-control" placeholder="https://api.example.com" autocomplete="off">
+              </label>
+
+              <label class="bp-oc-check">
+                <input v-model="providerForm.attachments" type="checkbox">
+                <span>支持图片 / PDF 附件输入</span>
+                <small>关闭后模型只声明文字输入</small>
               </label>
 
               <div class="bp-oc-models-head">
@@ -761,6 +770,9 @@ async function restartKernel() {
 .bp-oc-eye { position: absolute; top: 50%; right: 5px; display: grid; width: 26px; height: 26px; transform: translateY(-50%); place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--bm-text-muted); }
 .bp-oc-eye:hover { background: var(--bm-bg-hover); color: var(--bm-text-primary); }
 .bp-oc-eye svg { width: 15px; height: 15px; }
+.bp-oc-check { display: flex; align-items: center; gap: 7px; color: var(--bm-text-secondary); font-size: 12px; }
+.bp-oc-check input { width: 14px; height: 14px; margin: 0; accent-color: var(--bm-accent-blue); }
+.bp-oc-check small { color: var(--bm-text-muted); font-size: 10.5px; }
 .bp-oc-models-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bp-oc-models-head .bm-btn { height: 26px; padding: 0 10px; font-size: 11px; }
 .bp-oc-model-labels, .bp-oc-model-row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.8fr) minmax(0, 1fr) 26px; gap: 8px; align-items: center; }

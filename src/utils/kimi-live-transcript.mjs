@@ -28,11 +28,33 @@ function attachmentOf(entry) {
   if (!entry || typeof entry !== 'object') return null
   return {
     name: String(entry.name || '附件'),
-    fileId: String(entry.file_id || ''),
+    fileId: String(entry.file_id || entry.fileId || ''),
     kind: String(entry.kind || 'file'),
     ordinal: Number(entry.ordinal) || 0,
-    mediaType: String(entry.media_type || '')
+    mediaType: String(entry.media_type || entry.mediaType || '')
   }
+}
+
+function skillOf(entry) {
+  if (typeof entry === 'string') {
+    const name = entry.trim()
+    return name ? { id: name, name } : null
+  }
+  if (!entry || typeof entry !== 'object') return null
+  const id = String(entry.id || entry.name || '').trim()
+  const name = String(entry.name || entry.id || '').trim()
+  return id || name ? { id: id || name, name: name || id } : null
+}
+
+function hideAttachmentNames(text, attachments) {
+  const value = String(text || '').trim()
+  if (!value) return ''
+  const files = (attachments || []).filter(attachment => attachment.kind !== 'image')
+  if (!files.length) return value
+  const lines = value.split(/\s+/).filter(Boolean)
+  if (!lines.length) return value
+  const names = new Set(files.map(attachment => String(attachment.name || '').trim()).filter(Boolean))
+  return lines.every(line => names.has(line)) ? '' : value
 }
 
 function normalizePromptText(value) {
@@ -83,25 +105,32 @@ export function turnsToMessages(turns = []) {
       const type = String(item?.type || '')
       const step = Number(item.step_index) || 0
       if (type === 'user_message') {
-        const images = (item.attachments || [])
-          .filter(entry => !entry?.kind || String(entry.kind) === 'image')
-          .map(attachmentOf)
-          .filter(Boolean)
+        const attachments = (item.attachments || []).map(attachmentOf).filter(Boolean)
+        const images = attachments.filter(attachment => attachment.kind === 'image')
+        const origin = item.origin && typeof item.origin === 'object' ? item.origin : {}
+        const originSkillName = origin.kind === 'skill' || origin.kind === 'skill_activation' ? String(origin.name || origin.skillName || '').trim() : ''
+        const skillOrigin = originSkillName ? skillOf({ id: originSkillName, name: originSkillName }) : null
+        const skills = (Array.isArray(item.skills) ? item.skills : []).map(skillOf).filter(Boolean)
+        if (skillOrigin && !skills.some(skill => skill.name === skillOrigin.name)) skills.push(skillOrigin)
+        let content = textOf(item.text)
+        if (skillOrigin) content = String(origin.args ?? origin.skillArgs ?? '').trim()
+        else if (attachments.some(attachment => attachment.kind !== 'image')) content = hideAttachmentNames(content, attachments)
         const promptIds = Array.isArray(item.prompt_ids) ? item.prompt_ids.map(String) : []
         const steered = item.placement === 'steer'
         messages.push({
           seq: seq++,
           role: 'user',
-          content: textOf(item.text),
+          content,
           created_at: timeOf(item.created_at),
           metadata: {
             ...turnMetadata,
             step,
             images,
+            attachments,
             promptIds,
             steered: steered || undefined,
             steerPhase: steered ? (promptIds.length > 0 ? 'injected' : 'sending') : undefined,
-            skills: Array.isArray(item.skills) ? item.skills : []
+            skills
           }
         })
         continue

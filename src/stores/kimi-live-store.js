@@ -1451,7 +1451,8 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     error.value = ''
     errorNotice.value = null
     const content = contentParts(input.text)
-    if (!content.length) return null
+    const skillName = String(input.skill?.name || '').trim()
+    if (!content.length && !skillName) return null
     const wanted = String(input.sessionId || '')
     if (!draft.active && wanted) {
       if (wanted !== sessionId.value) await openSession(wanted, { hasHistory: true })
@@ -1460,11 +1461,18 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     if (!draft.active && !sessionId.value) throw new Error('没有可发送的会话')
     const skillsPayload = Array.isArray(input.skills) && input.skills.length ? input.skills : undefined
     const promptId = randomPromptId()
+    const pendingSkills = skillName
+      ? [{ id: skillName, name: skillName }]
+      : (Array.isArray(input.skills) ? input.skills.map(skill => {
+        const name = String(typeof skill === 'string' ? skill : skill?.name || skill?.id || '').trim()
+        return name ? { id: name, name } : null
+      }).filter(Boolean) : [])
     const pendingItem = {
       id: promptId,
-      text: String(input.text || '').trim(),
+      text: String(skillName ? (input.skill?.args || '') : (input.text || '')).trim(),
       at: Date.now(),
-      attachments: attachments.value.map(item => ({ name: item.name, kind: item.kind, fileId: item.fileId })),
+      attachments: attachments.value.map(item => ({ name: item.name, kind: item.kind, fileId: item.fileId, mediaType: item.mediaType })),
+      skills: pendingSkills,
       steer: Boolean(input.steer),
       steerPhase: input.steer ? 'sending' : '',
       status: 'submitting'
@@ -1484,8 +1492,8 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
       mergeSessionStatus({ id: target, activity: 'turn' })
       beforeKeys = collectUserMessageKeys(state.turns)
       const profileOverride = promptProfileOverride(target)
-      const result = input.skill?.name
-        ? await api.activateSkill(target, { name: input.skill.name, args: input.skill.args || '', attachments: content.filter(part => part.type !== 'text') })
+      const result = skillName
+        ? await api.activateSkill(target, { name: skillName, args: input.skill?.args || '', attachments: content.filter(part => part.type !== 'text') })
         : input.steer && !created
           ? await api.steerPrompt(target, { content, skills: skillsPayload, ...profileOverride })
           : await api.submitPrompt(target, { content, skills: skillsPayload, promptId, ...profileOverride })
@@ -1496,13 +1504,13 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
         attachments.value = []
         await refreshPrompts()
       }
-      return { sessionId: target, promptId: result?.prompt_id || promptId, userMessageId: result?.user_message_id || '', created, status: result?.status || '', skill: Boolean(input.skill?.name) }
+      return { sessionId: target, promptId: result?.prompt_id || promptId, userMessageId: result?.user_message_id || '', created, status: result?.status || '', skill: Boolean(skillName) }
     } catch (failure) {
       if (isTimeoutFailure(failure)) {
         const delivered = await waitForDeliveredPrompt(beforeKeys, {
           text: pendingItem.text,
           promptId: pendingItem.promptId || promptId,
-          allowAny: !pendingItem.text || Boolean(input.skill?.name || pendingItem.attachments.length)
+          allowAny: !pendingItem.text || Boolean(skillName || pendingItem.attachments.length)
         })
         if (delivered) {
           pending.value = pending.value.filter(item => item.id !== promptId)
@@ -1511,7 +1519,7 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
             attachments.value = []
             refreshPrompts().catch(() => {})
           }
-          return { sessionId: target, promptId: pendingItem.promptId || promptId, userMessageId: '', created, status: 'submitted', skill: Boolean(input.skill?.name), reconciled: true }
+          return { sessionId: target, promptId: pendingItem.promptId || promptId, userMessageId: '', created, status: 'submitted', skill: Boolean(skillName), reconciled: true }
         }
       }
       pending.value = pending.value.filter(item => item.id !== promptId)

@@ -6,12 +6,14 @@ const path = require('node:path')
 const { OpenCodeKernelService } = require('../electron/services/opencode-kernel-service')
 
 function startMockProvider() {
+  const requests = []
   const server = http.createServer((req, res) => {
     let body = ''
     req.on('data', chunk => { body += chunk })
     req.on('end', () => {
       let payload = {}
       try { payload = JSON.parse(body) } catch { payload = {} }
+      requests.push({ url: req.url, body, payload })
       const messages = Array.isArray(payload.messages) ? payload.messages : []
       const hasToolResult = messages.some(message => message.role === 'tool')
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' })
@@ -29,7 +31,10 @@ function startMockProvider() {
       res.end()
     })
   })
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
+  return new Promise(resolve => {
+    server.requests = requests
+    server.listen(0, '127.0.0.1', () => resolve(server))
+  })
 }
 
 async function waitFor(fn, timeout = 10000, interval = 100) {
@@ -77,7 +82,9 @@ async function main() {
       return models.some(model => model.model === 'mock/mock-model')
     }, 8000, 250), 'mock model should be listed')
     assert.ok(!models.some(model => model.provider === 'opencode'), 'bundled opencode provider should be disabled by default')
-    assert.ok(JSON.parse(fs.readFileSync(path.join(profile, 'config', 'opencode', 'opencode.json'), 'utf8')).disabled_providers.includes('opencode'), 'profile config should disable opencode provider')
+    const normalizedConfig = JSON.parse(fs.readFileSync(path.join(profile, 'config', 'opencode', 'opencode.json'), 'utf8'))
+    assert.ok(normalizedConfig.disabled_providers.includes('opencode'), 'profile config should disable opencode provider')
+    assert.ok(normalizedConfig.providers.mock.models['mock-model'].capabilities.input.includes('pdf'), 'existing custom provider should gain PDF/image attachment capability')
 
     const workdir = path.join(tmp, 'project')
     fs.mkdirSync(workdir, { recursive: true })
@@ -228,6 +235,24 @@ async function main() {
     await service.resolveInteraction(session.id, `form:${skipFormId}`, { kind: 'question', answers: { q0: { kind: 'skipped' } } })
     assert.ok(await waitFor(() => events.some(event => event.sessionId === session.id && event.frame.type === 'interaction' && event.frame.interaction_id === `form:${skipFormId}` && event.frame.status === 'resolved'), 5000), 'skipped question form should be resolved')
 
+    const pdfUpload = await service.uploadFile({ buffer: Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n'), name: 'check.pdf', mediaType: 'application/pdf' })
+    const beforePdf = server.requests.length
+    await service.submitPrompt(session.id, {
+      content: [
+        { type: 'text', text: 'read the attached pdf' },
+        { type: 'file', file_id: pdfUpload.id, name: pdfUpload.name, media_type: 'application/pdf' }
+      ],
+      promptId: 'msg_pdf_check'
+    })
+    assert.ok(await waitFor(() => server.requests.length > beforePdf, 6000), 'PDF prompt should reach the provider')
+    const pdfBody = server.requests[server.requests.length - 1].body
+    assert.ok(pdfBody.includes('application/pdf'), 'PDF attachment should be forwarded to the model when capability is enabled')
+    assert.ok(!pdfBody.includes('does not support pdf input'), 'PDF should not be replaced by a capability error')
+    const pdfSync = await service.getSessionSync(session.id)
+    const pdfUser = pdfSync.messages.find(message => message.role === 'user' && message.content.includes('read the attached pdf'))
+    assert.ok(pdfUser, 'user message with PDF attachment should be synced')
+    assert.ok(pdfUser.metadata.attachments.some(attachment => attachment.name === 'check.pdf' && attachment.kind === 'file'), 'synced user message should keep file attachments for display')
+
     const undo = await service.undoSession(session.id, { turnId: turns[0].turn_id })
     assert.deepEqual(undo.removed_turn_ids, [turns[0].turn_id])
     assert.equal((await service.getTurns(session.id, { agentId: 'main' })).turns.length, 0)
@@ -237,6 +262,7 @@ async function main() {
       name: 'Relay Check',
       baseURL: `http://127.0.0.1:${port}/v1`,
       apiKey: 'test',
+      attachments: false,
       modelsText: 'relay-model | Relay Model | 64000'
     })
     service.saveCustomProvider({
@@ -251,7 +277,12 @@ async function main() {
     const chatProvider = savedRelay.find(provider => provider.id === 'relay-check')
     assert.ok(chatProvider && chatProvider.protocol === 'openai_chat', 'chat completions custom provider should be saved')
     assert.ok(chatProvider.models.some(model => model.id === 'relay-model' && model.name === 'Relay Model' && model.context === 64000), 'custom provider model metadata should be kept')
-    assert.ok(savedRelay.some(provider => provider.id === 'relay-resp' && provider.protocol === 'openai_responses'), 'responses custom provider should be saved')
+    const respProvider = savedRelay.find(provider => provider.id === 'relay-resp')
+    assert.ok(respProvider && respProvider.protocol === 'openai_responses', 'responses custom provider should be saved')
+    assert.equal(respProvider.attachments, true, 'custom providers should enable image/PDF input by default')
+    assert.ok(respProvider.models.some(model => Array.isArray(model.input) && model.input.includes('pdf')), 'custom provider models should declare PDF input')
+    assert.equal(chatProvider.attachments, false, 'attachment capability should be configurable')
+    assert.deepEqual(chatProvider.models[0].input, ['text'], 'disabled attachment capability should stay text-only')
     await service.restartServer()
     let relayModels = []
     assert.ok(await waitFor(async () => {

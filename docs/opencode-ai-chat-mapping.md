@@ -1,6 +1,6 @@
 # BongMaster OpenCode AI 对话模块映射
 
-> 最后更新：2026-12-18（已同步 BongProject 19:11 的 OpenCode question 表单修复：`form.created` 优先使用 `form.sessionID` 定位会话，`formToInteraction` 按 `metadata.kind === 'question'` 正确映射 header/question/body、custom 自由输入与「其他（自定义回答）」文案；并在 `scripts/check-opencode-kernel.js` 补充 question 表单测试。此前已同步 12-17 14:29 的 AiChatView 滚动修复：stickBottom / keepThreadPinned 用 ResizeObserver 保持贴底、restoreThreadPosition 支持 running 会话落到底部并支持用户滚动/点击打断恢复、sessionIsRunning 判定、打开会话/激活恢复位置；并修复 BongMaster 因 Bootstrap `kbd` 样式导致斜杠菜单快捷键显示为黑块的问题）
+> 最后更新：2026-12-18（同步 BongProject 20:53–21:59 AI 对话优化：新增 `slash-skill.mjs` 支持正文中 `/skill` 触发技能、补齐 KimiComposer 的技能/斜杠命令输入与评论引用胶囊；同步 `chat-comment.mjs` / `KimiCommentChip.vue`、`chat-transcript.mjs` / `kimi-live-transcript.mjs` 的技能胶囊、文件附件胶囊、评论 chip 解析与附件元数据；`kimi-live-store.js` 的 pending skill/附件 mediaType；`opencode-kernel-service.js` 的自定义 Provider 图片/PDF 附件能力迁移与配置、PDF 转发与同步附件元数据；`OpenCodeSettingsDialog.vue` 的附件输入开关；`check-opencode-kernel.js` 补充 PDF/附件能力测试。未搬入 BongProject 专有的 workbench/browser 引用到对话（`quote-to-chat`）与工作台文件菜单；此前已同步 19:11 的 OpenCode question 表单修复与 12-17 14:29 的 AiChatView 滚动修复）
 >
 > 本文档用于从 BongProject 同步 OpenCode AI 对话界面模块到 BongMaster。以后 BongProject 更新 AI 对话时，先对照本文档做 diff，再按"合并方式"快速搬运，不要整目录覆写。
 
