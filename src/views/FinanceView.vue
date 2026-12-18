@@ -747,7 +747,8 @@ let ledgerAnimKey = '';
     catStatsMonth: TODAY_MONTH,
     catStatsYear: TODAY_MONTH.slice(0, 4),
     catDetail: null,
-    transactions: []
+    transactions: [],
+    yearStartAssets: 0
   };
 
   /* ══════════════ 工具 ══════════════ */
@@ -851,6 +852,7 @@ let ledgerAnimKey = '';
       accountId: String(t.accountId), toAccountId: t.toAccountId == null ? null : String(t.toAccountId),
       src: t.src || ''
     }));
+    state.yearStartAssets = Number(data.yearStartAssets) || 0;
   }
 
   const REDUCE_MOTION = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1005,7 +1007,18 @@ let ledgerAnimKey = '';
     setTxt('#nav-cat-count', state.categories.expense.length + state.categories.income.length);
     const monthTx = state.transactions.filter(t => inMonth(t));
     const hint = $('#asset-hint');
-    if (hint) hint.innerHTML = `较年初 <b>+15.8%</b> · ${assetAccounts().length} 个资产账户 · ${monthPrefix()}已记 ${monthTx.length} 笔`;
+    if (hint) {
+      const currentAssets = totalAssets();
+      const startAssets = Number(state.yearStartAssets) || 0;
+      let yoyHtml = '较年初 <b>—</b>';
+      if (startAssets > 0) {
+        const pct = ((currentAssets - startAssets) / startAssets) * 100;
+        const up = pct >= 0;
+        const label = `${up ? '+' : '−'}${Math.abs(pct).toFixed(1)}%`;
+        yoyHtml = `较年初 <b${up ? '' : ' style="color:var(--neg)"'}>${label}</b>`;
+      }
+      hint.innerHTML = `${yoyHtml} · ${assetAccounts().length} 个资产账户 · ${monthPrefix()}已记 ${monthTx.length} 笔`;
+    }
 
     const exp = monthTx.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
     const inc = monthTx.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);

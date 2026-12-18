@@ -6447,7 +6447,31 @@ class DatabaseService {
       tags: tagsByTx.get(r.id) || [],
       src: r.source || ''
     }))
-    return { accounts, categories, categoryIcons, categoryColors, tags, transactions }
+    // 反推年初（1 月 1 日）账户余额：当前余额减去今年全部流水影响，口径与前端 totalAssets 一致
+    const now = new Date()
+    const yearStartDate = `${now.getFullYear()}-01-01`
+    const yearFlows = new Map()
+    const addFlow = (accountId, delta) => {
+      if (accountId == null) return
+      yearFlows.set(accountId, (yearFlows.get(accountId) || 0) + delta)
+    }
+    for (const tx of txRows) {
+      if (String(tx.date || '') < yearStartDate) continue
+      const amount = Number(tx.amount) || 0
+      if (tx.type === 'expense') addFlow(tx.account_id, -amount)
+      else if (tx.type === 'income') addFlow(tx.account_id, amount)
+      else if (tx.type === 'transfer') {
+        addFlow(tx.account_id, -amount)
+        addFlow(tx.to_account_id, amount)
+      }
+    }
+    let yearStartAssets = 0
+    for (const account of accounts) {
+      const start = (Number(account.balance) || 0) - (yearFlows.get(account.id) || 0)
+      if (account.type === 'credit' || account.type === 'loan') yearStartAssets += Math.max(0, start)
+      else yearStartAssets += start
+    }
+    return { accounts, categories, categoryIcons, categoryColors, tags, transactions, yearStartAssets: Math.round((yearStartAssets + Number.EPSILON) * 100) / 100, yearStartDate }
   }
 
   _financeApplyTxEffect(tx, sign) {
