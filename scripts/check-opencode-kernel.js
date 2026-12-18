@@ -154,6 +154,80 @@ async function main() {
     const context = await service.getContextSummary(session.id, 'main')
     assert.ok(Number(context.tokens?.max) > 0, 'context window should be reported')
 
+    const formId = 'frm_check_question'
+    await service.request('POST', `/api/session/${encodeURIComponent(session.id)}/form`, {
+      body: {
+        id: formId,
+        title: 'Questions',
+        metadata: { kind: 'question' },
+        fields: [
+          {
+            key: 'q0',
+            title: 'Layout',
+            description: 'Which footer view should be the reference?',
+            type: 'string',
+            custom: true,
+            options: [
+              { value: 'Form', label: 'Form', description: 'Inspect the canonical Form footer' },
+              { value: 'Prompt', label: 'Prompt', description: 'Return to the normal composer' }
+            ]
+          },
+          {
+            key: 'q1',
+            title: 'Checks',
+            description: 'Pick formatting previews',
+            type: 'multiselect',
+            custom: true,
+            options: [
+              { value: 'Diff', label: 'Diff', description: 'Emit an edit diff' },
+              { value: 'Subagent', label: 'Subagent', description: 'Emit a subagent card' }
+            ]
+          }
+        ]
+      }
+    })
+    const formEvent = () => events.find(event => event.sessionId === session.id && event.frame.type === 'interaction' && event.frame.interaction_id === `form:${formId}` && event.frame.status === 'pending')
+    assert.ok(await waitFor(() => Boolean(formEvent()), 5000), 'OpenCode question form should surface as a pending interaction')
+    const interaction = formEvent().frame
+    assert.equal(interaction.kind, 'question')
+    assert.equal(interaction.request.questions.length, 2)
+    assert.equal(interaction.request.questions[0].header, 'Layout')
+    assert.equal(interaction.request.questions[0].question, 'Which footer view should be the reference?')
+    assert.equal(interaction.request.questions[0].multi_select, false)
+    assert.equal(interaction.request.questions[0].allow_other, true, 'question tool custom answers should expose the free-text input')
+    assert.equal(interaction.request.questions[0].other_label, '其他（自定义回答）')
+    assert.equal(interaction.request.questions[0].body, '')
+    assert.deepEqual(interaction.request.questions[0].options.map(option => option.id), ['Form', 'Prompt'])
+    assert.equal(interaction.request.questions[1].multi_select, true)
+    assert.equal(interaction.request.questions[1].allow_other, true)
+
+    const listedInteractions = await service.listInteractions(session.id)
+    assert.ok(listedInteractions.some(item => item.interaction_id === `form:${formId}` && item.kind === 'question'), 'pending question form should be listed when refreshing interactions')
+
+    await service.resolveInteraction(session.id, `form:${formId}`, {
+      kind: 'question',
+      answers: {
+        q0: { kind: 'single', option_id: 'Form' },
+        q1: { kind: 'multi_with_other', option_ids: ['Diff'], other_text: 'Custom' }
+      }
+    })
+    assert.ok(await waitFor(() => events.some(event => event.sessionId === session.id && event.frame.type === 'interaction' && event.frame.interaction_id === `form:${formId}` && event.frame.status === 'resolved'), 5000), 'resolved question form should emit a resolved interaction')
+    const pendingForms = await service.apiData('GET', `/api/session/${encodeURIComponent(session.id)}/form`)
+    assert.ok(!(Array.isArray(pendingForms) ? pendingForms : []).some(form => form.id === formId), 'answered form should be removed from pending forms')
+
+    const skipFormId = 'frm_check_skip'
+    await service.request('POST', `/api/session/${encodeURIComponent(session.id)}/form`, {
+      body: {
+        id: skipFormId,
+        title: 'Questions',
+        metadata: { kind: 'question' },
+        fields: [{ key: 'q0', title: 'Skip', description: 'Skip this?', type: 'string', custom: true, options: [{ value: 'Yes', label: 'Yes' }] }]
+      }
+    })
+    assert.ok(await waitFor(() => events.some(event => event.sessionId === session.id && event.frame.type === 'interaction' && event.frame.interaction_id === `form:${skipFormId}` && event.frame.status === 'pending'), 5000), 'second question form should surface')
+    await service.resolveInteraction(session.id, `form:${skipFormId}`, { kind: 'question', answers: { q0: { kind: 'skipped' } } })
+    assert.ok(await waitFor(() => events.some(event => event.sessionId === session.id && event.frame.type === 'interaction' && event.frame.interaction_id === `form:${skipFormId}` && event.frame.status === 'resolved'), 5000), 'skipped question form should be resolved')
+
     const undo = await service.undoSession(session.id, { turnId: turns[0].turn_id })
     assert.deepEqual(undo.removed_turn_ids, [turns[0].turn_id])
     assert.equal((await service.getTurns(session.id, { agentId: 'main' })).turns.length, 0)

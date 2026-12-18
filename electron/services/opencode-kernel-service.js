@@ -1164,7 +1164,7 @@ class OpenCodeKernelService {
   async handleEvent(event) {
     if (!event || !event.type) return
     const data = event.data || {}
-    const sessionId = String(data.sessionID || data.session_id || '')
+    const sessionId = String(data.sessionID || data.session_id || data.form?.sessionID || '')
     const created = Number(event.created || Date.now())
 
     switch (event.type) {
@@ -1203,10 +1203,11 @@ class OpenCodeKernelService {
       case 'form.created': {
         const form = data.form || {}
         if (!form.id) return
+        const targetSession = String(form.sessionID || sessionId || '')
         const interaction = this.formToInteraction(form)
-        this.interactionTargets.set(`form:${form.id}`, sessionId)
-        this.trackPendingInteraction(sessionId, `form:${form.id}`, 'question')
-        await this.emitInteractionFor(sessionId, interaction)
+        this.interactionTargets.set(`form:${form.id}`, targetSession)
+        this.trackPendingInteraction(targetSession, `form:${form.id}`, 'question')
+        await this.emitInteractionFor(targetSession, interaction)
         return
       }
       case 'form.replied':
@@ -1721,19 +1722,30 @@ class OpenCodeKernelService {
 
   formToInteraction(form) {
     const fields = Array.isArray(form.fields) ? form.fields : []
-    const questions = fields.map(field => ({
-      id: String(field.key || field.id || ''),
-      header: String(form.title || '请填写信息'),
-      question: String(field.title || field.description || field.key || ''),
-      body: String(field.description || ''),
-      multi_select: field.type === 'multiselect',
-      allow_other: field.type === 'string' && !Array.isArray(field.options),
-      options: (Array.isArray(field.options) ? field.options : []).map(option => ({
-        id: String(option.value ?? option.id ?? option.label ?? ''),
-        label: String(option.label ?? option.value ?? ''),
-        description: String(option.description || '')
-      }))
-    }))
+    const askQuestion = form.metadata?.kind === 'question'
+    const questions = fields.map(field => {
+      const key = String(field.key || field.id || '')
+      const title = String(field.title || '')
+      const description = String(field.description || '')
+      const options = Array.isArray(field.options) ? field.options : []
+      // OpenCode question 工具把 header 放在 title、问题正文放在 description；普通表单则是 title + 说明。
+      const questionText = askQuestion ? (description || title || key) : (title || description || key)
+      const body = askQuestion ? '' : (description && description !== questionText ? description : '')
+      return {
+        id: key,
+        header: String(title || form.title || '请填写信息'),
+        question: questionText,
+        body,
+        multi_select: field.type === 'multiselect',
+        allow_other: field.custom === true || (field.type === 'string' && !options.length),
+        other_label: askQuestion ? '其他（自定义回答）' : '其他答案',
+        options: options.map(option => ({
+          id: String(option.value ?? option.id ?? option.label ?? ''),
+          label: String(option.label ?? option.value ?? ''),
+          description: String(option.description || '')
+        }))
+      }
+    })
     return {
       type: 'interaction',
       interaction_id: `form:${form.id}`,

@@ -1,6 +1,6 @@
 # BongMaster OpenCode AI 对话模块映射
 
-> 最后更新：2026-12-17（已同步 BongProject 14:29 的 AiChatView 滚动修复：stickBottom / keepThreadPinned 用 ResizeObserver 保持贴底、restoreThreadPosition 支持 running 会话落到底部并支持用户滚动/点击打断恢复、sessionIsRunning 判定、打开会话/激活恢复位置；并修复 BongMaster 因 Bootstrap `kbd` 样式导致斜杠菜单快捷键显示为黑块的问题。此前已同步 12:43–12:51 steer 投递/回执与样式类名修复、11:28–11:29 草稿归属修复、10:32 内核修复等）
+> 最后更新：2026-12-18（已同步 BongProject 19:11 的 OpenCode question 表单修复：`form.created` 优先使用 `form.sessionID` 定位会话，`formToInteraction` 按 `metadata.kind === 'question'` 正确映射 header/question/body、custom 自由输入与「其他（自定义回答）」文案；并在 `scripts/check-opencode-kernel.js` 补充 question 表单测试。此前已同步 12-17 14:29 的 AiChatView 滚动修复：stickBottom / keepThreadPinned 用 ResizeObserver 保持贴底、restoreThreadPosition 支持 running 会话落到底部并支持用户滚动/点击打断恢复、sessionIsRunning 判定、打开会话/激活恢复位置；并修复 BongMaster 因 Bootstrap `kbd` 样式导致斜杠菜单快捷键显示为黑块的问题）
 >
 > 本文档用于从 BongProject 同步 OpenCode AI 对话界面模块到 BongMaster。以后 BongProject 更新 AI 对话时，先对照本文档做 diff，再按"合并方式"快速搬运，不要整目录覆写。
 
