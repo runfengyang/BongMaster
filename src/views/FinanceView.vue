@@ -43,10 +43,11 @@
               <button type="button" id="month-next" aria-label="下个月">›</button>
             </div>
 
-            <div class="sek" id="seek" data-open="false" data-press="false" data-busy="false" style="--w:40px;--p:0;--say:0;--lx:0px;--ly:0px">
+            <div class="sek" id="seek" data-off="true" data-open="false" data-press="false" data-busy="false" data-filled="false" style="--w:40px;--p:0;--say:0;--lx:0px;--ly:0px">
               <div class="sek-skin">
                 <svg class="sek-lens" viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.6" cy="7.6" r="5.4"/><path d="M11.6 11.6 15.4 15.4"/></svg>
-                <input class="sek-field" id="search-input" type="text" placeholder="搜索流水…" aria-label="搜索流水" tabindex="-1" autocomplete="off">
+                <input class="sek-field" id="search-input" type="text" placeholder="搜索全时段流水…" aria-label="搜索全时段流水" title="搜索全部流水，支持多个关键词（用空格分隔）" tabindex="-1" autocomplete="off" spellcheck="false">
+                <button class="sek-clear" id="search-clear" type="button" aria-label="清除搜索" title="清除搜索">×</button>
                 <button class="sek-hit" type="button" aria-label="打开搜索"></button>
               </div>
             </div>
@@ -340,6 +341,12 @@
                 <button data-type="expense">支出</button>
                 <button data-type="income">收入</button>
                 <button data-type="transfer">转账</button>
+              </div>
+              <div class="seg ledger-range" id="ledger-range" role="tablist" aria-label="流水时间范围">
+                <span class="seg-thumb" aria-hidden="true"></span>
+                <button type="button" class="on" data-lrange="month" role="tab" aria-selected="true">月度</button>
+                <button type="button" data-lrange="6m" role="tab" title="过去 6 个月，按月组织，每月显示前 50 笔">6 个月</button>
+                <button type="button" data-lrange="12m" role="tab" title="过去 12 个月，按月组织，每月显示前 50 笔">12 个月</button>
               </div>
               <div class="ledger-filters">
                 <select class="select" id="filter-account" aria-label="按账户筛选"></select>
@@ -731,6 +738,7 @@ let ledgerAnimKey = '';
     summaryYear: TODAY_MONTH.slice(0, 4),
     range: 'ytd',
     view: 'overview',
+    ledgerRange: 'month',
     txType: 'all',
     filterAccount: 'all',
     filterCategory: 'all',
@@ -750,6 +758,27 @@ let ledgerAnimKey = '';
     transactions: [],
     yearStartAssets: 0
   };
+  let searchDebounceTimer = 0;
+
+  function setSearchInputValue(value, syncState = false) {
+    const input = $('#search-input');
+    const root = $('#seek');
+    const next = value == null ? '' : String(value);
+    if (input && input.value !== next) input.value = next;
+    if (root) root.dataset.filled = next.trim() ? 'true' : 'false';
+    if (syncState) state.search = next;
+  }
+
+  function clearSearch({ close = false, render = true } = {}) {
+    clearTimeout(searchDebounceTimer);
+    state.search = '';
+    setSearchInputValue('');
+    if (close) window.__closeSeek?.();
+    if (render) {
+      renderFilterChips();
+      renderLedger({ animate: false });
+    }
+  }
 
   /* ══════════════ 工具 ══════════════ */
   const $ = sel => document.querySelector(sel);
@@ -1084,6 +1113,8 @@ let ledgerAnimKey = '';
         state.filterCategory = 'all';
         state.dateFrom = ''; state.dateTo = '';
         state.txType = 'all';
+        state.ledgerRange = 'month';
+        clearSearch({ render: false, close: true });
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
         setView('ledger');
         renderAll();
@@ -1339,6 +1370,8 @@ let ledgerAnimKey = '';
       state.filterAccount = 'all';
       state.dateFrom = ''; state.dateTo = '';
       state.txType = entry.name === '其他' ? 'all' : 'expense';
+      state.ledgerRange = 'month';
+      clearSearch({ render: false, close: true });
       if (mode === 'year') {
         const latest = state.transactions
           .filter(t => t.type === 'expense' && String(t.date || '').startsWith(year) && (entry.name === '其他' || t.category === entry.name))
@@ -1395,46 +1428,132 @@ let ledgerAnimKey = '';
   }
 
   /* ══════════════ 渲染：流水 ══════════════ */
-  function filteredTransactions() {
-    const q = state.search.trim().toLowerCase();
+  const LEDGER_MONTH_LIMIT = 50;
+  const LEDGER_SEARCH_LIMIT = 200;
+  let txHayCache = new WeakMap();
+  const resetTxHayCache = () => { txHayCache = new WeakMap(); };
+  const escapeRegExp = s => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  function normalizeSearchTerms(raw = state.search) {
+    return String(raw || '').trim().toLowerCase().split(/[\s\u3000]+/).filter(Boolean);
+  }
+
+  function txSearchHay(t) {
+    let hay = txHayCache.get(t);
+    if (hay != null) return hay;
+    const acct = accountById(t.accountId);
+    const toAcct = t.toAccountId ? accountById(t.toAccountId) : null;
+    const amt = Number(t.amount) || 0;
+    const typeText = t.type === 'expense' ? '支出 消费'
+      : t.type === 'income' ? '收入'
+        : t.type === 'transfer' ? '转账 转入 转出 账户互转' : '';
+    hay = [
+      t.desc, t.note, t.category, t.src, typeText,
+      acct?.name || '', acct?.note || '',
+      toAcct?.name || '', toAcct?.note || '',
+      t.date || '', String(t.date || '').slice(5),
+      t.time || '',
+      String(amt), amt.toFixed(2), money(amt)
+    ].join(' ').toLowerCase();
+    txHayCache.set(t, hay);
+    return hay;
+  }
+
+  function highlightSearchText(value, terms) {
+    const raw = String(value ?? '');
+    if (!terms || !terms.length) return esc(raw);
+    const pattern = terms.slice().sort((a, b) => b.length - a.length).map(escapeRegExp).join('|');
+    if (!pattern) return esc(raw);
+    let re;
+    try { re = new RegExp(`(${pattern})`, 'gi'); } catch { return esc(raw); }
+    return raw.split(re).map((part, i) => (i % 2 === 1 ? `<mark class="search-hl">${esc(part)}</mark>` : esc(part))).join('');
+  }
+
+  function ledgerMonths() {
+    if (state.ledgerRange === 'month') return [state.month];
+    const n = state.ledgerRange === '6m' ? 6 : 12;
+    const out = [];
+    for (let i = n - 1; i >= 0; i--) out.push(shiftMonth(state.month, -i));
+    return out;
+  }
+
+  function ledgerRangeLabel() {
+    if (state.ledgerRange === '6m') return '过去 6 个月';
+    if (state.ledgerRange === '12m') return '过去 12 个月';
+    return monthLabel(state.month);
+  }
+
+  function ledgerSpanText() {
+    const months = ledgerMonths();
+    if (!months.length) return '';
+    const first = months[0];
+    const last = months[months.length - 1];
+    if (first === last) return monthLabel(first);
+    const [fy, fm] = first.split('-');
+    const [ly, lm] = last.split('-');
+    return fy === ly
+      ? `${fy} 年 ${Number(fm)} 月 – ${Number(lm)} 月`
+      : `${fy} 年 ${Number(fm)} 月 – ${ly} 年 ${Number(lm)} 月`;
+  }
+
+  function syncLedgerRangeUI(searching) {
+    const range = $('#ledger-range');
+    if (!range) return;
+    range.querySelectorAll('button').forEach(btn => {
+      const on = btn.dataset.lrange === state.ledgerRange;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    range.classList.toggle('is-searching', Boolean(searching));
+    range.title = searching ? '搜索时覆盖全部时段，不受时间范围限制' : '';
+  }
+
+  function filteredTransactions(terms = normalizeSearchTerms()) {
+    const searching = terms.length > 0;
+    const months = searching ? null : new Set(ledgerMonths());
     return state.transactions
       .filter(t => {
-        if (!inMonth(t)) return false;
+        if (!searching && !months.has(monthKey(t.date))) return false;
         const dateKey = String(t.date || '').slice(0, 10);
         if (state.dateFrom && dateKey < state.dateFrom) return false;
         if (state.dateTo && dateKey > state.dateTo) return false;
         if (state.txType !== 'all' && t.type !== state.txType) return false;
         if (state.filterAccount !== 'all' && t.accountId !== state.filterAccount && t.toAccountId !== state.filterAccount) return false;
         if (state.filterCategory !== 'all' && t.category !== state.filterCategory) return false;
-        if (q) {
-          const hay = [t.desc, t.note, t.category, t.src,
-            accountById(t.accountId)?.name || '', accountById(t.toAccountId)?.name || '', String(t.amount)].join(' ').toLowerCase();
-          if (!hay.includes(q)) return false;
+        if (searching) {
+          const hay = txSearchHay(t);
+          for (const term of terms) {
+            if (!hay.includes(term)) return false;
+          }
         }
         return true;
       })
-      .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+      .sort((a, b) => `${b.date || ''} ${b.time || ''}`.localeCompare(`${a.date || ''} ${a.time || ''}`));
   }
 
-  function rowHtml(t, animIdx = 0) {
-    const acct = accountById(t.accountId);
+  function rowHtml(t, animIdx = 0, opts = {}) {
+    const terms = opts.terms || [];
+    const acct = accountById(t.accountId) || { name: '未知账户', glyph: '?' };
     const toAcct = t.toAccountId ? accountById(t.toAccountId) : null;
     let amtHtml, amtClass = '';
     if (t.type === 'income') amtHtml = `<span class="pos">+${money(t.amount)}</span>`;
     else if (t.type === 'expense') amtHtml = `<span class="neg">−${money(t.amount)}</span>`;
     else { amtHtml = `<span>${money(t.amount)}</span>`; amtClass = 'transfer'; }
     const catHtml = t.type === 'transfer'
-      ? `<span class="cat" style="color:var(--ink-4)">账户互转</span>`
-      : `<span class="cat" style="color:${categoryTextColor(t.category, t.type)}"><span class="cat-ic-sm">${categoryIconSvg(t.type, t.category)}</span>${esc(t.category)}</span>`;
+      ? `<span class="cat" style="color:var(--ink-4)">${highlightSearchText('账户互转', terms)}</span>`
+      : `<span class="cat" style="color:${categoryTextColor(t.category, t.type)}"><span class="cat-ic-sm">${categoryIconSvg(t.type, t.category)}</span>${highlightSearchText(t.category, terms)}</span>`;
     const acctHtml = t.type === 'transfer' && toAcct
-      ? `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)} <span class="faint">→</span> ${esc(toAcct.name)}</span>`
-      : `<span class="acct-cell">${acctGlyph(acct)} ${esc(acct.name)}</span>`;
+      ? `<span class="acct-cell">${acctGlyph(acct)} ${highlightSearchText(acct.name, terms)} <span class="faint">→</span> ${highlightSearchText(toAcct.name, terms)}</span>`
+      : `<span class="acct-cell">${acctGlyph(acct)} ${highlightSearchText(acct.name, terms)}</span>`;
+    const timeCell = opts.showDate
+      ? `<td class="time with-date"><b>${esc(String(t.date || '').slice(5))}</b><span>${esc(t.time || '')}</span></td>`
+      : `<td class="time">${esc(t.time || '')}</td>`;
     return `
       <tr class="row" data-id="${t.id}" style="--i:${animIdx}">
-        <td class="time">${t.time || ''}</td>
+        ${timeCell}
         <td class="desc">
-          <b>${esc(t.desc)}</b>
-          ${t.note ? `<span class="note">${esc(t.note)}</span>` : ''}
+          <b>${highlightSearchText(t.desc, terms)}</b>
+          ${t.note ? `<span class="note">${highlightSearchText(t.note, terms)}</span>` : ''}
         </td>
         <td>${catHtml}</td>
         <td>${acctHtml}</td>
@@ -1452,51 +1571,145 @@ let ledgerAnimKey = '';
       </tr>`;
   }
 
-  function renderLedger() {
-    const list = filteredTransactions();
+  function renderLedger(options = {}) {
+    const terms = normalizeSearchTerms();
+    const searching = terms.length > 0;
+    const list = filteredTransactions(terms);
     const sumExp = list.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
     const sumInc = list.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
     const sumNet = sumInc - sumExp;
+    const directSums = options.animate === false;
+    const setSumText = (el, target, format) => {
+      if (!el) return;
+      if (directSums) {
+        const st = springStates.get(el);
+        if (st && st.raf) cancelAnimationFrame(st.raf);
+        if (st) { st.value = target; st.raf = 0; st.last = 0; }
+        el.textContent = format(target);
+        el.style.filter = '';
+      } else {
+        springSet(el, target, format);
+      }
+    };
     const sumExpEl = $('#sum-exp');
-    if (sumExpEl) springSet(sumExpEl, sumExp, v => money(v));
+    setSumText(sumExpEl, sumExp, v => money(v));
     const sumIncEl = $('#sum-inc');
-    if (sumIncEl) springSet(sumIncEl, sumInc, v => money(v));
+    setSumText(sumIncEl, sumInc, v => money(v));
     const sumNetEl = $('#sum-net');
     if (sumNetEl) {
-      springSet(sumNetEl, sumNet, v => (v >= 0 ? '+' : '−') + money(Math.abs(v)));
+      setSumText(sumNetEl, sumNet, v => (v >= 0 ? '+' : '−') + money(Math.abs(v)));
       sumNetEl.className = sumNet > 0 ? 'pos' : sumNet < 0 ? 'neg' : '';
     }
     const wrap = $('#ledger-wrap');
+    if (!wrap) return;
+    syncLedgerRangeUI(searching);
+    const groupedByMonth = searching || state.ledgerRange !== 'month';
+    let groups = [];
+    let shownCount = 0;
+    let truncated = false;
+    let searchTruncated = false;
+    if (groupedByMonth) {
+      if (searching) {
+        const limited = list.slice(0, LEDGER_SEARCH_LIMIT);
+        searchTruncated = list.length > limited.length;
+        shownCount = limited.length;
+        const byMonth = new Map();
+        for (const t of limited) {
+          const key = monthKey(t.date) || '未知月份';
+          if (!byMonth.has(key)) byMonth.set(key, []);
+          byMonth.get(key).push(t);
+        }
+        groups = [...byMonth.entries()].map(([month, items]) => ({ month, allItems: items, shownItems: items }));
+      } else {
+        const byMonth = new Map();
+        for (const t of list) {
+          const key = monthKey(t.date) || '未知月份';
+          if (!byMonth.has(key)) byMonth.set(key, { all: [], shown: [] });
+          const bucket = byMonth.get(key);
+          bucket.all.push(t);
+          if (bucket.shown.length < LEDGER_MONTH_LIMIT) bucket.shown.push(t);
+          else truncated = true;
+        }
+        groups = [...byMonth.entries()].map(([month, b]) => ({ month, allItems: b.all, shownItems: b.shown }));
+        shownCount = groups.reduce((s, g) => s + g.shownItems.length, 0);
+      }
+    } else {
+      shownCount = list.length;
+    }
     const sig = [
-      state.view, state.month, state.txType, state.filterAccount, state.filterCategory,
-      state.dateFrom, state.dateTo, list.length,
+      state.view, state.month, state.ledgerRange, state.txType, state.filterAccount, state.filterCategory,
+      state.dateFrom, state.dateTo, searching ? terms.join(' ') : '', list.length, shownCount,
       list.length ? list[0].id : '', list.length ? list[list.length - 1].id : '',
       Math.round(sumExp * 100), Math.round(sumInc * 100)
     ].join('|');
-    const animate = sig !== ledgerAnimKey;
+    const animate = options.animate !== false && sig !== ledgerAnimKey && shownCount <= 160;
     ledgerAnimKey = sig;
     wrap.classList.toggle('ledger-anim', animate);
     if (!list.length) {
-      wrap.innerHTML = `<div class="empty"><b>没有符合条件的流水</b>调整筛选条件，或点右上角「记一笔」新增一条。</div>`;
-    } else {
-      const groups = new Map();
-      for (const t of list) {
-        if (!groups.has(t.date)) groups.set(t.date, []);
-        groups.get(t.date).push(t);
+      if (searching) {
+        wrap.innerHTML = `<div class="empty"><b>没有找到匹配「${esc(state.search.trim())}」的流水</b><span class="empty-tip">已搜索全部时段的说明、备注、分类、账户、金额与日期；试试减少关键词，或清除筛选条件。</span><button class="btn sm" type="button" data-clear-search>清除搜索</button></div>`;
+      } else {
+        const rangeTxt = state.ledgerRange === 'month' ? monthLabel(state.month) : `${ledgerRangeLabel()}（${ledgerSpanText()}）`;
+        wrap.innerHTML = `<div class="empty"><b>没有符合条件的流水</b><span class="empty-tip">${esc(rangeTxt)}内暂无匹配记录。可调整筛选条件，或点右上角「记一笔」新增一条。</span></div>`;
       }
+    } else {
       let body = '';
       let animIdx = 0;
       const nextDelay = () => Math.min(animIdx++, 14);
-      for (const [date, items] of groups) {
-        const exp = items.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-        const inc = items.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-        const stats = [];
-        if (exp) stats.push(`支出 ${money(exp)}`);
-        if (inc) stats.push(`收入 ${money(inc)}`);
-        const d = new Date(date + 'T00:00:00');
-        const label = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${weekday(date)}`;
-        body += `<tr class="date-row" style="--i:${nextDelay()}"><td colspan="6">${label}<span class="stats">${stats.join(' · ')}</span></td></tr>`;
-        body += items.map(t => rowHtml(t, nextDelay())).join('');
+      if (groupedByMonth) {
+        for (const group of groups) {
+          const all = group.allItems;
+          const shown = group.shownItems;
+          const exp = all.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+          const inc = all.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+          const stats = [];
+          if (all.length > shown.length) stats.push(`共 ${all.length} 笔 · 显示前 ${shown.length} 笔`);
+          else stats.push(`共 ${all.length} 笔`);
+          if (exp) stats.push(`支出 ${money(exp)}`);
+          if (inc) stats.push(`收入 ${money(inc)}`);
+          const d = new Date(`${group.month}-01T00:00:00`);
+          const label = Number.isNaN(d.getTime())
+            ? group.month
+            : `${d.getFullYear()} 年 ${d.getMonth() + 1} 月`;
+          body += `<tr class="month-row" style="--i:${nextDelay()}"><td colspan="6"><span class="month-title">${esc(label)}</span><span class="stats">${stats.join(' · ')}</span></td></tr>`;
+          body += shown.map(t => rowHtml(t, nextDelay(), { terms, showDate: true })).join('');
+        }
+      } else {
+        const byDate = new Map();
+        for (const t of list) {
+          if (!byDate.has(t.date)) byDate.set(t.date, []);
+          byDate.get(t.date).push(t);
+        }
+        for (const [date, items] of byDate) {
+          const exp = items.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+          const inc = items.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+          const stats = [];
+          if (exp) stats.push(`支出 ${money(exp)}`);
+          if (inc) stats.push(`收入 ${money(inc)}`);
+          const d = new Date(date + 'T00:00:00');
+          const label = `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${weekday(date)}`;
+          body += `<tr class="date-row" style="--i:${nextDelay()}"><td colspan="6">${label}<span class="stats">${stats.join(' · ')}</span></td></tr>`;
+          body += items.map(t => rowHtml(t, nextDelay(), { terms })).join('');
+        }
+      }
+      let footLeft;
+      let footRight;
+      if (searching) {
+        const qLabel = esc(state.search.trim());
+        if (searchTruncated) {
+          footLeft = `全时段搜索「${qLabel}」· 共 ${list.length} 笔 · 显示最近 ${shownCount} 笔`;
+          footRight = '按月份组织 · 可继续输入关键词缩小范围';
+        } else {
+          footLeft = `全时段搜索「${qLabel}」· 共 ${list.length} 笔`;
+          footRight = '按月份组织 · 不受账期限制';
+        }
+      } else if (state.ledgerRange === 'month') {
+        const monthTotal = state.transactions.filter(t => inMonth(t)).length;
+        footLeft = `显示 ${shownCount} 笔${shownCount !== monthTotal ? `（当月共 ${monthTotal} 笔）` : ''}`;
+        footRight = `${state.month === TODAY_MONTH ? '本月账期' : '账期'} · ${monthLabel(state.month)}`;
+      } else {
+        footLeft = `显示 ${shownCount} 笔（区间共 ${list.length} 笔）${truncated ? ` · 每月最多显示 ${LEDGER_MONTH_LIMIT} 笔` : ''}`;
+        footRight = `${ledgerRangeLabel()} · ${ledgerSpanText()}`;
       }
       wrap.innerHTML = `
         <table class="ledger">
@@ -1508,34 +1721,10 @@ let ledgerAnimKey = '';
           <tbody>${body}</tbody>
         </table>
         <div class="ledger-foot">
-          <span>显示 ${list.length} 笔${list.length !== state.transactions.filter(t => inMonth(t)).length ? `（当月共 ${state.transactions.filter(t => inMonth(t)).length} 笔）` : ''}</span>
-          <span>本月账期 · ${monthLabel(state.month)}</span>
+          <span>${footLeft}</span>
+          <span>${footRight}</span>
         </div>`;
     }
-    wrap.querySelectorAll('[data-edit]').forEach(btn => {
-      btn.addEventListener('click', e => { e.stopPropagation(); openQuickModal(Number(btn.dataset.edit)); });
-    });
-    wrap.querySelectorAll('[data-del]').forEach(btn => {
-      btn.addEventListener('click', async e => {
-        e.stopPropagation();
-        const id = Number(btn.dataset.del);
-        const t = state.transactions.find(x => x.id === id);
-        if (!t) return;
-        try {
-          if (window.electronAPI?.deleteFinanceTransaction) {
-            await window.electronAPI.deleteFinanceTransaction(id);
-            await refreshFromDb();
-          } else {
-            state.transactions = state.transactions.filter(x => x.id !== id);
-          }
-          renderAll();
-          toast(`已删除「${t.desc}」`);
-        } catch (err) { toast(err.message || '删除失败'); }
-      });
-    });
-    wrap.querySelectorAll('tr.row').forEach(tr => {
-      tr.addEventListener('click', () => openQuickModal(Number(tr.dataset.id)));
-    });
   }
 
   /* ══════════════ 年度汇总（按月汇总表） ══════════════ */
@@ -2110,17 +2299,20 @@ let ledgerAnimKey = '';
     });
   }
 
-  function renderFilters() {
+  function renderFilterOptions() {
     const accSel = $('#filter-account');
+    if (!accSel) return;
     accSel.innerHTML = `<option value="all">全部账户</option>` + state.accounts.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
     accSel.value = state.filterAccount;
 
     const cats = [...new Set([...state.categories.expense, ...state.categories.income])];
     const catSel = $('#filter-category');
+    if (!catSel) return;
     catSel.innerHTML = `<option value="all">全部分类</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
     catSel.value = state.filterCategory;
+  }
 
-    // 已选筛选提示条
+  function renderFilterChips() {
     const chips = [];
     if (state.filterAccount !== 'all') chips.push({ key: 'account', text: '账户：' + (accountById(state.filterAccount)?.name || '') });
     if (state.filterCategory !== 'all') chips.push({ key: 'category', text: '分类：' + state.filterCategory });
@@ -2129,18 +2321,27 @@ let ledgerAnimKey = '';
       chips.push({ key: 'date', text: '日期：' + dateTxt });
     }
     if (state.search.trim()) chips.push({ key: 'search', text: '搜索：' + state.search.trim() });
-    $('#active-filter-tags').innerHTML = chips.map(c => `<span class="active-tag">${esc(c.text)} <button data-clear="${c.key}" aria-label="移除筛选">×</button></span>`).join('');
-    $$('#active-filter-tags [data-clear]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const k = btn.dataset.clear;
-        if (k === 'account') state.filterAccount = 'all';
-        if (k === 'category') state.filterCategory = 'all';
-        if (k === 'date') { state.dateFrom = ''; state.dateTo = ''; }
-        if (k === 'search') { state.search = ''; $('#search-input').value = ''; }
-        renderAll();
+    const tagsEl = $('#active-filter-tags');
+    if (tagsEl) {
+      tagsEl.innerHTML = chips.map(c => `<span class="active-tag">${esc(c.text)} <button data-clear="${c.key}" aria-label="移除筛选">×</button></span>`).join('');
+      $$('#active-filter-tags [data-clear]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const k = btn.dataset.clear;
+          if (k === 'account') state.filterAccount = 'all';
+          if (k === 'category') state.filterCategory = 'all';
+          if (k === 'date') { state.dateFrom = ''; state.dateTo = ''; }
+          if (k === 'search') clearSearch({ render: false, close: true });
+          renderAll();
+        });
       });
-    });
-    $('#clear-filters').hidden = chips.length === 0;
+    }
+    const clearBtn = $('#clear-filters');
+    if (clearBtn) clearBtn.hidden = chips.length === 0;
+  }
+
+  function renderFilters() {
+    renderFilterOptions();
+    renderFilterChips();
   }
 
   /* ══════════════ 渲染：账户 ══════════════ */
@@ -2200,6 +2401,8 @@ let ledgerAnimKey = '';
         state.filterAccount = btn.dataset.acctLedger;
         state.filterCategory = 'all';
         state.txType = 'all';
+        state.ledgerRange = 'month';
+        clearSearch({ render: false, close: true });
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
         setView('ledger');
         renderAll();
@@ -2733,6 +2936,12 @@ let ledgerAnimKey = '';
     state.view = view;
     const topbar = $('.topbar');
     if (topbar) topbar.classList.toggle('is-hidden', view === 'accounts' || view === 'categories' || view === 'investment' || view === 'fixed');
+    const seek = $('#seek');
+    if (seek) seek.dataset.off = view === 'ledger' ? 'false' : 'true';
+    if (view !== 'ledger') {
+      const searchField = $('#search-input');
+      if (searchField && document.activeElement === searchField) searchField.blur();
+    }
     syncDockActive(view);
     $$('.view').forEach(v => v.classList.toggle('on', v.id === 'view-' + view));
     const names = { overview: '总览', ledger: '流水', accounts: '账户', investment: '投资', fixed: '固定资产', categories: '分类' };
@@ -2741,6 +2950,7 @@ let ledgerAnimKey = '';
     window.dispatchEvent(new CustomEvent('bm-finance-view', { detail: { view } }));
     requestAnimationFrame(() => {
       updateSegThumb($('#type-tabs'));
+      updateSegThumb($('#ledger-range'));
       if (view === 'categories') {
         updateSegThumb($('#cat-subtabs'));
         updateSegThumb($('#catstats-mode'));
@@ -2751,6 +2961,7 @@ let ledgerAnimKey = '';
   }
 
   function renderAll() {
+    resetTxHayCache();
     renderMonthUI();
     renderSummary();
     renderPeriodSummary();
@@ -2763,6 +2974,7 @@ let ledgerAnimKey = '';
     renderAccounts();
     renderCategories();
     updateSegThumb($('#type-tabs'));
+    updateSegThumb($('#ledger-range'));
     if (state.view === 'overview') renderStackedBars(false, true);
   }
 
@@ -2787,8 +2999,16 @@ let ledgerAnimKey = '';
     if (e.key === 'Escape') {
       if ($('.overlay.on')) closeOverlays();
       else if (state.view === 'categories' && state.catDetail) closeCategoryDetail();
+      else if (state.view === 'ledger' && (state.search || $('#search-input')?.value)) {
+        clearSearch({ close: true });
+        $('#search-input')?.blur();
+      }
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#search-input').focus(); }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      if (state.view !== 'ledger' || $('.overlay.on')) return;
+      e.preventDefault();
+      window.__focusSeek?.();
+    }
   });
 
   /* ══════════════ 记一笔 / 编辑 ══════════════ */
@@ -3136,19 +3356,23 @@ let ledgerAnimKey = '';
       if (cancelAnim) cancelAnim();
       cancelAnim = animateTune(w, target, 20, v => applyWidth(v));
     };
+    const openNow = () => {
+      root.dataset.press = 'false';
+      open = true;
+      root.dataset.open = 'true';
+      field.tabIndex = 0;
+      toWidth(WIDE);
+      field.focus();
+    };
     const start = () => {
-      if (open) return;
+      if (open) {
+        field.focus();
+        return;
+      }
       root.dataset.press = 'true';
       sfx('wisp', { volume: .45 });
       clearTimeout(pressTimer);
-      pressTimer = setTimeout(() => {
-        root.dataset.press = 'false';
-        open = true;
-        root.dataset.open = 'true';
-        field.tabIndex = 0;
-        toWidth(WIDE);
-        field.focus();
-      }, REDUCE_MOTION ? 0 : 90);
+      pressTimer = setTimeout(openNow, REDUCE_MOTION ? 0 : 90);
     };
     const close = () => {
       if (!open) return;
@@ -3159,6 +3383,19 @@ let ledgerAnimKey = '';
       sfx('hush', { volume: .4 });
     };
     hit.addEventListener('click', start);
+    const skin = root.querySelector('.sek-skin');
+    if (skin) {
+      skin.addEventListener('pointerdown', e => {
+        if (!open) return;
+        if (e.target === field || e.target.closest('.sek-clear')) return;
+        e.preventDefault();
+        field.focus();
+      });
+      skin.addEventListener('click', e => {
+        if (!open || e.target === field || e.target.closest('.sek-clear')) return;
+        field.focus();
+      });
+    }
     field.addEventListener('focus', () => { if (!open) start(); });
     field.addEventListener('input', () => {
       root.dataset.busy = 'true';
@@ -3167,15 +3404,6 @@ let ledgerAnimKey = '';
       sfx('glint', { volume: .12 });
     });
     field.addEventListener('blur', () => { if (!field.value.trim()) close(); });
-    field.addEventListener('keydown', e => {
-      if (e.key === 'Escape') {
-        e.preventDefault(); e.stopPropagation();
-        field.value = '';
-        field.dispatchEvent(new Event('input', { bubbles: true }));
-        field.blur();
-        close();
-      }
-    });
     let lx = 0, ly = 0;
     document.addEventListener('pointermove', e => {
       if (open || REDUCE_MOTION) {
@@ -3200,6 +3428,15 @@ let ledgerAnimKey = '';
       lx = 0; ly = 0; root.style.setProperty('--lx', '0px'); root.style.setProperty('--ly', '0px');
     });
     window.__openSeek = start;
+    window.__focusSeek = () => {
+      if (!open) {
+        clearTimeout(pressTimer);
+        openNow();
+      }
+      field.focus();
+      field.select();
+    };
+    window.__closeSeek = close;
   }
 
   /* ══════════════ Liquid Create（复现 liq-create） ══════════════ */
@@ -3703,8 +3940,8 @@ let ledgerAnimKey = '';
         state.filterAccount = 'all';
         state.filterCategory = 'all';
         state.txType = kind === 'income' ? 'income' : 'all';
-        state.search = '';
-        const searchInput = $('#search-input'); if (searchInput) searchInput.value = '';
+        state.ledgerRange = 'month';
+        clearSearch({ render: false, close: true });
         $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === state.txType));
         sfx('latch', { volume: .34 });
         clearStbScrub();
@@ -3866,20 +4103,111 @@ let ledgerAnimKey = '';
       renderLedger();
     });
   });
+  $$('#ledger-range button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const next = btn.dataset.lrange;
+      if (next === state.ledgerRange && !normalizeSearchTerms().length) return;
+      sfx('tick', { volume: .22 });
+      if (normalizeSearchTerms().length) clearSearch({ render: false, close: true });
+      state.ledgerRange = next;
+      state.dateFrom = ''; state.dateTo = '';
+      syncLedgerRangeUI(false);
+      updateSegThumb($('#ledger-range'));
+      renderLedger();
+    });
+  });
   $('#filter-account').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterAccount = e.target.value; renderAll(); });
   $('#filter-category').addEventListener('change', e => { sfx('tick', { volume: .2 }); state.filterCategory = e.target.value; renderAll(); });
   $('#clear-filters').addEventListener('click', () => {
     state.filterAccount = 'all'; state.filterCategory = 'all';
     state.dateFrom = ''; state.dateTo = '';
-    state.search = ''; $('#search-input').value = '';
+    clearSearch({ render: false, close: true });
     renderAll();
   });
-  $('#search-input').addEventListener('input', e => {
-    state.search = e.target.value;
-    if (state.view === 'overview' && state.search.trim()) setView('ledger');
-    renderFilters();
-    renderLedger();
-  });
+  const searchInputEl = $('#search-input');
+  if (searchInputEl) {
+    let searchComposing = false;
+    const flushSearchRender = () => {
+      clearTimeout(searchDebounceTimer);
+      state.search = searchInputEl.value;
+      setSearchInputValue(searchInputEl.value);
+      renderFilterChips();
+      renderLedger({ animate: false });
+    };
+    const scheduleSearchRender = () => {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = setTimeout(flushSearchRender, 90);
+    };
+    searchInputEl.addEventListener('compositionstart', () => { searchComposing = true; });
+    searchInputEl.addEventListener('compositionend', () => {
+      searchComposing = false;
+      state.search = searchInputEl.value;
+      setSearchInputValue(searchInputEl.value);
+      scheduleSearchRender();
+    });
+    searchInputEl.addEventListener('input', e => {
+      if (searchComposing || e.isComposing) return;
+      state.search = searchInputEl.value;
+      setSearchInputValue(searchInputEl.value);
+      scheduleSearchRender();
+    });
+    searchInputEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        flushSearchRender();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        clearSearch({ close: true });
+        searchInputEl.blur();
+      }
+    });
+  }
+  const searchClearBtn = $('#search-clear');
+  if (searchClearBtn) {
+    searchClearBtn.addEventListener('click', e => {
+      e.stopPropagation();
+      clearSearch({ render: true, close: false });
+      $('#search-input')?.focus();
+    });
+  }
+  const ledgerWrapEl = $('#ledger-wrap');
+  if (ledgerWrapEl) {
+    ledgerWrapEl.addEventListener('click', async e => {
+      const clearSearchBtn = e.target.closest('[data-clear-search]');
+      if (clearSearchBtn) {
+        clearSearch({ render: true, close: false });
+        $('#search-input')?.focus();
+        return;
+      }
+      const editBtn = e.target.closest('[data-edit]');
+      if (editBtn) {
+        e.stopPropagation();
+        openQuickModal(Number(editBtn.dataset.edit));
+        return;
+      }
+      const delBtn = e.target.closest('[data-del]');
+      if (delBtn) {
+        e.stopPropagation();
+        const id = Number(delBtn.dataset.del);
+        const t = state.transactions.find(x => x.id === id);
+        if (!t) return;
+        try {
+          if (window.electronAPI?.deleteFinanceTransaction) {
+            await window.electronAPI.deleteFinanceTransaction(id);
+            await refreshFromDb();
+          } else {
+            state.transactions = state.transactions.filter(x => x.id !== id);
+          }
+          renderAll();
+          toast(`已删除「${t.desc}」`);
+        } catch (err) { toast(err.message || '删除失败'); }
+        return;
+      }
+      const row = e.target.closest('tr.row');
+      if (row) openQuickModal(Number(row.dataset.id));
+    });
+  }
   $$('[data-goto]').forEach(btn => btn.addEventListener('click', () => { setView(btn.dataset.goto); renderAll(); }));
   const stepMonth = delta => {
     state.month = shiftMonth(state.month, delta);
@@ -3919,6 +4247,7 @@ let ledgerAnimKey = '';
 
   window.addEventListener('resize', () => {
     updateSegThumb($('#type-tabs'));
+    updateSegThumb($('#ledger-range'));
     updateSegThumb($('#quick-type'));
     updateSegThumb($('#cat-subtabs'));
     updateSegThumb($('#catstats-mode'));
@@ -3949,7 +4278,7 @@ let ledgerAnimKey = '';
 
   renderAll();
   syncDockActive(state.view);
-  requestAnimationFrame(() => { updateSegThumb($('#type-tabs')); renderStackedBars(false); syncLabelInputs(); });
+  requestAnimationFrame(() => { updateSegThumb($('#type-tabs')); updateSegThumb($('#ledger-range')); renderStackedBars(false); syncLabelInputs(); });
 
   const onFinanceChanged = () => {
     clearTimeout(financeChangedTimer);
@@ -4424,6 +4753,11 @@ onBeforeUnmount(() => {
   }
   .finance-root .panel-toolbar{ display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; }
   .finance-root .ledger-toolbar{ flex-wrap: wrap; gap: 8px 10px; }
+  .finance-root .ledger-range{ margin-bottom: 0; padding: 2px; flex: none; background: var(--surface); transition: opacity .18s ease; }
+  .finance-root .ledger-range button{ height: 24px; padding: 0 9px; font-size: 11px; }
+  .finance-root .ledger-range .seg-thumb{ top: 2px; bottom: 2px; }
+  .finance-root .ledger-range.is-searching{ opacity: .5; }
+  .finance-root .ledger-range.is-searching:hover{ opacity: .78; }
   .finance-root .ledger-filters{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .finance-root #active-filter-tags{ display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
   .finance-root .ledger-toolbar .clear{ flex: none; }
@@ -4470,6 +4804,17 @@ onBeforeUnmount(() => {
     border-bottom: 0; background: #fff;
   }
   .finance-root .ledger .date-row .stats{ margin-left: 8px; color: var(--ink-5); font-weight: 400; font-size: 11px; }
+  .finance-root .ledger .month-row td{
+    padding: 15px 14px 6px; color: var(--ink); font-size: 12.5px; font-weight: 500;
+    border-bottom: 0; background: #fff;
+  }
+  .finance-root .ledger .month-row:not(:first-child) td{ border-top: 1px solid var(--line-soft); }
+  .finance-root .ledger .month-row .month-title{ font-weight: 500; }
+  .finance-root .ledger .month-row .stats{ margin-left: 8px; color: var(--ink-5); font-weight: 400; font-size: 11px; }
+  .finance-root .ledger td.time.with-date{ width: 58px; line-height: 1.25; }
+  .finance-root .ledger td.time.with-date b{ display: block; font-weight: 500; font-size: 11px; color: var(--ink-3); }
+  .finance-root .ledger td.time.with-date span{ display: block; font-size: 10px; color: var(--ink-5); }
+  .finance-root .ledger mark.search-hl{ background: #fff1b8; color: inherit; border-radius: 3px; padding: 0 1px; }
   .finance-root .ledger tbody tr.row{ cursor: pointer; }
   .finance-root .ledger tbody tr.row:hover td{ background: #fafafa; }
   .finance-root .ledger tbody tr.row td{ padding: 9px 14px; border-bottom: 1px solid var(--line-soft); vertical-align: middle; }
@@ -4499,6 +4844,8 @@ onBeforeUnmount(() => {
   .finance-root .ledger-foot{ display: flex; align-items: center; justify-content: space-between; padding: 13px 20px; color: var(--ink-5); font-size: 11.5px; background: #fff; }
   .finance-root .empty{ padding: 46px 20px; text-align: center; color: var(--ink-5); }
   .finance-root .empty b{ display: block; margin-bottom: 5px; color: var(--ink-2); font-weight: 500; font-size: 13px; }
+  .finance-root .empty .empty-tip{ display: block; margin: 0 auto 10px; max-width: 420px; line-height: 1.55; font-size: 11.5px; color: var(--ink-5); }
+  .finance-root .empty .btn{ margin-top: 2px; }
 
   /* 账户页 */
   .finance-root .acct-summary{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 16px; }
@@ -4877,6 +5224,7 @@ onBeforeUnmount(() => {
   .finance-root .sek-skin:hover .sek-lens{ stroke: var(--ink); }
   .finance-root .sek[data-open="true"] .sek-lens{ stroke: var(--ink-4); }
   .finance-root .sek[data-busy="true"] .sek-lens{ stroke: var(--ink-2); stroke-width: 1.8; }
+  .finance-root .sek[data-off="true"]{ display: none; }
   .finance-root .sek-field{
     position: absolute; left: 36px; right: 14px; top: 0; height: 100%; padding: 0;
     border: 0; background: none; font: inherit; font-size: 13px; letter-spacing: -.01em;
@@ -4884,13 +5232,23 @@ onBeforeUnmount(() => {
     transform: translateX(calc((1 - var(--say, 0)) * -6px));
     pointer-events: var(--say-hit, none);
   }
-  .finance-root .sek[data-open="true"] .sek-field{ --say-hit: auto; }
+  .finance-root .sek[data-open="true"] .sek-field{ --say-hit: auto; right: 30px; cursor: text; }
   .finance-root .sek-field::placeholder{ color: var(--ink-5); }
   .finance-root .sek-hit{
     position: absolute; inset: 0; border: 0; border-radius: inherit; background: none;
     cursor: pointer; z-index: 2;
   }
+  .finance-root .sek[data-open="true"] .sek-hit{ pointer-events: none; }
   .finance-root .sek-hit:focus-visible{ outline: none; box-shadow: 0 0 0 2px #fff, 0 0 0 4px rgba(23, 24, 26, .4); }
+  .finance-root .sek-clear{
+    position: absolute; right: 7px; top: 50%; transform: translateY(-50%);
+    width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
+    display: none; place-items: center; cursor: pointer; z-index: 3;
+    background: var(--surface-2); color: var(--ink-4); font-size: 13px; line-height: 1;
+    transition: background .15s ease, color .15s ease;
+  }
+  .finance-root .sek-clear:hover{ background: var(--surface); color: var(--ink); }
+  .finance-root .sek[data-open="true"][data-filled="true"] .sek-clear{ display: grid; }
 
   /* ══════════════ Liquid Create（复现 liq-create） ══════════════ */
   .finance-root .crt-stage{
@@ -5263,6 +5621,12 @@ onBeforeUnmount(() => {
   .finance-root .ledger thead th:last-child, .finance-root .ledger-foot, .finance-root .ledger tbody td:last-child{ padding-right: 13px; }
   .finance-root .ledger .date-row td{ padding: 9px 9px 4px; font-size: 10.5px; }
   .finance-root .ledger .date-row .stats{ font-size: 10px; margin-left: 6px; }
+  .finance-root .ledger .month-row td{ padding: 10px 9px 4px; font-size: 11px; }
+  .finance-root .ledger .month-row .stats{ font-size: 10px; margin-left: 6px; }
+  .finance-root .ledger td.time.with-date{ width: 50px; }
+  .finance-root .ledger td.time.with-date b{ font-size: 10px; }
+  .finance-root .ledger td.time.with-date span{ font-size: 9px; }
+  .finance-root .ledger-range button{ height: 22px; padding: 0 7px; font-size: 10px; }
   .finance-root .ledger tbody tr.row td{ padding: 5.5px 9px; }
   .finance-root .ledger td.time{ width: 44px; font-size: 10px; }
   .finance-root .ledger td.desc b{ font-size: 11.5px; }
