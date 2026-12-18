@@ -1160,7 +1160,7 @@ onBeforeUnmount(() => {
 .bp-kimi-mode-check { color: var(--bm-text-primary); font-size: 12px; line-height: 20px; text-align: center; }
 
 /* ── bencho-ui · compact finance composer ── */
-.bp-kimi-composer { width: min(calc(100% - 28px), 880px); margin: 0 auto 10px; padding: 0; }
+.bp-kimi-composer { width: min(calc(100% - 56px), 880px); margin: 0 auto 16px; padding: 0; }
 .bp-kimi-card {
   position: relative;
   padding: 7px 9px 8px 11px;
@@ -1175,7 +1175,7 @@ onBeforeUnmount(() => {
   border-color: rgba(23, 24, 26, .22);
   box-shadow: 0 4px 16px -6px rgba(23, 24, 26, .12), 0 0 0 3px rgba(23, 24, 26, .045);
 }
-.bp-kimi-composer.is-expanded { margin: 0 auto 6px; }
+.bp-kimi-composer.is-expanded { margin: 0 auto 16px; }
 .bp-kimi-composer.is-expanded .bp-kimi-card {
   padding-top: 10px;
   border-radius: 15px;
@@ -1408,6 +1408,9 @@ onBeforeUnmount(() => {
 .bp-kimi-context-menu button:hover { background: var(--surface, #f7f7f6); color: var(--ink, #17181a); }
 .bp-kimi-shortcut { color: var(--ink-5, #85847e); font: 9.5px var(--font-mono, monospace); }
 .bp-kimi-context-sep { margin: 4px 6px; background: var(--line-soft, rgba(23, 24, 26, .055)); }
+@media (max-width: 900px) {
+  .bp-kimi-composer { width: min(calc(100% - 36px), 880px); }
+}
 @media (prefers-reduced-motion: reduce) {
   .bp-kimi-context-pill, .bp-kimi-tool, .bp-kimi-round, .bp-kimi-task-action { transition: none; }
   .bp-kimi-attachment, .bp-kimi-todo-pop, .bp-kimi-task-pop { animation: none; }

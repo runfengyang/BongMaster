@@ -19,13 +19,28 @@ export async function readClipboard() {
 }
 
 export async function writeClipboard(text) {
+  const value = String(text ?? '')
   try {
     if (window.electronAPI?.writeClipboardText) {
-      await window.electronAPI.writeClipboardText(String(text ?? ''))
+      await window.electronAPI.writeClipboardText(value)
       return true
     }
-    await navigator.clipboard.writeText(String(text ?? ''))
+  } catch { /* fall through to web clipboard */ }
+  try {
+    await navigator.clipboard.writeText(value)
     return true
+  } catch { /* fall through to execCommand */ }
+  try {
+    const area = document.createElement('textarea')
+    area.value = value
+    area.setAttribute('readonly', '')
+    area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0;pointer-events:none'
+    document.body.appendChild(area)
+    area.focus()
+    area.select()
+    const ok = document.execCommand('copy')
+    area.remove()
+    return Boolean(ok)
   } catch {
     return false
   }
