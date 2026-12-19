@@ -367,10 +367,20 @@ const steerReceipts = computed(() => {
   }
   return receipts
 })
+const queuedPromptIds = computed(() => new Set((kimi.prompts?.queued || []).map(item => String(item?.prompt_id || '')).filter(Boolean)))
+function isQueuedUserMessage(message) {
+  if (!message || message.role !== 'user') return false
+  const metadata = message.metadata || {}
+  if (metadata.steered) return false
+  if (metadata.pending) return metadata.submitStatus === 'queued'
+  const ids = Array.isArray(metadata.promptIds) ? metadata.promptIds : []
+  return ids.some(id => queuedPromptIds.value.has(String(id)))
+}
 function pendingStatusLabel(message) {
   const metadata = message?.metadata || {}
-  if (!metadata.pending || metadata.steered) return ''
-  return metadata.submitStatus === 'queued' ? '排队中…' : '提交中…'
+  if (metadata.steered) return ''
+  if (metadata.pending) return metadata.submitStatus === 'queued' ? '排队中…' : '提交中…'
+  return isQueuedUserMessage(message) ? '排队中…' : ''
 }
 function messageHasAssistantContent(message) {
   if (!message) return false
@@ -387,7 +397,10 @@ const workingLabel = computed(() => {
     const message = list[index]
     if (message.role === 'user') {
       const metadata = message.metadata || {}
-      if (!metadata.steered) break
+      if (!metadata.steered) {
+        if (isQueuedUserMessage(message)) continue
+        break
+      }
       const phase = metadata.steerPhase || 'sending'
       if (phase === 'sending') return '正在发送引导消息…'
       if (phase === 'accepted') return '正在等待上一个步骤完成，完成后立即插入'
@@ -398,7 +411,10 @@ const workingLabel = computed(() => {
   }
   for (let index = list.length - 1; index >= 0; index -= 1) {
     const message = list[index]
-    if (message.role === 'user') break
+    if (message.role === 'user') {
+      if (isQueuedUserMessage(message)) continue
+      break
+    }
     if (messageHasAssistantContent(message)) return '工作中…'
   }
   return '请求中…'
@@ -3531,9 +3547,9 @@ watch(transcriptRef, (element, previous) => {
   background: #fff;
 }
 .bp-chat-rail-head {
-  min-height: 50px;
+  min-height: 38px;
   gap: 6px;
-  padding: 16px 10px 2px 14px;
+  padding: 6px 10px 2px 14px;
   border-bottom: 0;
 }
 .bp-chat-rail-head:has(.bp-chat-head-search) { padding-bottom: 8px; }

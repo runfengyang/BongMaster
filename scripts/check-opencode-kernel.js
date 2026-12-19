@@ -293,6 +293,35 @@ async function main() {
     service.removeCustomProvider('relay-resp')
     assert.ok(!service.listCustomProviders().some(provider => provider.id === 'relay-check' || provider.id === 'relay-resp'), 'custom provider should be removed')
 
+    const clearedRoutes = []
+    const originalApiData = service.apiData
+    const originalRequest = service.request
+    service.apiData = async function (method, route, options) {
+      if (method === 'GET' && route.endsWith('/inbox')) {
+        return [
+          { id: 'queued_check_1', type: 'user', payload: { text: '继续' } },
+          { id: 'queued_check_other', type: 'system', payload: {} }
+        ]
+      }
+      return originalApiData.call(service, method, route, options)
+    }
+    service.request = async function (method, route, options) {
+      if (method === 'POST' && route.includes('/interrupt')) return { interrupted: true }
+      if (method === 'DELETE' && route.includes('/inbox/')) {
+        clearedRoutes.push(route)
+        return { ok: true }
+      }
+      return originalRequest.call(service, method, route, options)
+    }
+    try {
+      await service.cancelSession(session.id)
+      assert.ok(clearedRoutes.some(route => route.endsWith('/inbox/queued_check_1')), 'manual stop should clear queued user prompts')
+      assert.ok(!clearedRoutes.some(route => route.endsWith('/inbox/queued_check_other')), 'non-user inbox entries should be kept')
+    } finally {
+      delete service.apiData
+      delete service.request
+    }
+
     console.log('opencode kernel check passed')
   } finally {
     service.dispose()

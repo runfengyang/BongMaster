@@ -2837,6 +2837,31 @@ class OpenCodeKernelService {
     return { ok: true }
   }
 
+  async clearQueuedPrompts(sessionId) {
+    const key = String(sessionId || '')
+    if (!key) return 0
+    let inbox = []
+    try {
+      inbox = await this.apiData('GET', `/api/session/${encodeURIComponent(key)}/inbox`)
+    } catch { return 0 }
+    let removed = 0
+    for (const item of Array.isArray(inbox) ? inbox : []) {
+      if (item?.type !== 'user') continue
+      const id = String(item?.id || '')
+      if (!id) continue
+      try {
+        await this.request('DELETE', `/api/session/${encodeURIComponent(key)}/inbox/${encodeURIComponent(id)}`)
+      } catch { continue }
+      removed += 1
+      if (this.emittedUsers.has(id)) this.emitFor(key, { type: 'item.removed', turn_id: id, item_id: id })
+      this.emittedUsers.delete(id)
+      this.promptTexts.delete(id)
+      if (this.lastTurnBySession.get(key) === id) this.lastTurnBySession.delete(key)
+      if (this.deliveredTurnBySession.get(key) === id) this.deliveredTurnBySession.delete(key)
+    }
+    return removed
+  }
+
   async abortPrompt(sessionId, promptId) {
     const target = String(sessionId || '')
     const live = this.live.get(target)
@@ -2852,8 +2877,9 @@ class OpenCodeKernelService {
     }
     if (result?.interrupted === false) {
       if (live) live.interruptedRequested = false
-      if (promptId) await this.request('DELETE', `/api/session/${encodeURIComponent(target)}/inbox/${encodeURIComponent(promptId)}`).catch(() => {})
     }
+    // 手动中断后清掉还排在 inbox 里的待发送消息，避免下一次输入被旧队列挡在后面
+    await this.clearQueuedPrompts(target).catch(() => {})
     return { ok: true, interrupted: result?.interrupted !== false }
   }
 
@@ -2869,6 +2895,7 @@ class OpenCodeKernelService {
       if (live) live.interruptedRequested = false
       throw failure
     }
+    await this.clearQueuedPrompts(target).catch(() => {})
     return { ok: true }
   }
 
