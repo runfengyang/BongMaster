@@ -118,7 +118,7 @@
             <p class="card-sub" id="ov-ring-sub">按分类 · 2026 年 12 月</p>
             </div>
             <div class="spending-head-actions">
-            <button class="text-btn" data-goto="ledger">明细 →</button>
+            <button class="text-btn detail-btn" data-goto="ledger">明细</button>
             <button type="button" class="summary-flip-btn" id="spending-flip-btn" title="翻转到年度支出" aria-label="翻转支出卡片">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
             </button>
@@ -221,7 +221,7 @@
             <p class="card-sub" id="ov-income-ring-sub">按分类 · 2026 年 12 月</p>
             </div>
             <div class="spending-head-actions">
-            <button class="text-btn" data-goto="ledger">明细 →</button>
+            <button class="text-btn detail-btn" data-goto="ledger">明细</button>
             <button type="button" class="summary-flip-btn" id="income-flip-btn" title="翻转到年度收入" aria-label="翻转收入卡片">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
             </button>
@@ -4675,6 +4675,13 @@ onBeforeUnmount(() => {
   .finance-root .card-sub{ margin: 4px 0 0; font-size: 12px; color: var(--ink-5); }
   .finance-root .text-btn{ border: 0; background: none; padding: 2px 0; font-size: 12.5px; color: var(--ink-4); white-space: nowrap; }
   .finance-root .text-btn:hover{ color: var(--ink); }
+  .finance-root .detail-btn{
+    display: inline-flex; align-items: center; height: 24px; padding: 0 10px;
+    border: 1px solid var(--pane-edge); border-radius: 999px; background: #fff;
+    color: var(--ink-3); font-size: 11px; line-height: 1;
+    box-shadow: 0 1px 2px rgba(23, 24, 26, .03);
+  }
+  .finance-root .detail-btn:hover{ background: var(--surface); border-color: var(--pane-edge-strong); color: var(--ink); }
   .finance-root .card-foot{
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
     padding: 12px 22px; border-top: 1px solid var(--line-soft);
