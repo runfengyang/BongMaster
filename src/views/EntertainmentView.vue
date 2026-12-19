@@ -1,117 +1,229 @@
 <template>
-  <div class="fade-in entertainment-view">
-    <div class="entertainment-remote">
-      <div class="remote-primary">
-        <div ref="siteSwitcherRef" class="site-switcher" aria-label="娱乐平台">
-          <span class="site-switcher-glider" :style="siteGliderStyle"></span>
-          <button
-            v-for="site in visibleSites"
-            :key="site.id"
-            :ref="el => setSiteTabRef(el, site.id)"
-            class="tab-btn"
-            :class="{ active: currentSite === site.id }"
-            @click="switchSite(site.id)"
-          >
-            <img v-if="site.iconUrl" :src="site.iconUrl" class="site-favicon" alt="">
-            <i v-else :class="site.icon"></i>
-            <span>{{ site.name }}</span>
-          </button>
-        </div>
-
-        <div class="browser-controls">
-          <button class="ctrl-btn" @click="goBack" :disabled="!canGoBack" title="后退">
-            <i class="fas fa-arrow-left"></i>
-          </button>
-          <button class="ctrl-btn" @click="goForward" :disabled="!canGoForward" title="前进">
-            <i class="fas fa-arrow-right"></i>
-          </button>
-          <button class="ctrl-btn" @click="reload" title="刷新">
-            <i :class="isLoading ? 'fas fa-spinner fa-spin' : 'fas fa-sync-alt'"></i>
-          </button>
-          <button class="ctrl-btn" @click="goHome" title="主页">
-            <i class="fas fa-home"></i>
-          </button>
-        </div>
-
-        <div class="address-bar">
-          <i class="fas fa-link address-icon"></i>
-          <input
-            type="text"
-            :value="currentUrl"
-            readonly
-            :placeholder="activeSite?.name || '娱乐网站'"
-          />
-        </div>
+  <div class="fade-in entertainment-view ent-page">
+    <div class="ent-remote" role="toolbar" aria-label="娱乐控制条">
+      <div ref="siteSwitcherRef" class="ent-seg site-switcher" aria-label="娱乐平台">
+        <span class="ent-seg-thumb" :style="siteGliderStyle"></span>
+        <button
+          v-for="site in visibleSites"
+          :key="site.id"
+          :ref="el => setSiteTabRef(el, site.id)"
+          type="button"
+          class="ent-seg-btn tab-btn"
+          :class="{ on: currentSite === site.id }"
+          :aria-pressed="currentSite === site.id ? 'true' : 'false'"
+          :title="site.name"
+          @click="switchSite(site.id)"
+        >
+          <img v-if="site.iconUrl" :src="site.iconUrl" class="site-ic-img" alt="">
+          <span v-else class="site-ic" :style="{ color: site.color || '#64748b' }" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><g v-html="siteIconMarkup(site)"></g></svg>
+          </span>
+          <span>{{ site.name }}</span>
+        </button>
       </div>
 
-      <div class="leisure-boundary">
-        <div class="site-settings-wrap">
-          <button
-            type="button"
-            class="ctrl-btn"
-            title="管理显示的平台"
-            aria-haspopup="dialog"
-            :aria-expanded="settingsOpen"
-            @click.stop="toggleSettings"
-          >
-            <i class="fas fa-sliders-h"></i>
-          </button>
-          <Transition name="site-settings-pop">
-            <div v-if="settingsOpen" class="site-settings" role="dialog" aria-label="显示的平台">
-              <div class="site-settings-head">
-                <span>内置平台</span>
-                <button v-if="hiddenIds.length" type="button" class="site-settings-reset" @click="showAllSites">
-                  全部显示
-                </button>
-              </div>
-              <label
-                v-for="site in builtinSites"
-                :key="site.id"
-                class="site-settings-row"
-                :class="{ disabled: isLastVisible(site) }"
-              >
-                <input
-                  type="checkbox"
-                  :checked="!hiddenIds.includes(site.id)"
-                  :disabled="isLastVisible(site)"
-                  @change="toggleSite(site.id)"
-                >
-                <i :class="site.icon" :style="{ color: site.color }"></i>
-                <span>{{ site.name }}</span>
-              </label>
+      <div class="ent-navgrp" aria-label="浏览控制">
+        <button class="ent-ctl" type="button" :disabled="!canGoBack" title="后退" aria-label="后退" @click="goBack">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+        </button>
+        <button class="ent-ctl" type="button" :disabled="!canGoForward" title="前进" aria-label="前进" @click="goForward">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+        </button>
+        <button class="ent-ctl" type="button" title="刷新" aria-label="刷新" @click="reload">
+          <svg :class="{ 'is-spinning': isLoading }" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
+        </button>
+        <button class="ent-ctl" type="button" title="主页" aria-label="主页" @click="goHome">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20H4v-9.5Z"/><path d="M9.5 20v-6h5v6"/></svg>
+        </button>
+      </div>
 
-              <div class="site-settings-divider"></div>
-              <div class="site-settings-head">
-                <span>自定义主页</span>
-                <button v-if="!customForm.open" type="button" class="site-settings-reset" @click="startAddCustomSite">
-                  添加
-                </button>
+      <div class="ent-anchor usage-wrap">
+        <button
+          type="button"
+          class="ent-usage-pill"
+          :class="{ active: usageOpen }"
+          title="今日休闲时间（前台且窗口有焦点时累计）"
+          aria-haspopup="dialog"
+          :aria-expanded="usageOpen"
+          @click.stop="toggleUsagePanel"
+        >
+          <svg class="up-ring" :class="{ over: usageRingOver }" viewBox="0 0 18 18" aria-hidden="true">
+            <circle class="up-ring-track" cx="9" cy="9" r="7"></circle>
+            <circle
+              class="up-ring-fill"
+              cx="9"
+              cy="9"
+              r="7"
+              :stroke-dasharray="USAGE_RING_CIRCUMFERENCE.toFixed(2)"
+              :stroke-dashoffset="usageRingOffset.toFixed(2)"
+            ></circle>
+          </svg>
+          <span class="usage-label">今日休闲</span>
+          <strong>{{ formatDuration(todayUsageSeconds) }}</strong>
+        </button>
+
+        <Transition name="ent-pop">
+          <div v-if="usageOpen" class="ent-pop ent-usage-panel" role="dialog" aria-label="今日休闲统计" @click.stop>
+            <div class="ent-pop-card up-card">
+              <div class="up-head">
+                <div>
+                  <div class="up-eyebrow">今日休闲</div>
+                  <div class="up-value">{{ formatDuration(todayUsageSeconds) }}</div>
+                </div>
+                <span class="up-badge" :class="{ over: usageRingOver }">{{ dailyLimitMinutes > 0 ? `${usageLimitPercent}%` : '—' }}</span>
               </div>
-              <label
-                v-for="site in customSites"
-                :key="site.id"
-                class="site-settings-row custom-site-row"
-                :class="{ disabled: isLastVisible(site) }"
-              >
-                <input
-                  type="checkbox"
-                  :checked="!hiddenIds.includes(site.id)"
-                  :disabled="isLastVisible(site)"
-                  @change="toggleSite(site.id)"
+
+              <div v-if="dailyLimitMinutes > 0" class="up-meter">
+                <span :class="{ over: usageLimitPercent >= 100 }" :style="{ width: `${usageLimitPercent}%` }"></span>
+              </div>
+
+              <div class="up-limit">
+                <span class="up-limit-label">每日上限</span>
+                <div ref="limitSegRef" class="ent-seg sm" :class="{ ready: limitSegReady }" role="group" aria-label="每日娱乐上限">
+                  <span class="ent-seg-thumb" :style="limitGliderStyle"></span>
+                  <button
+                    v-for="opt in [0, 30, 45, 60, 90, 120]"
+                    :key="opt"
+                    :ref="el => setLimitTabRef(el, opt)"
+                    type="button"
+                    class="ent-seg-btn"
+                    :class="{ on: dailyLimitMinutes === opt }"
+                    @click="dailyLimitMinutes = opt"
+                  >{{ opt === 0 ? '不限' : opt }}</button>
+                </div>
+              </div>
+
+              <div class="up-sec">
+                <div class="up-sec-head">
+                  <span>分平台</span>
+                  <span v-if="siteUsageRows.length">{{ siteUsageTotal }} 已记录</span>
+                </div>
+                <div v-if="siteUsageRows.length" class="up-sites">
+                  <div v-for="(row, idx) in siteUsageRows" :key="row.id" class="up-site" :style="{ '--i': idx }">
+                    <img v-if="row.iconUrl" :src="row.iconUrl" class="site-ic-img" alt="">
+                    <span v-else class="site-ic" :style="{ color: row.color }" aria-hidden="true">
+                      <svg viewBox="0 0 24 24"><g v-html="siteIconMarkup(row)"></g></svg>
+                    </span>
+                    <span class="up-site-name">{{ row.name }}</span>
+                    <span class="up-site-bar"><span :style="{ width: `${Math.max(8, Math.round((row.seconds / siteUsageMax) * 100))}%` }"></span></span>
+                    <span class="up-site-time">{{ formatDuration(row.seconds) }}</span>
+                  </div>
+                </div>
+                <p v-else class="up-empty">今天还没有记录</p>
+              </div>
+
+              <div class="up-sec">
+                <div class="up-sec-head">
+                  <span>近 7 天</span>
+                  <small>共 {{ weekUsageTotal }}</small>
+                </div>
+                <div class="up-week">
+                  <div
+                    v-for="(day, idx) in weekUsage"
+                    :key="day.key"
+                    class="wk-col"
+                    :class="{ today: day.isToday }"
+                    :style="{ '--i': idx, '--h': `${day.percent}%` }"
+                  >
+                    <div class="wk-track">
+                      <span class="wk-tip">{{ day.isToday ? '今天 · ' : `周${day.label} · ` }}{{ formatDuration(day.seconds) }}</span>
+                      <div class="wk-bar"></div>
+                    </div>
+                    <span class="wk-day">{{ day.label }}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Transition>
+      </div>
+
+      <div class="ent-anchor site-settings-wrap">
+        <button
+          type="button"
+          class="ent-gear"
+          :class="{ active: settingsOpen }"
+          title="管理显示的平台"
+          aria-label="管理显示的平台"
+          aria-haspopup="dialog"
+          :aria-expanded="settingsOpen"
+          @click.stop="toggleSettings"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><g v-html="SITE_ICON_MARKUP.sliders"></g></svg>
+        </button>
+
+        <Transition name="ent-pop">
+          <div v-if="settingsOpen" class="ent-pop ent-settings" role="dialog" aria-label="显示的平台" @click.stop>
+            <div class="ent-pop-card st-card">
+              <div class="st-head">
+                <span>显示平台</span>
+                <button v-if="hiddenIds.length" type="button" class="st-link" @click="showAllSites">全部显示</button>
+              </div>
+              <div>
+                <div
+                  v-for="site in builtinSites"
+                  :key="site.id"
+                  class="st-row"
+                  :class="{ off: hiddenIds.includes(site.id), disabled: isLastVisible(site) }"
                 >
-                <img v-if="site.iconUrl" :src="site.iconUrl" class="site-settings-icon" alt="">
-                <i v-else :class="site.icon"></i>
-                <span class="custom-site-name" :title="site.url">{{ site.name }}</span>
-                <button type="button" class="custom-site-action" title="编辑" @click.prevent.stop="startEditCustomSite(site)">
-                  <i class="fas fa-pen"></i>
-                </button>
-                <button type="button" class="custom-site-action danger" title="删除" @click.prevent.stop="removeCustomSite(site)">
-                  <i class="fas fa-trash"></i>
-                </button>
-              </label>
-              <p v-if="!customSites.length && !customForm.open" class="custom-site-empty">还没有自定义主页</p>
-              <form v-if="customForm.open" class="custom-site-form" @submit.prevent="saveCustomSite">
-                <input v-model="customForm.name" type="text" placeholder="名称（可选）" :disabled="customForm.saving">
+                  <span class="site-ic" :style="{ color: site.color }" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><g v-html="siteIconMarkup(site)"></g></svg>
+                  </span>
+                  <span class="st-row-name">{{ site.name }}</span>
+                  <button
+                    type="button"
+                    class="liq"
+                    role="switch"
+                    :aria-checked="!hiddenIds.includes(site.id)"
+                    :aria-label="site.name"
+                    :disabled="isLastVisible(site)"
+                    @click="toggleSite(site.id)"
+                  ><i></i></button>
+                </div>
+              </div>
+
+              <div class="st-div"></div>
+              <div class="st-head">
+                <span>自定义主页</span>
+                <button v-if="!customForm.open" type="button" class="st-link" @click="startAddCustomSite">＋ 添加</button>
+              </div>
+              <div>
+                <div
+                  v-for="site in customSites"
+                  :key="site.id"
+                  class="st-row custom"
+                  :class="{ off: hiddenIds.includes(site.id), disabled: isLastVisible(site) }"
+                >
+                  <img v-if="site.iconUrl" :src="site.iconUrl" class="site-ic-img" alt="">
+                  <span v-else class="site-ic" :style="{ color: site.color || '#64748b' }" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><g v-html="siteIconMarkup(site)"></g></svg>
+                  </span>
+                  <span class="st-row-copy">
+                    <span class="st-row-name">{{ site.name }}</span>
+                    <small class="st-row-host">{{ siteHost(site.url) }}</small>
+                  </span>
+                  <span class="st-acts">
+                    <button type="button" class="st-act" title="编辑" :aria-label="`编辑 ${site.name}`" @click="startEditCustomSite(site)">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><g v-html="SITE_ICON_MARKUP.pen"></g></svg>
+                    </button>
+                    <button type="button" class="st-act danger" title="删除" :aria-label="`删除 ${site.name}`" @click="removeCustomSite(site)">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><g v-html="SITE_ICON_MARKUP.trash"></g></svg>
+                    </button>
+                  </span>
+                  <button
+                    type="button"
+                    class="liq"
+                    role="switch"
+                    :aria-checked="!hiddenIds.includes(site.id)"
+                    :aria-label="site.name"
+                    :disabled="isLastVisible(site)"
+                    @click="toggleSite(site.id)"
+                  ><i></i></button>
+                </div>
+              </div>
+              <p v-if="!customSites.length && !customForm.open" class="st-empty">还没有自定义主页</p>
+              <form v-if="customForm.open" class="st-form" @submit.prevent="saveCustomSite">
+                <input v-model="customForm.name" type="text" placeholder="名称（可选）" :disabled="customForm.saving" autocomplete="off">
                 <input
                   ref="customUrlInput"
                   v-model="customForm.url"
@@ -119,90 +231,30 @@
                   placeholder="https://example.com"
                   required
                   :disabled="customForm.saving"
+                  autocomplete="off"
                 >
-                <p v-if="customForm.error" class="custom-site-error">{{ customForm.error }}</p>
-                <div class="custom-site-form-actions">
-                  <button type="button" :disabled="customForm.saving" @click="cancelCustomSite">取消</button>
-                  <button type="submit" :disabled="customForm.saving">
+                <p v-if="customForm.error" class="st-form-err">{{ customForm.error }}</p>
+                <div class="st-form-acts">
+                  <button type="button" class="ent-btn sm" :disabled="customForm.saving" @click="cancelCustomSite">取消</button>
+                  <button type="submit" class="ent-btn sm primary" :disabled="customForm.saving">
                     {{ customForm.saving ? '读取图标…' : '保存' }}
                   </button>
                 </div>
               </form>
             </div>
-          </Transition>
-        </div>
-        <div class="usage-wrap">
-          <button
-            type="button"
-            class="usage-pill"
-            :class="{ active: usageOpen }"
-            title="今日休闲时间（前台且窗口有焦点时累计）"
-            aria-haspopup="dialog"
-            :aria-expanded="usageOpen"
-            @click.stop="toggleUsagePanel"
-          >
-            <span>今日休闲</span>
-            <strong>{{ formatDuration(todayUsageSeconds) }}</strong>
-          </button>
-          <Transition name="site-settings-pop">
-            <div v-if="usageOpen" class="usage-panel" role="dialog" aria-label="今日休闲统计" @click.stop>
-              <div class="usage-panel-head">
-                <span>今日休闲</span>
-                <strong>{{ formatDuration(todayUsageSeconds) }}</strong>
-              </div>
-
-              <div class="usage-limit-row">
-                <span>每日上限</span>
-                <select v-model.number="dailyLimitMinutes" aria-label="每日娱乐上限">
-                  <option :value="0">不提醒</option>
-                  <option :value="30">30 分钟</option>
-                  <option :value="45">45 分钟</option>
-                  <option :value="60">60 分钟</option>
-                  <option :value="90">90 分钟</option>
-                  <option :value="120">120 分钟</option>
-                </select>
-              </div>
-              <div v-if="dailyLimitMinutes > 0" class="usage-limit-meter">
-                <div class="usage-limit-bar"><span :class="{ over: usageLimitPercent >= 100 }" :style="{ width: `${usageLimitPercent}%` }"></span></div>
-                <small>{{ usageLimitPercent }}%</small>
-              </div>
-
-              <div class="usage-panel-section">
-                <div class="usage-panel-title">分平台</div>
-                <div v-if="siteUsageRows.length" class="usage-site-list">
-                  <div v-for="row in siteUsageRows" :key="row.id" class="usage-site-row">
-                    <img v-if="row.iconUrl" :src="row.iconUrl" class="usage-site-icon" alt="">
-                    <i v-else :class="row.icon" :style="{ color: row.color }"></i>
-                    <span class="usage-site-name">{{ row.name }}</span>
-                    <strong>{{ formatDuration(row.seconds) }}</strong>
-                  </div>
-                </div>
-                <p v-else class="usage-empty">今天还没有记录</p>
-              </div>
-
-              <div class="usage-panel-section">
-                <div class="usage-panel-title">近 7 天</div>
-                <div class="usage-week">
-                  <div v-for="day in weekUsage" :key="day.key" class="usage-day" :class="{ today: day.isToday }">
-                    <div class="usage-day-track">
-                      <span :style="{ height: `${day.percent}%` }"></span>
-                    </div>
-                    <small>{{ day.label }}</small>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Transition>
-        </div>
+          </div>
+        </Transition>
       </div>
     </div>
 
-    <Transition name="usage-notice">
-      <div v-if="limitNoticeVisible" class="usage-notice" role="status">
-        <i class="fas fa-mug-hot" aria-hidden="true"></i>
-        <span>今天娱乐已经 {{ formatDuration(todayUsageSeconds) }}，起来活动一下吧。</span>
-        <button type="button" class="usage-notice-snooze" @click="snoozeLimitNotice">再玩 15 分钟</button>
-        <button type="button" class="usage-notice-close" aria-label="知道了" @click="dismissLimitNotice">知道了</button>
+    <Transition name="ent-notice">
+      <div v-if="limitNoticeVisible" class="ent-notice" role="status">
+        <span class="notice-ic" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M5 9h10v6.5a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V9Z"/><path d="M15 10.5h1.6a2.2 2.2 0 0 1 0 4.4H15"/><path d="M8 6.2c.5-.7.5-1.4 0-2.2M11.5 6.2c.5-.7.5-1.4 0-2.2"/></svg>
+        </span>
+        <span class="notice-text">今天娱乐已经 {{ formatDuration(todayUsageSeconds) }}，起来活动一下吧。</span>
+        <button type="button" class="ent-btn sm" @click="snoozeLimitNotice">再玩 15 分钟</button>
+        <button type="button" class="ent-btn sm primary" @click="dismissLimitNotice">知道了</button>
       </div>
     </Transition>
 
@@ -271,6 +323,23 @@ const builtinSites = [
     color: '#fe2c55'
   }
 ]
+
+const SITE_ICON_MARKUP = {
+  xiaohongshu: '<path d="M12 6.5C10.2 5 7.9 4.4 4 4.6v12.5c3.9-.2 6.2.4 8 1.9 1.8-1.5 4.1-2.1 8-1.9V4.6c-3.9-.2-6.2.4-8 1.9Z"/><path d="M12 6.5V19"/>',
+  bilibili: '<rect x="3.5" y="6.5" width="17" height="12" rx="2.6"/><path d="M8.5 3.8 12 7l3.5-3.2"/><path d="M9 11.5v2.5M15 11.5v2.5"/>',
+  youtube: '<rect x="3" y="6" width="18" height="12.5" rx="3.2"/><path d="m10.2 9.6 4.6 2.65-4.6 2.65Z"/>',
+  instagram: '<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.8" cy="7.2" r=".9" fill="currentColor" stroke="none"/>',
+  x: '<path d="M5 5l14 14M19 5 5 19"/>',
+  douyin: '<path d="M14 4v10.2a3.6 3.6 0 1 1-3-3.55"/><path d="M14 4c.5 2.6 2.2 4.2 4.8 4.4"/>',
+  globe: '<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c2.4 2.4 3.6 5.2 3.6 8.2s-1.2 5.8-3.6 8.2c-2.4-2.4-3.6-5.2-3.6-8.2S9.6 6.2 12 3.8Z"/>',
+  pen: '<path d="m4.5 15.5 9.8-9.8 3 3-9.8 9.8L4 20Z"/><path d="m12.8 7.2 3 3"/>',
+  trash: '<path d="M5 7h14M10 7V4.8h4V7M7 7l.8 12.2h8.4L17 7"/><path d="M10 10.5v5M14 10.5v5"/>',
+  sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'
+}
+const siteIconMarkup = site => SITE_ICON_MARKUP[site?.id] || SITE_ICON_MARKUP.globe
+const siteHost = url => {
+  try { return new URL(url).hostname.replace(/^www\./, '') } catch { return String(url || '') }
+}
 
 const HIDDEN_SITES_KEY = 'bongmaster:entertainment:hidden-sites'
 const CUSTOM_SITES_KEY = 'bongmaster:entertainment:custom-sites'
@@ -402,10 +471,26 @@ const weekUsage = computed(() => {
   const max = Math.max(60, ...days.map(day => day.seconds))
   return days.map(day => ({ ...day, percent: Math.max(day.seconds > 0 ? 6 : 0, Math.round((day.seconds / max) * 100)) }))
 })
+const USAGE_RING_CIRCUMFERENCE = 2 * Math.PI * 7
+const usageRingOffset = computed(() => USAGE_RING_CIRCUMFERENCE * (1 - usageLimitPercent.value / 100))
+const usageRingOver = computed(() => dailyLimitMinutes.value > 0 && usageLimitPercent.value >= 100)
+const siteUsageMax = computed(() => Math.max(1, ...siteUsageRows.value.map(row => row.seconds)))
+const siteUsageTotal = computed(() => formatDuration(siteUsageRows.value.reduce((sum, row) => sum + row.seconds, 0)))
+const weekUsageTotal = computed(() => formatDuration(weekUsage.value.reduce((sum, day) => sum + day.seconds, 0)))
 
 const toggleUsagePanel = () => {
   usageOpen.value = !usageOpen.value
-  if (usageOpen.value) settingsOpen.value = false
+  if (usageOpen.value) {
+    settingsOpen.value = false
+    limitSegReady.value = false
+    scheduleSiteGliderUpdate()
+    nextTick(() => {
+      window.requestAnimationFrame(() => {
+        updateLimitGlider()
+        window.requestAnimationFrame(() => { limitSegReady.value = true })
+      })
+    })
+  }
 }
 
 const toggleSettings = () => {
@@ -427,6 +512,15 @@ const setSiteTabRef = (el, siteId) => {
   else delete siteTabRefs.value[siteId]
 }
 
+const limitSegRef = ref(null)
+const limitTabRefs = ref({})
+const limitGliderStyle = ref({})
+const limitSegReady = ref(false)
+const setLimitTabRef = (el, value) => {
+  if (el) limitTabRefs.value[value] = el
+  else delete limitTabRefs.value[value]
+}
+
 const updateSiteGlider = () => {
   const switcher = siteSwitcherRef.value
   const activeTab = siteTabRefs.value[currentSite.value]
@@ -440,9 +534,25 @@ const updateSiteGlider = () => {
   }
 }
 
+const updateLimitGlider = () => {
+  const track = limitSegRef.value
+  const activeTab = limitTabRefs.value[dailyLimitMinutes.value]
+  if (!track || !activeTab) return
+  const trackRect = track.getBoundingClientRect()
+  const activeRect = activeTab.getBoundingClientRect()
+  if (!trackRect.width || !activeRect.width) return
+  limitGliderStyle.value = {
+    width: `${activeRect.width}px`,
+    transform: `translateX(${activeRect.left - trackRect.left}px)`
+  }
+}
+
 const scheduleSiteGliderUpdate = () => {
   nextTick(() => {
-    window.requestAnimationFrame(updateSiteGlider)
+    window.requestAnimationFrame(() => {
+      updateSiteGlider()
+      updateLimitGlider()
+    })
   })
 }
 
@@ -971,6 +1081,7 @@ watch(dailyLimitMinutes, value => {
   } catch {}
   if (Number(value) <= 0) limitNoticeVisible.value = false
   else maybeShowLimitNotice()
+  nextTick(() => window.requestAnimationFrame(updateLimitGlider))
 })
 
 const handleVisibilityChange = () => {
@@ -1029,688 +1140,473 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+@font-face {
+  font-family: 'Inter';
+  src: url('../assets/inter-latin.woff2') format('woff2');
+  font-weight: 300 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 .entertainment-view {
   position: relative;
   height: calc(100vh - var(--bm-navbar-height));
   display: flex;
   flex-direction: column;
-  gap: var(--bm-space-sm);
-  padding: 10px;
-  background: var(--bm-bg-page);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #fff;
 }
 
-.entertainment-remote {
+.ent-page {
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', Arial, sans-serif;
+  --surface: #f7f7f6;
+  --surface-2: #f1f1f0;
+  --surface-3: #ecebe7;
+  --ink: #17181a;
+  --ink-2: #3c3b37;
+  --ink-3: #5c5b56;
+  --ink-4: #6f6e68;
+  --ink-5: #85847e;
+  --edge: rgba(23, 24, 26, 0.08);
+  --edge-strong: rgba(23, 24, 26, 0.14);
+  --line-soft: rgba(23, 24, 26, 0.055);
+  --ok: #15803d;
+  --ember: #b8431c;
+  --ember-soft: #fbeee8;
+  --gold: #8a6a25;
+  --signal: #2231dd;
+  --r-card: 15px;
+  --r-pill: 999px;
+  --ease-settle: cubic-bezier(.22, 1, .36, 1);
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+.entertainment-view *,
+.entertainment-view *::before,
+.entertainment-view *::after { box-sizing: border-box; }
+.entertainment-view button,
+.entertainment-view input,
+.entertainment-view select { font: inherit; color: inherit; }
+.entertainment-view button { cursor: pointer; }
+.entertainment-view [hidden] { display: none !important; }
+.entertainment-view :focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.entertainment-view ::selection { background: rgba(34, 49, 221, 0.12); }
+
+/* ── 工具条：白底居中，一条灰线与内容分隔 ── */
+.ent-remote {
   position: relative;
-  z-index: 5;
+  z-index: 10;
+  flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--bm-space-sm);
-  padding: 5px 7px;
-  background: color-mix(in srgb, var(--bm-bg-card) 82%, transparent);
-  border: 1px solid var(--bm-border-subtle);
-  border-radius: var(--bm-radius-md);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.025);
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 16px;
+  background: #fff;
+  border-bottom: 1px solid var(--edge);
 }
 
-.remote-primary {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: var(--bm-space-sm);
-}
-
-.site-switcher {
+/* 平台切换：胶囊轨道 + 白色滑动 thumb */
+.ent-seg {
   position: relative;
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 2px;
-  background: color-mix(in srgb, var(--bm-bg-hover) 62%, transparent);
-  border-radius: var(--bm-radius-md);
-  flex-shrink: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  flex: none;
+  max-width: 58vw;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
 }
-
-.site-switcher-glider {
+.ent-seg::-webkit-scrollbar { display: none; }
+.ent-seg-thumb {
   position: absolute;
-  top: 2px;
-  bottom: 2px;
-  left: 0;
+  top: 2px; bottom: 2px; left: 0;
   z-index: 0;
-  background: var(--bm-bg-card);
-  border-radius: var(--bm-radius-sm);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.07);
-  transition:
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-    width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--r-pill);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(23, 24, 26, 0.10), 0 0 0 1px rgba(23, 24, 26, 0.04);
   pointer-events: none;
+  transition: transform .32s var(--ease-settle), width .32s var(--ease-settle);
 }
-
-.tab-btn {
+.ent-seg-btn {
   position: relative;
   z-index: 1;
-  display: flex;
+  flex: none;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 27px;
-  padding: 0 9px;
-  background: transparent;
-  border: none;
-  border-radius: var(--bm-radius-sm);
-  color: var(--bm-text-secondary);
-  font-size: 0.78125rem;
+  height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink-3);
+  font-size: 11.5px;
   font-weight: 500;
-  cursor: pointer;
-  transition: all var(--bm-transition-fast);
+  white-space: nowrap;
+  transition: color .15s;
 }
+.ent-seg-btn:hover { color: var(--ink); }
+.ent-seg-btn.on { color: var(--ink); }
+.ent-seg-btn:active { transform: scale(.96); }
 
-.tab-btn:hover {
-  color: var(--bm-text-primary);
+/* 站点图标 */
+.site-ic { display: inline-flex; width: 14px; height: 14px; flex: none; }
+.site-ic svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.site-ic-img { width: 14px; height: 14px; flex: none; border-radius: 3px; object-fit: contain; }
+
+.ent-seg-btn .site-ic,
+.ent-seg-btn .site-ic-img {
+  width: 14px; height: 14px;
+  filter: grayscale(1);
+  opacity: 0.5;
+  transition: filter .22s ease, opacity .22s ease, transform .3s var(--ease-spring);
 }
+.ent-seg-btn:hover .site-ic,
+.ent-seg-btn:hover .site-ic-img { opacity: 0.72; }
+.ent-seg-btn.on .site-ic,
+.ent-seg-btn.on .site-ic-img { filter: none; opacity: 1; transform: scale(1.12); }
 
-.tab-btn.active {
-  color: var(--bm-text-primary);
-}
+.ent-seg.sm { max-width: none; overflow: visible; }
+.ent-seg.sm .ent-seg-thumb { transition: none; }
+.ent-seg.sm.ready .ent-seg-thumb { transition: transform .32s var(--ease-settle), width .32s var(--ease-settle); }
+.ent-seg.sm .ent-seg-btn { height: 22px; padding: 0 7px; font-size: 10px; }
 
-.tab-btn i {
-  font-size: 0.78125rem;
-  filter: saturate(0.52);
-  opacity: 0.72;
-  transition:
-    transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
-    filter 260ms ease,
-    opacity 180ms ease;
-}
-
-.site-favicon {
-  width: 13px;
-  height: 13px;
-  flex: 0 0 13px;
-  border-radius: 3px;
-  object-fit: contain;
-  filter: saturate(0.85);
-  opacity: 0.8;
-  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease;
-}
-
-.tab-btn:hover .site-favicon { opacity: 0.95; }
-.tab-btn.active .site-favicon { transform: scale(1.08); opacity: 1; }
-
-.tab-btn:hover i {
-  filter: saturate(0.9);
-  opacity: 0.9;
-}
-
-.tab-btn.active i {
-  transform: translateX(1px) scale(1.1);
-  filter: saturate(1);
-  opacity: 1;
-}
-
-.browser-controls {
+/* 浏览控制 */
+.ent-navgrp {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 1px;
-  padding: 1px;
-  background: color-mix(in srgb, var(--bm-bg-hover) 52%, transparent);
-  border-radius: var(--bm-radius-md);
-  flex-shrink: 0;
+  padding: 2px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
 }
-
-.ctrl-btn {
-  width: 25px;
-  height: 25px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  border-radius: var(--bm-radius-sm);
-  color: var(--bm-text-secondary);
-  font-size: 0.6875rem;
-  cursor: pointer;
-  transition: all var(--bm-transition-fast);
-}
-
-.ctrl-btn:hover:not(:disabled) {
-  background: var(--bm-bg-card);
-  color: var(--bm-text-primary);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
-}
-
-.ctrl-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.ctrl-btn:focus-visible,
-.tab-btn:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--bm-accent-blue) 72%, transparent);
-  outline-offset: 1px;
-}
-
-.address-bar {
-  flex: 1;
-  min-width: 160px;
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.address-icon {
-  position: absolute;
-  left: 10px;
-  color: var(--bm-text-muted);
-  font-size: 0.6875rem;
-  z-index: 1;
-}
-
-.address-bar input {
-  width: 100%;
-  height: 28px;
-  padding: 0 0.65rem 0 1.9rem;
-  background: color-mix(in srgb, var(--bm-bg-hover) 42%, transparent);
-  border: 1px solid var(--bm-border-subtle);
-  border-radius: var(--bm-radius-md);
-  color: var(--bm-text-secondary);
-  font-size: 0.71875rem;
-  font-family: var(--bm-font-mono);
-  cursor: default;
-}
-
-.leisure-boundary {
-  display: flex;
-  align-items: center;
-  gap: var(--bm-space-sm);
-  flex-shrink: 0;
-}
-
-.site-settings-wrap {
-  position: relative;
-  display: flex;
-}
-
-.site-settings {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 60;
-  width: 252px;
-  max-height: min(70vh, 520px);
-  overflow-y: auto;
-  padding: 7px;
-  border: 1px solid var(--bm-border-default);
-  border-radius: var(--bm-radius-md);
-  background: var(--bm-bg-card);
-  box-shadow: 0 14px 34px rgb(0 0 0 / 0.18);
-}
-
-.site-settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 3px 7px 6px;
-  color: var(--bm-text-muted);
-  font-size: 0.6875rem;
-}
-
-.site-settings-reset {
-  padding: 0;
+.ent-ctl {
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
   border: 0;
+  border-radius: 50%;
   background: none;
-  color: var(--bm-accent-blue);
-  font: inherit;
-  font-size: 0.6875rem;
-  cursor: pointer;
+  color: var(--ink-3);
+  transition: background .15s, color .15s, box-shadow .15s, transform .2s var(--ease-spring);
 }
+.ent-ctl:hover:not(:disabled) { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(23, 24, 26, 0.08); }
+.ent-ctl:active:not(:disabled) { transform: scale(.9); }
+.ent-ctl:disabled { opacity: 0.3; cursor: default; }
+.ent-ctl svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ent-ctl svg.is-spinning { animation: entSpin .75s linear infinite; }
 
-.site-settings-row {
-  display: flex;
+.ent-anchor { position: relative; flex: none; display: flex; }
+
+/* 今日休闲 pill + mini 进度环 */
+.ent-usage-pill {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  height: 29px;
-  padding: 0 7px;
-  border-radius: var(--bm-radius-sm);
-  color: var(--bm-text-primary);
-  font-size: 0.75rem;
-  cursor: pointer;
-}
-
-.site-settings-row:hover {
-  background: var(--bm-bg-hover);
-}
-
-.site-settings-row.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.site-settings-row input {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--bm-accent-blue);
-  cursor: inherit;
-}
-
-.site-settings-row i {
-  width: 14px;
-  text-align: center;
-  font-size: 0.75rem;
-}
-
-.site-settings-icon {
-  width: 14px;
-  height: 14px;
-  flex: 0 0 14px;
-  border-radius: 3px;
-  object-fit: contain;
-}
-
-.site-settings-divider {
-  height: 1px;
-  margin: 6px 3px;
-  background: var(--bm-border-subtle);
-}
-
-.custom-site-row { gap: 6px; }
-.custom-site-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.custom-site-action {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--bm-text-muted);
-  font-size: 0.625rem;
-  cursor: pointer;
-}
-.custom-site-action:hover { background: var(--bm-bg-active); color: var(--bm-text-primary); }
-.custom-site-action.danger:hover { color: var(--bm-accent-red); }
-.custom-site-empty {
-  margin: 2px 7px 4px;
-  color: var(--bm-text-muted);
-  font-size: 0.6875rem;
-}
-.custom-site-form {
-  display: grid;
   gap: 6px;
-  padding: 6px 3px 3px;
+  height: 32px;
+  padding: 0 11px 0 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: var(--ink-2);
+  transition: background .15s, border-color .15s, transform .2s var(--ease-spring);
 }
-.custom-site-form input {
-  width: 100%;
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--bm-border-default);
-  border-radius: 6px;
-  background: var(--bm-bg-card);
-  color: var(--bm-text-primary);
-  font: inherit;
-  font-size: 0.6875rem;
-}
-.custom-site-form input:focus {
-  outline: 2px solid color-mix(in srgb, var(--bm-accent-blue) 60%, transparent);
-  outline-offset: 0;
-  border-color: var(--bm-accent-blue);
-}
-.custom-site-error {
-  margin: 0;
-  color: var(--bm-accent-red);
-  font-size: 0.65625rem;
-  line-height: 1.4;
-}
-.custom-site-form-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-.custom-site-form-actions button {
-  height: 25px;
-  padding: 0 9px;
-  border: 1px solid var(--bm-border-default);
-  border-radius: 6px;
-  background: var(--bm-bg-card);
-  color: var(--bm-text-secondary);
-  font: inherit;
-  font-size: 0.6875rem;
-  cursor: pointer;
-}
-.custom-site-form-actions button[type="submit"] {
-  border-color: var(--bm-accent-blue);
-  background: var(--bm-accent-blue);
-  color: #fff;
-}
-.custom-site-form-actions button:disabled { opacity: 0.55; cursor: default; }
+.ent-usage-pill:hover { background: var(--surface); border-color: var(--edge-strong); }
+.ent-usage-pill:active { transform: scale(.96); }
+.ent-usage-pill.active { background: var(--surface); border-color: var(--edge-strong); }
+.up-ring { width: 17px; height: 17px; flex: none; transform: rotate(-90deg); }
+.up-ring circle { fill: none; stroke-width: 2.6; }
+.up-ring .up-ring-track { stroke: var(--surface-3); }
+.up-ring .up-ring-fill { stroke: var(--ink); stroke-linecap: round; transition: stroke-dashoffset .45s var(--ease-settle), stroke .2s; }
+.up-ring.over .up-ring-fill { stroke: var(--ember); }
+.ent-usage-pill .usage-label { font-size: 10.5px; color: var(--ink-4); }
+.ent-usage-pill strong { font-size: 11.5px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 
-.site-settings-pop-enter-active,
-.site-settings-pop-leave-active {
-  transition: opacity 130ms ease, transform 130ms ease;
+.ent-gear {
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: #fff;
+  color: var(--ink-3);
+  transition: background .15s, color .15s, border-color .15s, transform .24s var(--ease-spring);
 }
+.ent-gear:hover { background: var(--surface); border-color: var(--edge-strong); color: var(--ink); }
+.ent-gear:active { transform: rotate(-14deg) scale(.94); }
+.ent-gear.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+.ent-gear svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-.site-settings-pop-enter-from,
-.site-settings-pop-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-.usage-pill {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  height: 26px;
-  padding: 0 4px;
-  border: 1px solid transparent;
-  border-radius: var(--bm-radius-md);
-  background: transparent;
-  white-space: nowrap;
-}
-
-.usage-pill span {
-  font-size: 0.65625rem;
-  color: var(--bm-text-muted);
-}
-
-.usage-pill strong {
-  font-size: 0.78125rem;
-  font-weight: 600;
-  color: var(--bm-text-primary);
-}
-
-.usage-wrap {
-  position: relative;
-  display: flex;
-}
-
-.usage-pill {
-  border: 0;
-  font: inherit;
-  cursor: pointer;
-  transition: background 120ms ease;
-}
-
-.usage-pill:hover,
-.usage-pill.active {
-  background: var(--bm-bg-hover);
-}
-
-.usage-pill:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--bm-accent-blue) 55%, transparent);
-  outline-offset: 1px;
-}
-
-.usage-panel {
+/* 弹层 */
+.ent-pop {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 9px);
   right: 0;
   z-index: 60;
-  width: 300px;
-  padding: 10px;
-  border: 1px solid var(--bm-border-default);
-  border-radius: var(--bm-radius-md);
-  background: var(--bm-bg-card);
-  box-shadow: 0 14px 34px rgb(0 0 0 / 0.18);
-  color: var(--bm-text-primary);
+  transform-origin: top right;
 }
-
-.usage-panel-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding: 2px 4px 8px;
+.ent-pop-enter-active, .ent-pop-leave-active { transition: opacity .18s ease, transform .24s var(--ease-settle); }
+.ent-pop-enter-from, .ent-pop-leave-to { opacity: 0; transform: translateY(6px) scale(.96); }
+.ent-pop-card {
+  background: #fff;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-card);
+  box-shadow: 0 16px 38px -14px rgba(23, 24, 26, 0.24), 0 2px 6px rgba(23, 24, 26, 0.05);
 }
+.ent-usage-panel { width: 312px; }
+.up-card { padding: 12px 13px 11px; }
 
-.usage-panel-head span {
-  color: var(--bm-text-muted);
-  font-size: 0.6875rem;
-}
-
-.usage-panel-head strong {
-  font-size: 1rem;
-  font-weight: 600;
+.up-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 0 1px; }
+.up-eyebrow { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--ink-4); }
+.up-value { margin-top: 3px; font-size: 21px; font-weight: 500; letter-spacing: -0.03em; line-height: 1.1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.up-badge {
+  display: inline-flex; align-items: center;
+  height: 20px; padding: 0 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink-3);
+  font-size: 10px; font-weight: 500;
   font-variant-numeric: tabular-nums;
+  transition: background .2s, color .2s;
 }
+.up-badge.over { background: var(--ember-soft); color: var(--ember); }
 
-.usage-limit-row {
-  display: flex;
+.up-meter { margin-top: 9px; height: 5px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.up-meter span { display: block; height: 100%; border-radius: var(--r-pill); background: var(--ink); transition: width .45s var(--ease-settle), background .2s; }
+.up-meter span.over { background: var(--ember); }
+
+.up-limit { margin-top: 11px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.up-limit-label { font-size: 10.5px; color: var(--ink-3); padding-left: 2px; }
+
+.up-sec { margin-top: 11px; padding-top: 10px; border-top: 1px solid var(--line-soft); }
+.up-sec-head { display: flex; align-items: baseline; justify-content: space-between; padding: 0 3px 6px; font-size: 10.5px; color: var(--ink-4); }
+.up-sec-head small { font-size: 9.5px; color: var(--ink-5); font-variant-numeric: tabular-nums; }
+
+.up-sites { display: flex; flex-direction: column; gap: 1px; }
+.up-site {
+  display: grid;
+  grid-template-columns: 14px 58px minmax(0, 1fr) 32px;
   align-items: center;
-  justify-content: space-between;
-  padding: 4px;
-  color: var(--bm-text-secondary);
-  font-size: 0.6875rem;
-}
-
-.usage-limit-row select {
-  height: 24px;
-  padding: 0 6px;
-  border: 1px solid var(--bm-border-default);
-  border-radius: 6px;
-  background: var(--bm-bg-card);
-  color: var(--bm-text-primary);
-  font: inherit;
-  font-size: 0.6875rem;
-}
-
-.usage-limit-meter {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 4px 2px;
-}
-
-.usage-limit-bar {
-  flex: 1;
-  height: 6px;
-  border-radius: 3px;
-  background: var(--bm-bg-active);
-  overflow: hidden;
-}
-
-.usage-limit-bar span {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--bm-accent-blue);
-  transition: width 240ms ease;
-}
-
-.usage-limit-bar span.over {
-  background: var(--bm-accent-orange);
-}
-
-.usage-limit-meter small {
-  width: 32px;
-  text-align: right;
-  color: var(--bm-text-muted);
-  font-size: 0.625rem;
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-panel-section {
-  margin-top: 9px;
-  padding-top: 8px;
-  border-top: 1px solid var(--bm-border-subtle);
-}
-
-.usage-panel-title {
-  padding: 0 4px 6px;
-  color: var(--bm-text-muted);
-  font-size: 0.6875rem;
-}
-
-.usage-site-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.usage-site-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  height: 26px;
+  gap: 7px;
+  height: 25px;
   padding: 0 4px;
-  border-radius: 5px;
-  font-size: 0.75rem;
+  border-radius: 8px;
+  transition: background .15s;
+  animation: entRowIn .34s var(--ease-settle) both;
+  animation-delay: calc(var(--i) * 26ms + 40ms);
 }
+.up-site:hover { background: var(--surface); }
+.up-site .site-ic { width: 13px; height: 13px; filter: saturate(.85); }
+.up-site .site-ic-img { width: 13px; height: 13px; }
+.up-site-name { font-size: 11.5px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-site-bar { height: 3px; border-radius: var(--r-pill); background: var(--surface-2); overflow: hidden; }
+.up-site-bar span { display: block; height: 100%; border-radius: var(--r-pill); background: color-mix(in srgb, var(--ink) 50%, transparent); transform-origin: left center; animation: entBarGrow .55s var(--ease-settle) both; animation-delay: calc(var(--i) * 36ms + 100ms); }
+.up-site:first-child .up-site-bar span { background: var(--ink); }
+.up-site-time { text-align: right; font-size: 10.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.up-empty { margin: 0; padding: 0 4px 2px; color: var(--ink-5); font-size: 11px; }
 
-.usage-site-row:hover {
-  background: var(--bm-bg-hover);
+.up-week { display: flex; align-items: flex-end; gap: 5px; padding: 8px 2px 0; }
+.wk-col { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.wk-track { position: relative; width: 100%; height: 44px; display: flex; align-items: flex-end; border-radius: 7px; transition: background .15s; }
+.wk-col:hover .wk-track { background: var(--surface); }
+.wk-bar {
+  width: 100%; max-width: 18px; margin: 0 auto;
+  height: var(--h, 0%);
+  border-radius: 5px 5px 2px 2px;
+  background: #e5e5e3;
+  transform-origin: bottom center;
+  animation: entWkGrow .55s var(--ease-settle) both;
+  animation-delay: calc(var(--i) * 32ms + 70ms);
+  transition: background .15s;
 }
-
-.usage-site-row i {
-  width: 14px;
-  text-align: center;
-  font-size: 0.75rem;
-}
-
-.usage-site-icon {
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
-  object-fit: contain;
-}
-
-.usage-site-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.usage-site-row strong {
-  font-weight: 500;
-  color: var(--bm-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.usage-empty {
-  margin: 0;
-  padding: 0 4px 2px;
-  color: var(--bm-text-muted);
-  font-size: 0.6875rem;
-}
-
-.usage-week {
-  display: flex;
-  align-items: flex-end;
-  gap: 6px;
-  padding: 2px 4px 0;
-  height: 64px;
-}
-
-.usage-day {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-}
-
-.usage-day-track {
-  width: 100%;
-  height: 44px;
-  display: flex;
-  align-items: flex-end;
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--bm-bg-hover) 55%, transparent);
-  overflow: hidden;
-}
-
-.usage-day-track span {
-  width: 100%;
-  border-radius: 3px 3px 0 0;
-  background: color-mix(in srgb, var(--bm-accent-blue) 55%, transparent);
-  transition: height 240ms ease;
-}
-
-.usage-day.today .usage-day-track span {
-  background: var(--bm-accent-blue);
-}
-
-.usage-day small {
-  color: var(--bm-text-muted);
-  font-size: 0.625rem;
-}
-
-.usage-notice {
+.wk-col.today .wk-bar { background: var(--ink); }
+.wk-col:hover .wk-bar { background: #d4d3cf; }
+.wk-col.today:hover .wk-bar { background: var(--ink); }
+.wk-tip {
   position: absolute;
   left: 50%;
-  bottom: 22px;
-  transform: translateX(-50%);
+  bottom: calc(100% + 4px);
+  transform: translate(-50%, 3px) scale(.92);
+  padding: 2px 6px;
+  border-radius: var(--r-pill);
+  background: var(--ink);
+  color: #fff;
+  font-size: 9.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s ease, transform .22s var(--ease-spring);
+  z-index: 2;
+}
+.wk-col:hover .wk-tip { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.wk-day { font-size: 9.5px; color: var(--ink-5); line-height: 1; }
+.wk-col.today .wk-day { color: var(--ink); font-weight: 500; }
+
+/* 平台管理弹层 */
+.ent-settings { width: 276px; }
+.st-card { padding: 8px 7px 7px; }
+.st-head { display: flex; align-items: center; justify-content: space-between; padding: 2px 6px 5px; color: var(--ink-5); font-size: 10px; letter-spacing: .02em; }
+.st-link { padding: 2px 4px; margin: -2px -4px; border: 0; border-radius: 6px; background: none; color: var(--ink-4); font-size: 10px; font-weight: 500; transition: color .15s; }
+.st-link:hover { color: var(--ink); }
+.st-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 29px;
+  padding: 0 6px;
+  border-radius: 9px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  transition: background .15s;
+  animation: entRowIn .28s var(--ease-settle) both;
+}
+.st-row:hover { background: var(--surface); }
+.st-row .site-ic { width: 14px; height: 14px; filter: saturate(.9); transition: filter .2s, opacity .2s; }
+.st-row .site-ic-img { width: 14px; height: 14px; transition: filter .2s, opacity .2s; }
+.st-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-row.off .site-ic,
+.st-row.off .site-ic-img { filter: grayscale(1); opacity: .45; }
+.st-row.off .st-row-name { color: var(--ink-5); }
+.st-row.disabled { opacity: .5; }
+.st-row.disabled:hover { background: none; }
+.st-row-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 0; line-height: 1.25; }
+.st-row-copy .st-row-name { flex: none; }
+.st-row-host { font-size: 9.5px; color: var(--ink-5); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-row.custom { padding-right: 2px; }
+.st-acts { display: flex; align-items: center; gap: 1px; opacity: 0; transform: translateX(2px); transition: opacity .15s, transform .2s var(--ease-spring); }
+.st-row:hover .st-acts, .st-row:focus-within .st-acts { opacity: 1; transform: none; }
+.st-act { width: 21px; height: 21px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--ink-4); transition: background .15s, color .15s, transform .18s var(--ease-spring); }
+.st-act svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.st-act:hover { background: var(--surface-2); color: var(--ink); }
+.st-act:active { transform: scale(.88); }
+.st-act.danger:hover { color: var(--ember); background: var(--ember-soft); }
+.st-div { height: 1px; margin: 6px 4px; background: var(--line-soft); }
+.st-empty { margin: 2px 6px 4px; color: var(--ink-5); font-size: 11px; }
+
+.st-form {
+  display: grid;
+  gap: 6px;
+  margin: 4px 3px 2px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--surface);
+  animation: entRowIn .25s var(--ease-settle) both;
+}
+.st-form input {
+  width: 100%; height: 30px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 11px;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+.st-form input::placeholder { color: var(--ink-5); }
+.st-form input:focus { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(23, 24, 26, 0.07); }
+.st-form input:disabled { opacity: .6; }
+.st-form-err { margin: 0 1px; color: var(--ember); font-size: 10px; line-height: 1.35; }
+.st-form-acts { display: flex; justify-content: flex-end; gap: 5px; padding-top: 1px; }
+
+.ent-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 25px; padding: 0 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-pill);
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 10.5px; font-weight: 500;
+  white-space: nowrap;
+  transition: background .15s, border-color .15s, color .15s, transform .2s var(--ease-spring);
+}
+.ent-btn:hover:not(:disabled) { background: var(--surface); border-color: var(--edge-strong); color: var(--ink); }
+.ent-btn:active:not(:disabled) { transform: scale(.94); }
+.ent-btn:disabled { opacity: .55; cursor: default; }
+.ent-btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.ent-btn.primary:hover:not(:disabled) { background: #2e2f33; border-color: #2e2f33; color: #fff; }
+.ent-btn.sm { height: 24px; padding: 0 9px; font-size: 10px; }
+
+/* liquid toggle */
+.liq {
+  position: relative;
+  width: 26px; height: 15px;
+  flex: none;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  padding: 0;
+  transition: background .22s var(--ease-settle), transform .18s var(--ease-spring);
+}
+.liq i {
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 11px; height: 11px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(23, 24, 26, 0.22);
+  transition: transform .26s var(--ease-spring), width .16s ease;
+}
+.liq[aria-checked="true"] { background: var(--ink); }
+.liq[aria-checked="true"] i { transform: translateX(11px); }
+.liq:active:not(:disabled) { transform: scale(.94); }
+.liq:active:not(:disabled) i { width: 13px; }
+.liq:active[aria-checked="true"]:not(:disabled) i { transform: translateX(9px); }
+.liq:disabled { cursor: not-allowed; }
+
+/* 超限提示：Bencho toast 胶囊 */
+.ent-notice {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
   z-index: 40;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border: 1px solid var(--bm-border-default);
+  gap: 8px;
+  padding: 6px 7px 6px 9px;
+  background: #fff;
+  border: 1px solid var(--edge);
   border-radius: 999px;
-  background: var(--bm-bg-card);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
-  color: var(--bm-text-primary);
-  font-size: 0.75rem;
+  box-shadow: 0 16px 36px -14px rgba(23, 24, 26, 0.26), 0 2px 6px rgba(23, 24, 26, 0.05);
+  color: var(--ink-2);
+  font-size: 11.5px;
   white-space: nowrap;
+  transform: translate(-50%, 0);
 }
-
-.usage-notice i {
-  color: var(--bm-accent-orange);
+.ent-notice-enter-active, .ent-notice-leave-active { transition: opacity .2s ease, transform .3s var(--ease-spring); }
+.ent-notice-enter-from, .ent-notice-leave-to { opacity: 0; transform: translate(-50%, 10px) scale(.96); }
+.notice-ic {
+  width: 24px; height: 24px;
+  flex: none;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--ember-soft);
+  color: var(--ember);
 }
+.notice-ic svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.notice-text { padding-right: 1px; }
 
-.usage-notice button {
-  padding: 3px 8px;
-  border: 0;
-  border-radius: 999px;
-  background: none;
-  font: inherit;
-  font-size: 0.6875rem;
-  cursor: pointer;
-}
-
-.usage-notice-snooze {
-  color: var(--bm-text-secondary);
-}
-
-.usage-notice-snooze:hover {
-  background: var(--bm-bg-hover);
-}
-
-.usage-notice-close {
-  background: var(--bm-accent-blue);
-  color: #fff;
-}
-
-.usage-notice-close:hover {
-  background: var(--bm-accent-blue-hover);
-}
-
-.usage-notice-enter-active,
-.usage-notice-leave-active {
-  transition: opacity 160ms ease, transform 160ms ease;
-}
-
-.usage-notice-enter-from,
-.usage-notice-leave-to {
-  opacity: 0;
-  transform: translate(-50%, 6px);
-}
-
+/* webview：通栏内容区，灰线下方直接铺满 */
 .webview-container {
   flex: 1;
   min-height: 0;
-  background: var(--bm-bg-card);
-  border: 1px solid var(--bm-border-subtle);
-  border-radius: var(--bm-radius-lg);
-  overflow: hidden;
   position: relative;
-  box-shadow: 0 4px 18px rgba(15, 23, 42, 0.055);
+  background: #fff;
+  overflow: hidden;
 }
-
 .entertainment-webview {
   position: absolute;
   top: 0;
@@ -1719,50 +1615,29 @@ onUnmounted(() => {
   height: 100%;
   visibility: hidden;
   opacity: 0;
-  transition: opacity 0.3s ease, visibility 0.3s ease;
+  transition: opacity .25s ease, visibility .25s ease;
 }
-
 .entertainment-webview.active {
   visibility: visible;
   opacity: 1;
 }
 
-@media (max-width: 1180px) {
-  .entertainment-remote,
-  .remote-primary,
-  .leisure-boundary {
-    flex-wrap: wrap;
-  }
+@keyframes entRowIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+@keyframes entBarGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes entWkGrow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes entSpin { to { transform: rotate(360deg); } }
 
-  .leisure-boundary {
-    width: 100%;
-  }
-
-  .address-bar {
-    min-width: 240px;
-  }
+@media (max-width: 1120px) {
+  .ent-seg { max-width: 100%; }
 }
 
-@media (max-width: 720px) {
-  .entertainment-view {
-    padding: var(--bm-space-sm);
-  }
-
-  .remote-primary,
-  .leisure-boundary {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .site-switcher,
-  .browser-controls,
-  .address-bar {
-    width: 100%;
-  }
-
-  .tab-btn {
-    flex: 1;
-    justify-content: center;
+@media (prefers-reduced-motion: reduce) {
+  .entertainment-view *,
+  .entertainment-view *::before,
+  .entertainment-view *::after {
+    animation-duration: .001ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: .001ms !important;
   }
 }
 </style>

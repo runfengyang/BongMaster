@@ -43,6 +43,16 @@ export const useExpenseStore = defineStore('expense', () => {
     }
   }
 
+  // MCP Server 运行在独立进程，外部写库后由主进程 data_version 监听发出 finance:changed
+  let externalReloadTimer = 0
+  const scheduleExternalReload = () => {
+    clearTimeout(externalReloadTimer)
+    externalReloadTimer = setTimeout(() => { load() }, 120)
+  }
+  if (typeof window !== 'undefined' && window.electronAPI?.onFinanceChanged) {
+    window.electronAPI.onFinanceChanged(scheduleExternalReload)
+  }
+
   const create = async data => {
     const saved = await window.electronAPI.createExpense(data)
     await load()
