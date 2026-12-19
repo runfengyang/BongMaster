@@ -19,7 +19,7 @@ const props = defineProps({
   roots: { type: Array, default: () => [] },
   disabled: { type: Boolean, default: false }
 })
-const emit = defineEmits(['sent', 'error', 'fork', 'login', 'expand'])
+const emit = defineEmits(['sent', 'error', 'fork', 'login', 'expand', 'preview-image'])
 
 const store = useKimiLiveStore()
 const draftKernel = computed(() => store.kernelSource)
@@ -232,7 +232,7 @@ function resize() {
     element.style.height = '100%'
     return
   }
-  element.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(38, contentHeight))}px`
+  element.style.height = `${Math.min(COMPOSER_MAX_HEIGHT, Math.max(40, contentHeight))}px`
 }
 function toggleExpanded() {
   if (!expanded.value && !canExpand.value) return
@@ -479,11 +479,9 @@ async function pickModel(id) {
   try {
     const model = store.models.find(item => item.model === id)
     const efforts = Array.isArray(model?.support_efforts) ? model.support_efforts : []
-    const patch = {
-      model: id,
-      thinking: efforts.length
-        ? (efforts.includes(thinking.value) ? thinking.value : (model.default_effort || efforts[0]))
-        : ''
+    const patch = { model: id }
+    if (efforts.length) {
+      patch.thinking = efforts.includes(thinking.value) ? thinking.value : (model.default_effort || efforts[0])
     }
     await store.updateMode(patch)
   } catch (failure) { localError.value = errorMessage(failure) }
@@ -519,7 +517,12 @@ async function submit(options = {}) {
     const command = !comment && /^\/(plan|model|permission|compact|fork|undo)\s*$/.exec(original)
     if (command) { await runCommand(command[1]); return }
     const invocation = comment ? null : extractSkillInvocation(original, store.skills || [])
-    const skill = invocation ? invocation.skill : null
+    const skill = invocation
+      ? {
+          name: invocation.skill.name,
+          args: `${original.slice(0, invocation.start)}${original.slice(invocation.end)}`.trim() ? original : ''
+        }
+      : null
     const submission = comment ? formatCommentMessage(comment, original) : (invocation ? invocation.text : original)
     const steer = isBusy.value && canSteer.value && !options.queue
     clearTimeout(saveTimer)
@@ -592,6 +595,34 @@ async function addFiles(files) {
 function pickFiles(event) {
   addFiles(event.target.files)
   event.target.value = ''
+}
+
+function isImageAttachment(item) {
+  return Boolean(item) && (item.kind === 'image' || String(item.mediaType || '').startsWith('image/'))
+}
+
+function previewAttachment(item) {
+  const src = String(item?.previewUrl || '')
+  if (!src) return
+  emit('preview-image', { src, name: item.name || '图片' })
+}
+
+function mentionAttachment(item) {
+  if (!item) return
+  const element = textarea.value
+  const start = element?.selectionStart ?? text.value.length
+  const end = element?.selectionEnd ?? start
+  const token = `@${String(item.name || '图片').trim()} `
+  const before = text.value.slice(0, start)
+  const after = text.value.slice(end)
+  const lead = before && !/\s$/.test(before) ? ' ' : ''
+  text.value = `${before}${lead}${token}${after}`
+  menu.value = ''
+  nextTick(() => {
+    resize()
+    setCaret((before + lead + token).length)
+    scheduleSave()
+  })
 }
 
 function onPaste(event) {
@@ -933,12 +964,26 @@ onBeforeUnmount(() => {
       <KimiCommentChip :quote="commentQuote" :comment="text" removable @remove="commentQuote = ''" />
     </div>
     <div v-if="attachments.length" class="bp-kimi-attachments">
-      <div v-for="(item, index) in attachments" :key="`${item.fileId}-${index}`" class="bp-kimi-attachment" :title="item.name">
-        <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.name">
-        <span v-else class="bp-kimi-attachment-kind">{{ item.kind === 'video' ? '视频' : item.kind === 'image' ? '图片' : '文件' }}</span>
-        <span class="bp-kimi-attachment-name">{{ item.name }}</span>
-        <button type="button" class="bp-kimi-attachment-remove" title="移除附件" @click="store.removeAttachment(index)">×</button>
-      </div>
+      <template v-for="(item, index) in attachments" :key="`${item.fileId}-${index}`">
+        <div v-if="isImageAttachment(item)" class="bp-kimi-attachment is-image" :title="item.name">
+          <button type="button" class="bp-kimi-attachment-thumb" :aria-label="`查看图片 ${item.name}`" :title="`查看图片 ${item.name}`" @click="previewAttachment(item)">
+            <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.name" draggable="false">
+            <span v-else class="bp-kimi-attachment-kind">图片</span>
+          </button>
+          <span class="bp-kimi-attachment-tools">
+            <button type="button" class="bp-kimi-attachment-tool is-mention" :title="`引用 ${item.name}`" :aria-label="`引用 ${item.name}`" @click.stop="mentionAttachment(item)">@</button>
+            <button type="button" class="bp-kimi-attachment-tool is-remove" :title="`移除 ${item.name}`" :aria-label="`移除 ${item.name}`" @click.stop="store.removeAttachment(index)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l.8 12.2a1.5 1.5 0 0 0 1.5 1.3h6.4a1.5 1.5 0 0 0 1.5-1.3L17.5 7M10 11v5.5M14 11v5.5"/></svg>
+            </button>
+          </span>
+        </div>
+        <div v-else class="bp-kimi-attachment" :title="item.name">
+          <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.name">
+          <span v-else class="bp-kimi-attachment-kind">{{ item.kind === 'video' ? '视频' : '文件' }}</span>
+          <span class="bp-kimi-attachment-name">{{ item.name }}</span>
+          <button type="button" class="bp-kimi-attachment-remove" title="移除附件" @click="store.removeAttachment(index)">×</button>
+        </div>
+      </template>
     </div>
     <div class="bp-kimi-input-row">
       <div class="bp-kimi-dictation">
@@ -1242,9 +1287,9 @@ onBeforeUnmount(() => {
 .bp-kimi-composer { width: min(calc(100% - 56px), 880px); margin: 0 auto 16px; padding: 0; }
 .bp-kimi-card {
   position: relative;
-  padding: 7px 9px 8px 11px;
+  padding: 8px 10px 8px 12px;
   border: 1px solid var(--edge, rgba(23, 24, 26, .08));
-  border-radius: 15px;
+  border-radius: 20px;
   corner-shape: initial;
   background: #fff;
   box-shadow: 0 2px 10px -4px rgba(23, 24, 26, .08), 0 1px 2px rgba(23, 24, 26, .03);
@@ -1257,7 +1302,7 @@ onBeforeUnmount(() => {
 .bp-kimi-composer.is-expanded { margin: 0 auto 16px; }
 .bp-kimi-composer.is-expanded .bp-kimi-card {
   padding-top: 10px;
-  border-radius: 15px;
+  border-radius: 20px;
   border-color: rgba(23, 24, 26, .16);
   box-shadow: 0 8px 28px -14px rgba(23, 24, 26, .18), 0 0 0 3px rgba(23, 24, 26, .04);
 }
@@ -1329,7 +1374,7 @@ onBeforeUnmount(() => {
 .bp-kimi-expand-btn svg { width: 13px; height: 13px; }
 .bp-kimi-comments { padding: 2px 0 4px; }
 .bp-kimi-comments :deep(.bp-comment-chip) { padding: 1px 7px; border-radius: 999px; font-size: 10.5px; line-height: 1.6; }
-.bp-kimi-attachments { gap: 5px; padding: 2px 0 6px; }
+.bp-kimi-attachments { align-items: flex-end; gap: 5px; padding: 2px 0 6px; }
 .bp-kimi-attachment {
   gap: 5px;
   max-width: 240px;
@@ -1344,35 +1389,45 @@ onBeforeUnmount(() => {
 }
 @keyframes bpKimiAttachIn { from { opacity: 0; transform: translateY(4px) scale(.9); } to { opacity: 1; transform: none; } }
 .bp-kimi-attachment img { width: 17px; height: 17px; border-radius: 4px; }
+.bp-kimi-attachment.is-image { position: relative; display: block; width: 64px; height: 64px; max-width: none; padding: 0; border-radius: 14px; overflow: hidden; background: var(--surface, #f7f7f6); flex: none; }
+.bp-kimi-attachment-thumb { display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: var(--ink-5, #85847e); cursor: zoom-in; }
+.bp-kimi-attachment.is-image .bp-kimi-attachment-thumb img { display: block; width: 100%; height: 100%; border-radius: 0; object-fit: cover; }
+.bp-kimi-attachment.is-image .bp-kimi-attachment-kind { font-size: 10px; }
+.bp-kimi-attachment-tools { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 5px; background: rgb(0 0 0 / .34); opacity: 0; pointer-events: none; transition: opacity 120ms ease; }
+.bp-kimi-attachment.is-image:hover .bp-kimi-attachment-tools, .bp-kimi-attachment.is-image:focus-within .bp-kimi-attachment-tools { opacity: 1; }
+.bp-kimi-attachment-tool { display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 8px; background: rgb(24 24 24 / .78); color: #fff; font: 600 13px/1 var(--font-mono, monospace); cursor: pointer; transition: background 120ms ease, scale 120ms ease; pointer-events: auto; }
+.bp-kimi-attachment-tool:hover { background: rgb(24 24 24 / .95); }
+.bp-kimi-attachment-tool:active { scale: .94; }
+.bp-kimi-attachment-tool svg { width: 14px; height: 14px; }
 .bp-kimi-attachment-kind { padding: 1px 4px; border-radius: 4px; background: #fff; color: var(--ink-5, #85847e); font-size: 8.5px; }
 .bp-kimi-attachment-name { color: var(--ink-2, #3c3b37); }
 .bp-kimi-attachment-remove { width: 17px; height: 17px; color: var(--ink-4, #6f6e68); font-size: 12px; }
 .bp-kimi-attachment-remove:hover { background: #fff; color: var(--ink, #17181a); }
 .bp-kimi-input-row { align-items: flex-end; gap: 6px; }
-.bp-kimi-textarea { min-height: 38px; max-height: 220px; padding: 5px 2px 4px; font: 13px/1.6 var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif); color: var(--ink, #17181a); }
+.bp-kimi-textarea { min-height: 40px; max-height: 220px; padding: 5px 2px 4px; font: 14px/1.6 var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif); color: var(--ink, #17181a); }
 .bp-kimi-textarea::placeholder { color: var(--ink-5, #85847e); }
-.bp-kimi-ghost { padding: 5px 2px 4px; color: var(--ink, #17181a); font: 13px/1.6 var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif); }
-.bp-kimi-toolbar { gap: 5px; padding-top: 2px; }
+.bp-kimi-ghost { padding: 5px 2px 4px; color: var(--ink, #17181a); font: 14px/1.6 var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif); }
+.bp-kimi-toolbar { gap: 6px; padding-top: 3px; }
 .bp-kimi-tool {
-  gap: 4px;
-  height: 28px;
-  padding: 0 8px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
   border-radius: 999px;
   background: transparent;
   color: var(--ink-4, #6f6e68);
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 500;
   transition: background .14s ease, color .14s ease, border-color .14s ease, transform .2s var(--ease-spring, cubic-bezier(.34, 1.56, .64, 1));
 }
 .bp-kimi-tool:hover:not(:disabled) { background: var(--surface, #f7f7f6); color: var(--ink, #17181a); }
 .bp-kimi-tool:active:not(:disabled) { transform: scale(.95); }
-.bp-kimi-tool svg { width: 13px; height: 13px; }
-.bp-kimi-toolbar > .bp-kimi-tool:first-of-type { justify-content: center; width: 28px; padding: 0; }
-.bp-kimi-mode-btn { height: 28px; padding: 0 9px; border: 1px solid transparent; background: var(--surface, #f7f7f6); color: var(--ink-3, #5c5b56); }
+.bp-kimi-tool svg { width: 15px; height: 15px; stroke-width: 1.9; }
+.bp-kimi-toolbar > .bp-kimi-tool:first-of-type { justify-content: center; width: 30px; padding: 0; }
+.bp-kimi-mode-btn { height: 30px; padding: 0 10px; border: 1px solid transparent; background: var(--surface, #f7f7f6); color: var(--ink-3, #5c5b56); }
 .bp-kimi-mode-btn:hover:not(:disabled) { background: var(--surface-2, #f1f1f0); color: var(--ink, #17181a); }
 .bp-kimi-mode-btn.is-danger { background: var(--ember-soft, #fbeee8); color: var(--ember, #b8431c); }
 .bp-kimi-mode-btn.is-danger:hover:not(:disabled) { background: #f6e3da; color: var(--ember, #b8431c); }
-.bp-kimi-tool-text { max-width: 170px; font-size: 10.5px; }
+.bp-kimi-tool-text { max-width: 170px; font-size: 11.5px; }
 .bp-kimi-queue-count {
   display: inline-flex;
   align-items: center;
@@ -1389,22 +1444,22 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 5px;
   width: auto;
-  height: 28px;
-  padding: 0 7px;
+  height: 30px;
+  padding: 0 8px;
   border-radius: 999px;
   color: var(--ink-4, #6f6e68);
-  font: 10px var(--font-mono, monospace);
+  font: 11px var(--font-mono, monospace);
   font-variant-numeric: tabular-nums;
   transition: background .14s ease, color .14s ease, transform .2s var(--ease-spring, cubic-bezier(.34, 1.56, .64, 1));
 }
 .bp-kimi-context-btn:hover { background: var(--surface, #f7f7f6); color: var(--ink-2, #3c3b37); }
 .bp-kimi-context-pct { line-height: 1; }
 .bp-kimi-model-ring {
-  width: 14px;
-  height: 14px;
+  width: 16px;
+  height: 16px;
   background: conic-gradient(from 180deg, var(--ink-2, #3c3b37) 0 var(--ring-fill, 28%), var(--surface-3, #ecebe7) var(--ring-fill, 28%) 100%);
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.2px), #000 calc(100% - 1.8px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2.2px), #000 calc(100% - 1.8px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2.4px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 2.4px), #000 calc(100% - 2px));
 }
 .bp-kimi-context-btn::after {
   bottom: calc(100% + 8px);
@@ -1412,24 +1467,24 @@ onBeforeUnmount(() => {
   border-radius: 8px;
   background: var(--ink, #17181a);
   color: #fff;
-  font: 500 10.5px/1.45 var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif);
+  font: 500 11px/1.45 var(--font-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif);
   box-shadow: 0 6px 18px rgba(23, 24, 26, .18);
 }
 .bp-kimi-tool.is-model {
-  gap: 4px;
+  gap: 5px;
   max-width: 300px;
-  height: 28px;
-  padding: 0 9px;
+  height: 30px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 999px;
   background: var(--surface, #f7f7f6);
   color: var(--ink-2, #3c3b37);
-  font-size: 10.5px;
+  font-size: 11.5px;
 }
 .bp-kimi-tool.is-model:hover:not(:disabled) { background: var(--surface-2, #f1f1f0); color: var(--ink, #17181a); }
-.bp-kimi-tool.is-model > svg:first-child { width: 13px; height: 13px; color: var(--ink-4, #6f6e68); }
-.bp-kimi-tool.is-model .bp-kimi-model-caret { width: 10px; height: 10px; color: var(--ink-5, #85847e); }
-.bp-kimi-thinking { color: var(--ink-5, #85847e); font-size: 10px; }
+.bp-kimi-tool.is-model > svg:first-child { width: 15px; height: 15px; color: var(--ink-4, #6f6e68); }
+.bp-kimi-tool.is-model .bp-kimi-model-caret { width: 12px; height: 12px; color: var(--ink-5, #85847e); }
+.bp-kimi-thinking { color: var(--ink-5, #85847e); font-size: 11px; }
 .bp-kimi-root {
   max-width: 190px;
   height: 22px;
@@ -1442,8 +1497,8 @@ onBeforeUnmount(() => {
 }
 .bp-kimi-root-label { max-width: 200px; color: var(--ink-5, #85847e); font: 9px var(--font-mono, monospace); }
 .bp-kimi-round {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: var(--surface-2, #f1f1f0);
   color: var(--ink-5, #85847e);
@@ -1453,10 +1508,10 @@ onBeforeUnmount(() => {
 .bp-kimi-round.is-send:not(:disabled) { background: var(--ink, #17181a); color: #fff; }
 .bp-kimi-round.is-send:not(:disabled):hover { background: #2e2f33; }
 .bp-kimi-round.is-send:disabled { background: var(--surface-2, #f1f1f0); color: var(--ink-5, #85847e); }
-.bp-kimi-round.is-send svg { width: 15px; height: 15px; }
+.bp-kimi-round.is-send svg { width: 17px; height: 17px; }
 .bp-kimi-round.is-stop { background: var(--ember-soft, #fbeee8); color: var(--ember, #b8431c); }
 .bp-kimi-round.is-stop:hover { background: #f6e3da; color: var(--ember, #b8431c); }
-.bp-kimi-round.is-stop svg { width: 16px; height: 16px; }
+.bp-kimi-round.is-stop svg { width: 18px; height: 18px; }
 .bp-kimi-round.is-record-stop { background: var(--surface-2, #f1f1f0); color: var(--ink, #17181a); }
 .bp-kimi-round.is-record-stop:hover { background: var(--surface-3, #ecebe7); color: var(--ink, #17181a); }
 .bp-kimi-voice-action { border-color: var(--edge, rgba(23, 24, 26, .08)); background: var(--surface, #f7f7f6); color: var(--ink-2, #3c3b37); }

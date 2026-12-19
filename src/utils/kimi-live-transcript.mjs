@@ -108,7 +108,10 @@ export function turnsToMessages(turns = []) {
         const attachments = (item.attachments || []).map(attachmentOf).filter(Boolean)
         const images = attachments.filter(attachment => attachment.kind === 'image')
         const origin = item.origin && typeof item.origin === 'object' ? item.origin : {}
-        const originSkillName = origin.kind === 'skill' || origin.kind === 'skill_activation' ? String(origin.name || origin.skillName || '').trim() : ''
+        const originKind = String(origin.kind || '')
+        const skillTrigger = String(origin.trigger || '')
+        if ((originKind === 'skill' || originKind === 'skill_activation') && skillTrigger && skillTrigger !== 'user-slash') continue
+        const originSkillName = originKind === 'skill' || originKind === 'skill_activation' ? String(origin.name || origin.skillName || '').trim() : ''
         const skillOrigin = originSkillName ? skillOf({ id: originSkillName, name: originSkillName }) : null
         const skills = (Array.isArray(item.skills) ? item.skills : []).map(skillOf).filter(Boolean)
         if (skillOrigin && !skills.some(skill => skill.name === skillOrigin.name)) skills.push(skillOrigin)

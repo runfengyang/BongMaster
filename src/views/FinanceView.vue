@@ -5827,7 +5827,8 @@ onBeforeUnmount(() => {
   .finance-root .summary-meter-track{ height: 6px; margin-top: 5px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
   .finance-root .summary-meter-track i{ display: block; height: 100%; width: 0; border-radius: inherit; background: var(--ink); transition: width .55s cubic-bezier(.22, 1, .36, 1); }
   .finance-root .summary-meter-foot{ display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 10px; color: var(--ink-5); }
-  .finance-root .summary-table-wrap{ max-height: 168px; overflow-y: auto; margin: 0 -3px; border-top: 1px solid var(--line-soft); }
+  .finance-root .summary-table-wrap{ max-height: 168px; overflow-y: auto; margin: 0 -3px; border-top: 1px solid var(--line-soft); scrollbar-width: none; -ms-overflow-style: none; }
+  .finance-root .summary-table-wrap::-webkit-scrollbar{ display: none; width: 0; height: 0; }
   .finance-root .summary-table{ width: 100%; border-collapse: collapse; font-size: 10.5px; font-variant-numeric: tabular-nums; }
   .finance-root .summary-table th{
     position: sticky; top: 0; z-index: 1; background: #fff;

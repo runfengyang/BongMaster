@@ -12,6 +12,7 @@ import { renderChatMarkdown } from '../utils/chat-markdown.mjs'
 import { buildChatTranscript, isBlankContent, mergeChatMessages, selectChatRange, selectMessageWindow } from '../utils/chat-transcript.mjs'
 import { htmlToMarkdown } from '../utils/chat-copy.mjs'
 import { parseCommentSegments } from '../utils/chat-comment.mjs'
+import { splitSkillTokens } from '../utils/slash-skill.mjs'
 import KimiStatusBadge from '../components/kimi/KimiStatusBadge.vue'
 import KimiCommentChip from '../components/kimi/KimiCommentChip.vue'
 import OpenCodeSettingsDialog from '../components/kimi/OpenCodeSettingsDialog.vue'
@@ -213,79 +214,6 @@ function onChatZoomKey(event) {
   else if (event.key === '=' || event.key === '+') { event.preventDefault(); adjustChatZoom(0.1) }
   else if (event.key === '-') { event.preventDefault(); adjustChatZoom(-0.1) }
 }
-const CHAT_RAIL_COLLAPSED_KEY = 'bongmaster:chat-rail-collapsed'
-const railCollapsed = ref(localStorage.getItem(CHAT_RAIL_COLLAPSED_KEY) === '1')
-function toggleRailCollapsed() {
-  railCollapsed.value = !railCollapsed.value
-  try { localStorage.setItem(CHAT_RAIL_COLLAPSED_KEY, railCollapsed.value ? '1' : '0') } catch { /* storage can be disabled */ }
-}
-const quickSwitchOpen = ref(false)
-const quickSwitchPos = ref({ x: 0, y: 0 })
-const quickSwitchMenuRef = ref(null)
-const quickSwitchTriggerRef = ref(null)
-const quickSwitchSessions = computed(() => sessions.value
-  .filter(item => item.id !== selectedId.value && item.agent_kind !== 'sub')
-  .sort((a, b) => Number(b.is_pinned || 0) - Number(a.is_pinned || 0)
-    || Number(b.updated_at || 0) - Number(a.updated_at || 0)))
-function closeQuickSwitch(restoreFocus = false) {
-  if (!quickSwitchOpen.value) return
-  quickSwitchOpen.value = false
-  if (restoreFocus) nextTick(() => quickSwitchTriggerRef.value?.focus?.({ preventScroll: true }))
-}
-const closeQuickSwitchOnResize = () => closeQuickSwitch()
-async function toggleQuickSwitch(event) {
-  if (!railCollapsed.value) return
-  if (quickSwitchOpen.value) { closeQuickSwitch(); return }
-  const trigger = event?.currentTarget || quickSwitchTriggerRef.value
-  if (!trigger) return
-  const rect = trigger.getBoundingClientRect()
-  quickSwitchPos.value = { x: rect.left, y: rect.bottom + 4 }
-  quickSwitchOpen.value = true
-  await nextTick()
-  const menu = quickSwitchMenuRef.value
-  if (!menu) return
-  const margin = 8
-  quickSwitchPos.value = {
-    x: Math.max(margin, Math.min(rect.left, window.innerWidth - menu.offsetWidth - margin)),
-    y: Math.max(margin, Math.min(rect.bottom + 4, window.innerHeight - menu.offsetHeight - margin))
-  }
-  if (event?.detail === 0) menu.querySelector('.bp-chat-quick-item')?.focus({ preventScroll: true })
-}
-function onQuickSwitchKeydown(event) {
-  if (event.key === 'Escape') {
-    event.preventDefault()
-    event.stopPropagation()
-    closeQuickSwitch(true)
-    return
-  }
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return
-  const items = [...(quickSwitchMenuRef.value?.querySelectorAll('.bp-chat-quick-item') || [])]
-  if (!items.length) return
-  event.preventDefault()
-  const current = items.indexOf(document.activeElement)
-  let next
-  if (event.key === 'Home') next = 0
-  else if (event.key === 'End') next = items.length - 1
-  else if (current === -1) next = event.key === 'ArrowUp' ? items.length - 1 : 0
-  else next = (current + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
-  items[next].focus({ preventScroll: true })
-}
-async function switchQuickSession(session) {
-  if (!session || session.id === selectedId.value) { closeQuickSwitch(); return }
-  closeQuickSwitch()
-  const archived = Boolean(session.is_archived)
-  if ((statusFilter.value === 'done') !== archived) {
-    playListSwitch(archived ? 'right' : 'left')
-    statusFilter.value = archived ? 'done' : 'active'
-    selectedIds.value = []
-    selectionAnchorId.value = ''
-  }
-  selectionAnchorId.value = session.id
-  selectedIds.value = [session.id]
-  await openSession(session.id)
-}
-watch(railCollapsed, collapsed => { if (!collapsed) closeQuickSwitch() })
-watch([selectedId, statusFilter], () => closeQuickSwitch())
 const forkDialog = ref(null)
 const forkInput = ref(null)
 const forkDraft = ref('')
@@ -669,23 +597,42 @@ function userSkills(message) {
     return name ? { id: String(skill?.id || name), name } : null
   }).filter(Boolean)
 }
-const commentSegmentCache = new Map()
-function userMessageSegments(message) {
+const userSegmentCache = new Map()
+function userMessageParts(message) {
   const content = String(message?.content || '')
-  if (!content) return []
-  if (!content.includes('评论')) return [{ type: 'text', text: content }]
-  if (!commentSegmentCache.has(content)) {
-    if (commentSegmentCache.size > 400) commentSegmentCache.clear()
-    commentSegmentCache.set(content, parseCommentSegments(content))
+  const skills = userSkills(message)
+  const key = `${content}\u0000${skills.map(skill => skill.name).join('\u0001')}`
+  const cached = userSegmentCache.get(key)
+  if (cached) return cached
+  let base = []
+  if (content) base = content.includes('评论') ? parseCommentSegments(content) : [{ type: 'text', text: content }]
+  const segments = []
+  const matched = new Set()
+  for (const segment of base) {
+    if (segment.type !== 'text' || !skills.length) { segments.push(segment); continue }
+    const split = splitSkillTokens(segment.text, skills)
+    for (const piece of split.segments) {
+      if (piece.type === 'skill') matched.add(piece.skill.name.toLowerCase())
+      segments.push(piece)
+    }
   }
-  return commentSegmentCache.get(content) || []
+  const parts = { segments, trailingSkills: skills.filter(skill => !matched.has(skill.name.toLowerCase())) }
+  if (userSegmentCache.size > 400) userSegmentCache.clear()
+  userSegmentCache.set(key, parts)
+  return parts
+}
+function userMessageSegments(message) {
+  return userMessageParts(message).segments
+}
+function userTrailingSkills(message) {
+  return userMessageParts(message).trailingSkills
 }
 function isLongUser(message) {
   const content = String(message?.content || '')
   if (content.includes('评论')) {
     const segments = userMessageSegments(message)
     if (segments.some(segment => segment.type === 'comment')) {
-      return segments.reduce((sum, segment) => sum + (segment.type === 'comment' ? segment.comment.length + 40 : segment.text.length), 0) > 360
+      return segments.reduce((sum, segment) => sum + (segment.type === 'comment' ? segment.comment.length + 40 : segment.text?.length || 0), 0) > 360
     }
   }
   return content.length > 360 || content.split('\n').length > 7
@@ -1326,7 +1273,6 @@ function onMenuKeydown(event) {
 function onDocumentPointerDown(event) {
   if (imageMenu.value.visible && !(event.target instanceof Element && event.target.closest('.bp-image-menu'))) closeImageMenu()
   if (threadMenu.value.visible && !(event.target instanceof Element && event.target.closest('.bp-chat-thread-menu'))) closeThreadMenu()
-  if (quickSwitchOpen.value && !(event.target instanceof Element && (event.target.closest('.bp-chat-quick-switch') || event.target.closest('.bp-chat-head-title')))) closeQuickSwitch()
   if (!sessionMenu.value.visible) return
   if (menuPopover.value?.contains(event.target) || menuTrigger?.contains(event.target)) return
   closeSessionMenu(false)
@@ -1340,11 +1286,6 @@ function onDocumentKeydown(event) {
       else openSearch()
       return
     }
-    if (key === 'n' && kimi.status?.authenticated) {
-      event.preventDefault()
-      beginDraft()
-      return
-    }
   }
   if (event.key?.toLowerCase() === 'c' && event.ctrlKey && !event.metaKey) {
     const selection = window.getSelection?.()
@@ -1355,8 +1296,7 @@ function onDocumentKeydown(event) {
     }
   }
   if (event.key !== 'Escape') return
-  if (quickSwitchOpen.value) closeQuickSwitch(true)
-  else if (imageMenu.value.visible) closeImageMenu()
+  if (imageMenu.value.visible) closeImageMenu()
   else if (imagePreview.value) closeImagePreview()
   else if (threadMenu.value.visible) closeThreadMenu()
   else if (sessionMenu.value.visible) closeSessionMenu()
@@ -2035,7 +1975,6 @@ onMounted(async () => {
   document.addEventListener('copy', handleThreadCopy)
   document.addEventListener('keydown', handleDocumentCopyKey)
   document.addEventListener('keydown', onChatZoomKey)
-  window.addEventListener('resize', closeQuickSwitchOnResize)
   thread.value?.addEventListener('wheel', onThreadWheel, { passive: false })
   threadResizeObserver = new ResizeObserver(() => keepThreadPinned())
   if (thread.value) threadResizeObserver.observe(thread.value)
@@ -2054,7 +1993,6 @@ onBeforeUnmount(() => {
   document.removeEventListener('copy', handleThreadCopy)
   document.removeEventListener('keydown', handleDocumentCopyKey)
   document.removeEventListener('keydown', onChatZoomKey)
-  window.removeEventListener('resize', closeQuickSwitchOnResize)
   kimi.clearGroupOpen?.('main')
   clearTimeout(searchTimer)
   clearTimeout(copyTimer)
@@ -2110,78 +2048,73 @@ watch(transcriptRef, (element, previous) => {
 </script>
 
 <template>
-  <div class="bp-chat" :class="{ 'is-rail-collapsed': railCollapsed }" :style="{ '--bp-chat-zoom': chatZoom }" @wheel="onChatZoomWheel">
-    <aside class="bp-chat-rail" :inert="railCollapsed" :aria-hidden="railCollapsed ? 'true' : undefined">
-      <div class="bp-chat-rail-head">
-        <template v-if="!searchOpen">
-          <div class="bp-chat-rail-title">
-            <h2>AI 对话</h2>
-            <KimiStatusBadge @login="openKimiSettings()" />
-          </div>
-          <div class="bp-chat-rail-actions">
-            <button type="button" class="bp-chat-rail-icon" data-tooltip="OpenCode 设置" aria-label="OpenCode 设置" @click="openKimiSettings()">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
-            </button>
-            <button type="button" class="bp-chat-rail-icon bp-chat-refresh" :class="{ spinning: scanning }" :disabled="scanning" data-tooltip="重新扫描对话" aria-label="重新扫描对话" @click="scanChats(true)">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>
-            </button>
-          </div>
-        </template>
-        <div v-else class="bp-chat-head-search">
-          <svg class="bp-chat-seek-lens" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
-          <input ref="searchInput" v-model="query" type="search" placeholder="搜索对话…" aria-label="搜索对话" autocomplete="off" @input="scheduleSearch" @keydown.esc.prevent="closeSearch">
-          <kbd class="bp-chat-seek-kbd">Esc</kbd>
-          <button type="button" class="bp-chat-search-close" title="关闭搜索" aria-label="关闭搜索" @click="closeSearch">×</button>
-        </div>
-      </div>
-      <div v-if="!searchOpen" class="bp-chat-new-row">
-        <button type="button" class="bp-chat-new-session" :disabled="!kimi.status?.authenticated" title="新建 OpenCode 对话 (⌘N)" aria-label="新建 OpenCode 对话" @click="beginDraft">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          <span>新对话</span>
-          <span class="bp-chat-new-kbd">⌘N</span>
-        </button>
-        <button type="button" class="bp-chat-search-toggle" data-tooltip="搜索对话 (⌘K)" aria-label="搜索对话" @click="openSearch">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
-        </button>
-      </div>
-      <div class="bp-chat-status-tabs" role="tablist" aria-label="OpenCode 对话状态">
-        <span class="bp-chat-tabs-thumb" :style="{ transform: tabIndex === 1 ? 'translateX(calc(100% + 2px))' : 'none' }" aria-hidden="true"></span>
-        <button v-for="item in [{ id: 'active', label: '进行中' }, { id: 'done', label: '已完成' }]" :key="item.id" type="button" role="tab" :aria-selected="statusFilter === item.id" :class="{ active: statusFilter === item.id }" @click="setStatusFilter(item.id)">{{ item.label }}</button>
-      </div>
-      <div class="bp-chat-list" :class="{ 'has-multi-selection': selectedIds.length > 1, 'is-switching': listSwitch, 'from-left': listSwitchFrom === 'left' }">
-        <div v-for="group in groupedSessions" :key="group.id" class="bp-chat-group">
-          <div class="bp-chat-row" :class="{ active: group.id === selectedId, pinned: group.is_pinned, selected: selectedIds.includes(group.id) }">
-            <button type="button" class="bp-chat-card" :aria-current="group.id === selectedId ? 'true' : undefined" @click="selectSessionRow(group, $event)" @contextmenu.prevent="contextSessionRow(group, $event, $event.currentTarget)">
-              <strong :title="group.title"><span v-if="group.is_pinned" class="bp-chat-pin">置顶</span>{{ group.title }}</strong>
-              <span class="bp-chat-card-meta">
-                <time>{{ formatRelative(group.updated_at) }}</time>
-                <span v-if="liveState(group)?.key === 'running'" class="bp-chat-run-ring" title="运行中" aria-label="运行中"></span>
-                <span v-else-if="liveState(group)?.key === 'failed'" class="bp-chat-failed">失败</span>
-                <span v-else-if="liveState(group)" class="bp-chat-wait-dot" :title="liveState(group).label" :aria-label="liveState(group).label"></span>
-              </span>
-            </button>
-            <button type="button" class="bp-chat-menu-trigger" title="对话操作" aria-label="对话操作" aria-haspopup="menu" :aria-expanded="sessionMenu.visible && sessionMenu.session?.id === group.id" @click.stop="openSessionMenu(group, $event, $event.currentTarget)">
-              <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
-            </button>
+  <div class="bp-chat" :style="{ '--bp-chat-zoom': chatZoom }" @wheel="onChatZoomWheel">
+    <div class="bp-chat-left">
+      <aside class="bp-chat-rail" aria-label="对话控制区">
+        <div class="bp-chat-rail-head">
+          <template v-if="!searchOpen">
+            <div class="bp-chat-rail-title">
+              <h2>AI 对话</h2>
+              <KimiStatusBadge @login="openKimiSettings()" />
+            </div>
+            <div class="bp-chat-rail-actions">
+              <button type="button" class="bp-chat-rail-icon" data-tooltip="OpenCode 设置" aria-label="OpenCode 设置" @click="openKimiSettings()">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+              </button>
+            </div>
+          </template>
+          <div v-else class="bp-chat-head-search">
+            <svg class="bp-chat-seek-lens" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+            <input ref="searchInput" v-model="query" type="search" placeholder="搜索对话…" aria-label="搜索对话" autocomplete="off" @input="scheduleSearch" @keydown.esc.prevent="closeSearch">
+            <kbd class="bp-chat-seek-kbd">Esc</kbd>
+            <button type="button" class="bp-chat-search-close" title="关闭搜索" aria-label="关闭搜索" @click="closeSearch">×</button>
           </div>
         </div>
-        <div v-if="!groupedSessions.length" class="bp-chat-empty-list">
-          <p v-if="loading">正在读取对话索引…</p>
-          <p v-else-if="query">没有匹配的对话</p>
-          <p v-else-if="statusFilter === 'active'">还没有进行中的对话</p>
-          <p v-else>还没有已完成的会话</p>
+        <div v-if="!searchOpen" class="bp-chat-new-row">
+          <button type="button" class="bp-chat-new-session" :disabled="!kimi.status?.authenticated" title="新建 OpenCode 对话" aria-label="新建 OpenCode 对话" @click="beginDraft">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>新对话</span>
+          </button>
+          <button type="button" class="bp-chat-search-toggle" data-tooltip="搜索对话 (⌘K)" aria-label="搜索对话" @click="openSearch">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></svg>
+          </button>
         </div>
-      </div>
-      <div class="bp-chat-rail-foot">
-        <span><i></i>{{ kimi.kernelLabel || 'OpenCode' }} 本地服务</span>
-      </div>
-    </aside>
+        <div class="bp-chat-status-tabs" role="tablist" aria-label="OpenCode 对话状态">
+          <span class="bp-chat-tabs-thumb" :style="{ transform: tabIndex === 1 ? 'translateX(calc(100% + 2px))' : 'none' }" aria-hidden="true"></span>
+          <button v-for="item in [{ id: 'active', label: '进行中' }, { id: 'done', label: '已完成' }]" :key="item.id" type="button" role="tab" :aria-selected="statusFilter === item.id" :class="{ active: statusFilter === item.id }" @click="setStatusFilter(item.id)">{{ item.label }}</button>
+        </div>
+      </aside>
 
-    <button type="button" class="bp-chat-rail-toggle" :title="railCollapsed ? '展开侧栏' : '收起侧栏'" :aria-label="railCollapsed ? '展开侧栏' : '收起侧栏'" :aria-expanded="!railCollapsed" @click="toggleRailCollapsed">
-      <svg class="bp-rail-toggle-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>
-      <span class="bp-rail-toggle-label bp-rail-toggle-open">收起</span>
-      <span class="bp-rail-toggle-label bp-rail-toggle-close">展开</span>
-    </button>
+      <section class="bp-chat-list-card" aria-label="对话列表">
+        <div class="bp-chat-list" :class="{ 'has-multi-selection': selectedIds.length > 1, 'is-switching': listSwitch, 'from-left': listSwitchFrom === 'left' }">
+          <div v-for="group in groupedSessions" :key="group.id" class="bp-chat-group">
+            <div class="bp-chat-row" :class="{ active: group.id === selectedId, pinned: group.is_pinned, selected: selectedIds.includes(group.id) }">
+              <button type="button" class="bp-chat-card" :aria-current="group.id === selectedId ? 'true' : undefined" @click="selectSessionRow(group, $event)" @contextmenu.prevent="contextSessionRow(group, $event, $event.currentTarget)">
+                <strong :title="group.title"><span v-if="group.is_pinned" class="bp-chat-pin">置顶</span>{{ group.title }}</strong>
+                <span class="bp-chat-card-meta">
+                  <time>{{ formatRelative(group.updated_at) }}</time>
+                  <span v-if="liveState(group)?.key === 'running'" class="bp-chat-run-ring" title="运行中" aria-label="运行中"></span>
+                  <span v-else-if="liveState(group)?.key === 'failed'" class="bp-chat-failed">失败</span>
+                  <span v-else-if="liveState(group)" class="bp-chat-wait-dot" :title="liveState(group).label" :aria-label="liveState(group).label"></span>
+                </span>
+              </button>
+              <button type="button" class="bp-chat-menu-trigger" title="对话操作" aria-label="对话操作" aria-haspopup="menu" :aria-expanded="sessionMenu.visible && sessionMenu.session?.id === group.id" @click.stop="openSessionMenu(group, $event, $event.currentTarget)">
+                <svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+              </button>
+            </div>
+          </div>
+          <div v-if="!groupedSessions.length" class="bp-chat-empty-list">
+            <p v-if="loading">正在读取对话索引…</p>
+            <p v-else-if="query">没有匹配的对话</p>
+            <p v-else-if="statusFilter === 'active'">还没有进行中的对话</p>
+            <p v-else>还没有已完成的会话</p>
+          </div>
+        </div>
+        <div class="bp-chat-rail-foot">
+          <span><i></i>{{ kimi.kernelLabel || 'OpenCode' }} 本地服务</span>
+        </div>
+      </section>
+    </div>
 
     <section class="bp-chat-main" :class="{ 'is-composer-expanded': composerExpanded }">
       <div v-if="kimi.status && !kimi.status.authenticated" class="bp-kimi-auth-strip">
@@ -2189,11 +2122,7 @@ watch(transcriptRef, (element, previous) => {
         <button type="button" class="bm-btn bm-btn-primary" @click="openKimiSettings()">{{ kimi.status.connected ? '配置' : '启动本地服务' }}</button>
       </div>
       <header v-if="selected || draftMode" class="bp-chat-head">
-        <button v-if="railCollapsed" ref="quickSwitchTriggerRef" type="button" class="bp-chat-head-title" :class="{ active: quickSwitchOpen }" :title="draftMode ? kimi.draft.cwd : (selectedDescription || selected.title)" aria-haspopup="menu" :aria-expanded="quickSwitchOpen" aria-controls="bp-chat-quick-switch" @click.stop="toggleQuickSwitch">
-          <span>{{ draftMode ? '新对话' : selected.title }}</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-        </button>
-        <h2 v-else :title="draftMode ? kimi.draft.cwd : (selectedDescription || selected.title)">{{ draftMode ? '新对话' : selected.title }}</h2>
+        <h2 :title="draftMode ? kimi.draft.cwd : (selectedDescription || selected.title)">{{ draftMode ? '新对话' : selected.title }}</h2>
         <span class="bp-chat-head-meta" :title="draftMode ? kimi.draft.cwd : (selectedDescription || selected?.cwd || '')">
           <span class="bp-chat-head-tag">{{ kimi.kernelLabel || 'OpenCode' }}</span>
           <span class="bp-chat-head-sep"></span>
@@ -2221,21 +2150,21 @@ watch(transcriptRef, (element, previous) => {
           </div>
           <template v-for="item in transcript" :key="item.key">
             <article v-if="item.type === 'user'" class="bp-chat-msg bp-chat-user" :class="{ 'is-chip-only': !item.message.content && !item.message.metadata.images?.length }" :data-key="item.key" :data-jump-seq="item.message.seq">
-              <div v-if="userFileAttachments(item.message).length || userSkills(item.message).length" class="bp-chat-user-pills">
-                <span v-for="(file, index) in userFileAttachments(item.message)" :key="`file-${index}`" class="bp-chat-user-pill is-file" :title="file.name">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05 12.25 20.2a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.67 3.67 0 0 1 5.19 5.19l-9.2 9.19a1.83 1.83 0 0 1-2.59-2.59l8.49-8.49"/></svg>
-                  <span class="bp-chat-user-pill-text">{{ file.name }}</span>
-                </span>
-                <span v-for="(skill, index) in userSkills(item.message)" :key="`skill-${index}`" class="bp-chat-user-pill is-skill" :title="`技能 · ${skill.name}`">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5h9.2a2.3 2.3 0 0 1 2.3 2.3v10.4a2.3 2.3 0 0 1-2.3 2.3H6.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z"/><path d="M8.2 9h5.6M8.2 12.4h5.6M8.2 15.8h3.4"/><path d="M6.5 4.5v14.9"/></svg>
-                  <span class="bp-chat-user-pill-text">{{ skill.name }}</span>
-                </span>
-              </div>
-              <div v-if="item.message.content || item.message.metadata.images?.length" class="bp-chat-user-card">
-                <div class="bp-chat-user-content" :class="{ 'is-collapsed': isLongUser(item.message) && !expandedUsers[item.message.seq] }">
+              <div v-if="userFileAttachments(item.message).length || userSkills(item.message).length || item.message.content || item.message.metadata.images?.length" class="bp-chat-user-card">
+                <div v-if="userFileAttachments(item.message).length" class="bp-chat-user-pills">
+                  <span v-for="(file, index) in userFileAttachments(item.message)" :key="`file-${index}`" class="bp-chat-user-pill is-file" :title="file.name">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.05 12.25 20.2a5.5 5.5 0 0 1-7.78-7.78l9.19-9.19a3.67 3.67 0 0 1 5.19 5.19l-9.2 9.19a1.83 1.83 0 0 1-2.59-2.59l8.49-8.49"/></svg>
+                    <span class="bp-chat-user-pill-text">{{ file.name }}</span>
+                  </span>
+                </div>
+                <div v-if="item.message.content || item.message.metadata.images?.length" class="bp-chat-user-content" :class="{ 'is-collapsed': isLongUser(item.message) && !expandedUsers[item.message.seq] }">
                   <div v-if="item.message.content" :id="`user-content-${item.message.seq}`" class="bp-chat-user-text">
                     <template v-for="(segment, segmentIndex) in userMessageSegments(item.message)" :key="segmentIndex">
                       <span v-if="segment.type === 'text'">{{ segment.text }}</span>
+                      <span v-else-if="segment.type === 'skill'" class="bp-chat-user-inline-skill" :title="`技能 · ${segment.skill.name}`">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5h9.2a2.3 2.3 0 0 1 2.3 2.3v10.4a2.3 2.3 0 0 1-2.3 2.3H6.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z"/><path d="M8.2 9h5.6M8.2 12.4h5.6M8.2 15.8h3.4"/><path d="M6.5 4.5v14.9"/></svg>
+                        <span class="bp-chat-user-pill-text">{{ segment.skill.name }}</span>
+                      </span>
                       <KimiCommentChip v-else :quote="segment.quote" :comment="segment.comment" />
                     </template>
                   </div>
@@ -2250,6 +2179,12 @@ watch(transcriptRef, (element, previous) => {
                   {{ expandedUsers[item.message.seq] ? '收起' : '展开' }}
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path :d="expandedUsers[item.message.seq] ? 'm7 14 5-5 5 5' : 'm7 10 5 5 5-5'"/></svg>
                 </button>
+                <div v-if="userTrailingSkills(item.message).length" class="bp-chat-user-pills is-bottom">
+                  <span v-for="(skill, index) in userTrailingSkills(item.message)" :key="`skill-${index}`" class="bp-chat-user-pill is-skill" :title="`技能 · ${skill.name}`">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 4.5h9.2a2.3 2.3 0 0 1 2.3 2.3v10.4a2.3 2.3 0 0 1-2.3 2.3H6.5a2 2 0 0 1-2-2V6.5a2 2 0 0 1 2-2Z"/><path d="M8.2 9h5.6M8.2 12.4h5.6M8.2 15.8h3.4"/><path d="M6.5 4.5v14.9"/></svg>
+                    <span class="bp-chat-user-pill-text">{{ skill.name }}</span>
+                  </span>
+                </div>
               </div>
               <p v-if="steerReceipts.get(item.key)" class="bp-chat-steer-meta">
                 <span class="bp-chat-steer-receipt" :class="`is-${steerReceipts.get(item.key).phase}`" :title="steerReceipts.get(item.key).tip" role="status">{{ steerReceipts.get(item.key).label }}</span>
@@ -2418,7 +2353,7 @@ watch(transcriptRef, (element, previous) => {
         </div>
       </div>
       <KimiInteractionCards v-if="(selected || draftMode) && kimi.interactionList.length" :interactions="kimi.interactionList" @resolved="scheduleSettle(160)" />
-      <KimiComposer ref="composerRef" v-if="(selected || draftMode)" :project-id="projectId" :session="selected" :draft-mode="draftMode" :draft-owner="draftOwnerId" :pending-session-id="pendingSessionApiId" :roots="projectRoot ? [projectRoot] : []" @sent="onComposerSent" @error="onComposerError" @fork="forkCurrent" @login="openKimiSettings()" @expand="composerExpanded = $event" />
+      <KimiComposer ref="composerRef" v-if="(selected || draftMode)" :project-id="projectId" :session="selected" :draft-mode="draftMode" :draft-owner="draftOwnerId" :pending-session-id="pendingSessionApiId" :roots="projectRoot ? [projectRoot] : []" @sent="onComposerSent" @error="onComposerError" @fork="forkCurrent" @login="openKimiSettings()" @expand="composerExpanded = $event" @preview-image="openImagePreview" />
       <button v-if="showLatest && (selected || draftMode)" type="button" class="bp-chat-latest" @click="scrollToBottom(true)">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m6 9 6 6 6-6"/></svg>
         最新消息
@@ -2426,14 +2361,6 @@ watch(transcriptRef, (element, previous) => {
     </section>
 
     <KimiSideChat v-if="kimi.sideVisible" @open-file="openDeliveredFile" @open-web="openWebPage" />
-
-    <div v-if="quickSwitchOpen" id="bp-chat-quick-switch" ref="quickSwitchMenuRef" class="bp-chat-quick-switch" role="menu" aria-label="其他对话" :style="{ left: `${quickSwitchPos.x}px`, top: `${quickSwitchPos.y}px` }" @keydown="onQuickSwitchKeydown" @click.stop>
-      <button v-for="item in quickSwitchSessions" :key="item.id" type="button" role="menuitem" class="bp-chat-quick-item" :title="item.title" @click="switchQuickSession(item)">
-        <span class="bp-chat-quick-title">{{ item.title }}</span>
-        <time class="bp-chat-quick-time">{{ formatRelative(item.updated_at) }}</time>
-      </button>
-      <p v-if="!quickSwitchSessions.length" class="bp-chat-quick-empty">没有其他对话</p>
-    </div>
 
     <div ref="menuPopover" popover="manual" class="bp-chat-menu bp-cmenu" role="menu" aria-label="对话操作" @keydown="onMenuKeydown">
       <template v-if="sessionMenu.session">
@@ -3528,6 +3455,223 @@ watch(transcriptRef, (element, previous) => {
   .bp-chat-new-session, .bp-chat-rail-icon, .bp-chat-refresh, .bp-chat-side-btn, .bp-chat-copy-all-btn, .bp-chat-error-retry, .bp-chat-latest { transition: none; }
   .bp-chat-head-search, .bp-chat-toast, .bp-chat-menu, .bp-chat-quick-switch, .bp-chat-thread-menu { animation: none; }
   .bp-chat-tabs-thumb { transition: none; }
+}
+
+/* ── AI 界面卡片布局（左上控制区 / 左下会话列表 / 右侧对话区） ── */
+.bp-chat {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  max-width: none;
+  height: calc(100vh - var(--bm-navbar-height, 56px));
+  margin: 0;
+  padding: 9px;
+  gap: 9px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  box-shadow: none;
+  box-sizing: border-box;
+}
+.bp-chat-left {
+  width: var(--bp-chat-rail-width, 264px);
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.bp-chat-rail,
+.bp-chat-list-card,
+.bp-chat-main {
+  border: 1px solid var(--edge);
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(23, 24, 26, .02);
+  transition: border-color 180ms ease;
+  animation: bpCardRiseIn .55s var(--ease-settle, cubic-bezier(.22, 1, .36, 1)) both;
+}
+.bp-chat-rail:hover,
+.bp-chat-list-card:hover,
+.bp-chat-main:hover { border-color: rgba(23, 24, 26, .11); }
+.bp-chat-rail { animation-delay: .02s; }
+.bp-chat-list-card { animation-delay: .06s; }
+.bp-chat-main { animation-delay: .10s; }
+@keyframes bpCardRiseIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+.bp-chat-rail {
+  width: 100%;
+  flex: none;
+  min-width: 0;
+  border-right: 1px solid var(--edge);
+  overflow: hidden;
+}
+.bp-chat-list-card {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.bp-chat-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #fff;
+}
+.bp-chat-rail-head {
+  min-height: 50px;
+  gap: 6px;
+  padding: 16px 10px 2px 14px;
+  border-bottom: 0;
+}
+.bp-chat-rail-head:has(.bp-chat-head-search) { padding-bottom: 8px; }
+.bp-chat-rail-title { gap: 7px; padding: 0 2px; }
+.bp-chat-rail-head h2,
+.bp-chat-rail-title h2 {
+  margin: 0;
+  color: var(--ink);
+  font: 500 15px/1.2 var(--font-ui);
+  letter-spacing: -.015em;
+}
+.bp-chat-rail-actions { gap: 3px; }
+.bp-chat-rail-actions > button { width: 26px; height: 26px; }
+.bp-chat-rail-icon {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-4);
+  transition: background .14s ease, border-color .14s ease, color .14s ease, transform .2s var(--ease-spring);
+}
+.bp-chat-rail-icon:hover { background: #fff; border-color: var(--edge); color: var(--ink); }
+.bp-chat-rail-icon:active { transform: scale(.94); }
+.bp-chat-rail-icon svg { width: 14px; height: 14px; }
+.bp-chat-new-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 0 12px 10px;
+  margin-top: 2px;
+}
+.bp-chat-new-session {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  flex: 1;
+  height: 34px;
+  min-width: 0;
+  padding: 0 14px 0 12px;
+  border: 1px solid #5c5b56;
+  border-radius: 999px;
+  background: #5c5b56;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 1px 2px rgba(23, 24, 26, .08);
+  transition: background .16s ease, border-color .16s ease, transform .22s var(--ease-spring), box-shadow .16s ease;
+}
+.bp-chat-new-session:hover:not(:disabled) { background: #6a6964; border-color: #6a6964; color: #fff; }
+.bp-chat-new-session:active:not(:disabled) { transform: scale(.975); }
+.bp-chat-new-session svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: #fff;
+  stroke-width: 1.9;
+  transition: transform .3s var(--ease-spring);
+}
+.bp-chat-new-session:hover:not(:disabled) svg { transform: scale(1.1); }
+.bp-chat-new-row .bp-chat-search-toggle {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink-3);
+  box-shadow: 0 1px 2px rgba(23, 24, 26, .03);
+  transition: background .14s ease, border-color .14s ease, color .14s ease, transform .22s var(--ease-spring);
+}
+.bp-chat-new-row .bp-chat-search-toggle:hover { background: var(--surface); border-color: var(--edge-strong); color: var(--ink); transform: translateY(-1px); }
+.bp-chat-new-row .bp-chat-search-toggle:active { transform: scale(.94); }
+.bp-chat-new-row .bp-chat-search-toggle svg { width: 15px; height: 15px; transition: transform .3s var(--ease-spring); }
+.bp-chat-new-row .bp-chat-search-toggle:hover svg { transform: scale(1.08); }
+.bp-chat-status-tabs { margin: 0 12px 10px; }
+.bp-chat-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px 12px 10px; }
+.bp-chat-rail-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0 12px;
+  padding: 10px 2px 12px;
+  border-top: 1px solid var(--line-soft);
+  color: var(--ink-5);
+  font-size: 10.5px;
+}
+.bp-chat-user-pills {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  max-width: none;
+  margin-bottom: 0;
+  padding: 8px 10px 0;
+}
+.bp-chat-user-pills.is-bottom { padding: 0 10px 8px; }
+.bp-chat-user.is-chip-only .bp-chat-user-pills { padding-bottom: 8px; }
+.bp-chat-user.is-chip-only .bp-chat-user-pills.is-bottom { padding-top: 0; }
+.bp-chat-user.is-chip-only .bp-chat-user-pills.is-bottom:only-child { padding-top: 8px; }
+.bp-chat-user-pills + .bp-chat-user-content { padding-top: 6px; }
+.bp-chat-user-inline-skill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: 0 2px;
+  padding: 1px 7px 1px 5px;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 11px;
+  line-height: 1.5;
+  vertical-align: -2px;
+  white-space: nowrap;
+}
+.bp-chat-user-inline-skill svg { width: 12px; height: 12px; flex: none; color: var(--ink-4); }
+@media (max-width: 900px) {
+  .bp-chat-user-card { max-width: 90%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bp-chat-rail, .bp-chat-list-card, .bp-chat-main { animation: none; transition: none; }
+  .bp-chat-new-session, .bp-chat-new-row .bp-chat-search-toggle, .bp-chat-new-session svg, .bp-chat-new-row .bp-chat-search-toggle svg { transition: none; }
 }
 </style>
 

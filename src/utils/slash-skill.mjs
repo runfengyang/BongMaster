@@ -56,3 +56,38 @@ export function extractSkillInvocation(value, skills = []) {
   }
   return null
 }
+
+export function splitSkillTokens(value, skills = []) {
+  const text = String(value || '')
+  const entries = []
+  const byName = new Map()
+  for (const skill of skills || []) {
+    const name = skillKey(skill)
+    if (!name) continue
+    const id = String(typeof skill === 'object' ? skill.id || skill.name || name : name)
+    const entry = { id, name }
+    entries.push(entry)
+    if (!byName.has(name.toLowerCase())) byName.set(name.toLowerCase(), entry)
+  }
+  if (!text) return { segments: [], unmatched: entries }
+  if (!byName.size) return { segments: [{ type: 'text', text }], unmatched: [] }
+  const segments = []
+  const matched = new Set()
+  let cursor = 0
+  const pattern = /\/([^\s/，。！？；：、（）()【】\[\],.!?;:]+)/g
+  let match
+  while ((match = pattern.exec(text))) {
+    const start = match.index
+    const end = start + match[0].length
+    if (start > 0 && !isBoundary(text[start - 1])) continue
+    if (end < text.length && !isBoundary(text[end])) continue
+    const entry = byName.get(match[1].toLowerCase())
+    if (!entry) continue
+    if (start > cursor) segments.push({ type: 'text', text: text.slice(cursor, start) })
+    segments.push({ type: 'skill', skill: entry })
+    matched.add(entry.name.toLowerCase())
+    cursor = end
+  }
+  if (cursor < text.length) segments.push({ type: 'text', text: text.slice(cursor) })
+  return { segments, unmatched: entries.filter(entry => !matched.has(entry.name.toLowerCase())) }
+}

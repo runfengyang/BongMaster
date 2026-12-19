@@ -1,12 +1,30 @@
 import { Marked } from 'marked'
 import DOMPurify from 'dompurify'
 import katex from 'katex'
-import markedKatex from 'marked-katex-extension'
 import hljs from 'highlight.js/lib/common'
 
 const katexOptions = { throwOnError: false, trust: false, strict: 'ignore' }
 const inlinePattern = /^\\\(((?:\\(?!\)).|[^\\])*?)\\\)/
 const displayPattern = /^\\\[((?:\\(?!\])[\s\S]|[^\\])*?)\\\]/
+
+// 模型输出的 LaTeX 常用 \VIX、\VRP 这类未定义宏；KaTeX 默认会把它们渲染成红色源码。
+// 先按报错逐个替换为 \mathrm{...} 重试，其余错误再回退到 KaTeX 原生容错。
+function renderKatex(tex, options = {}) {
+  let source = String(tex ?? '')
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    try {
+      return katex.renderToString(source, { ...katexOptions, ...options, throwOnError: true })
+    } catch (error) {
+      const match = /Undefined control sequence: \\([A-Za-z]+)/.exec(String(error?.message || ''))
+      if (!match) break
+      const command = match[1]
+      const next = source.replace(new RegExp(`\\\\${command}(?![A-Za-z])`, 'g'), `\\mathrm{${command}}`)
+      if (next === source) break
+      source = next
+    }
+  }
+  return katex.renderToString(source, { ...katexOptions, ...options, throwOnError: false })
+}
 
 const parenKatex = {
   name: 'parenKatex',
@@ -25,7 +43,75 @@ const parenKatex = {
     return { type: 'parenKatex', raw: match[0], text: match[1].trim(), displayMode: display }
   },
   renderer(token) {
-    return katex.renderToString(token.text, { ...katexOptions, displayMode: token.displayMode })
+    return renderKatex(token.text, { displayMode: token.displayMode })
+  }
+}
+
+// marked-katex-extension 要求 $...$ 前后必须是空格/少数标点，中文里「（$t+1$）」这种写法会
+// 跳过起始 $ 并误把后面的 $ 配成一对，导致整段变成 KaTeX 红色解析错误。这里放宽边界：
+// 允许中文和常见标点紧贴公式，只排除 ASCII 字母/数字紧贴（避免把 $5 和 $10 当公式）。
+const dollarInlinePattern = /^\$(?![\s$])((?:\\.|[^\\\n$])+?)\$(?![A-Za-z0-9$])/
+const doubleDollarPattern = /^\$\$([\s\S]+?)\$\$/
+
+const dollarKatex = {
+  name: 'dollarKatex',
+  level: 'inline',
+  start(src) {
+    let offset = 0
+    while (offset < src.length) {
+      let index = src.indexOf('$', offset)
+      if (index < 0) return undefined
+      while (index >= 0 && isEscapedDollar(src, index)) index = src.indexOf('$', index + 1)
+      if (index < 0) return undefined
+      const rest = src.slice(index)
+      if (rest.startsWith('$$')) {
+        if (doubleDollarPattern.test(rest)) return index
+        offset = index + 2
+        continue
+      }
+      if ((index === 0 || !/[\\A-Za-z0-9$]/.test(src[index - 1])) && dollarInlinePattern.test(rest)) return index
+      offset = index + 1
+    }
+    return undefined
+  },
+  tokenizer(src) {
+    if (src.startsWith('$$')) {
+      const match = doubleDollarPattern.exec(src)
+      if (!match) return
+      const text = match[1].trim()
+      if (!text) return
+      return { type: 'dollarKatex', raw: match[0], text, displayMode: true }
+    }
+    const match = dollarInlinePattern.exec(src)
+    if (!match) return
+    const text = match[1].trim()
+    if (!text) return
+    return { type: 'dollarKatex', raw: match[0], text, displayMode: false }
+  },
+  renderer(token) {
+    return renderKatex(token.text, { displayMode: token.displayMode })
+  }
+}
+
+function isEscapedDollar(src, index) {
+  let count = 0
+  for (let cursor = index - 1; cursor >= 0 && src[cursor] === '\\'; cursor -= 1) count += 1
+  return count % 2 === 1
+}
+
+const dollarDisplay = {
+  name: 'dollarDisplay',
+  level: 'block',
+  tokenizer(src) {
+    if (!src.startsWith('$$')) return
+    const match = /^\$\$([\s\S]+?)\$\$(?:\n|$)/.exec(src)
+    if (!match) return
+    const text = match[1].trim()
+    if (!text) return
+    return { type: 'dollarDisplay', raw: match[0], text }
+  },
+  renderer(token) {
+    return `${renderKatex(token.text, { displayMode: true })}\n`
   }
 }
 
@@ -70,8 +156,7 @@ const localFileLink = {
 }
 
 const chatMarked = new Marked({ gfm: true, breaks: true })
-chatMarked.use({ extensions: [parenKatex, localFileLink, lenientStrong] })
-chatMarked.use(markedKatex(katexOptions))
+chatMarked.use({ extensions: [parenKatex, dollarDisplay, dollarKatex, localFileLink, lenientStrong] })
 chatMarked.use({
   renderer: {
     code({ text, lang }) {
@@ -104,7 +189,7 @@ function renderDisplayMath(content) {
     })
   const prepared = masked.replace(/(?<!\\)\\\[([\s\S]*?)\\\]/g, (raw, tex) => {
     try {
-      return `\n\n<div class="bp-chat-math-block">${katex.renderToString(String(tex).trim(), { ...katexOptions, displayMode: true })}</div>\n\n`
+      return `\n\n<div class="bp-chat-math-block">${renderKatex(String(tex).trim(), { displayMode: true })}</div>\n\n`
     } catch {
       return raw
     }

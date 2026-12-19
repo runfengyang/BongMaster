@@ -1662,6 +1662,7 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     if (!api || !sessionId.value) throw new Error('没有可更新的会话')
     const target = sessionId.value
     if (patch.model !== undefined || patch.thinking !== undefined) cancelCompactionRestore(target)
+    if (patch.thinking === '') delete patch.thinking
     const result = await api.updateProfile(target, { agentConfig: patch })
     if (sessionId.value !== target) return result
     if (result?.agent && typeof result.agent === 'object') {
