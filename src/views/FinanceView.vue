@@ -152,62 +152,37 @@
             </div>
             </div>
 
-            <div class="stb-card flip-card" id="stb-card" data-side="front">
-            <div class="stb-flip" id="stb-flip" data-side="front">
-            <div class="stb-lift">
-            <div class="stb-face stb-face-front">
-            <div class="stb" id="stb" data-stb-kind="expense" aria-label="支出节奏">
+            <div class="stb-card" id="stb-card">
+            <div class="stb" id="stb" aria-label="收支节奏">
             <div class="stb-head">
             <div class="stb-titles">
-            <h3 class="stb-title" title="柱高按对数刻度平衡显示 · 点击色块查看当天流水">支出节奏</h3>
+            <h3 class="stb-title" title="柱高按对数刻度平衡显示 · 点击色块查看当天流水">收支节奏</h3>
             </div>
             <div class="stb-head-actions">
-            <div class="stb-seg-ctl" id="stb-ctl" data-stb-ctl data-mode="Day" role="tablist">
+            <div class="stb-seg-ctl" id="stb-ctl" data-stb-ctl data-mode="Day" role="tablist" aria-label="时间粒度">
             <span class="stb-thumb" aria-hidden="true"></span>
             <button class="stb-tab" type="button" role="tab" data-stbmode="Day" data-on>日</button>
             <button class="stb-tab" type="button" role="tab" data-stbmode="Week">周</button>
             </div>
-            <button type="button" class="summary-flip-btn" id="stb-flip-btn" title="翻转到收入节奏" aria-label="翻转节奏卡片">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
-            </button>
             </div>
             </div>
-            <div class="stb-figure">
-            <span class="stb-num" data-stb-num></span>
-            <span class="stb-unit">元 · 支出</span>
+            <div class="stb-duo">
+            <div class="stb-mini" id="stb-expense-mini" data-stb-kind="expense">
+            <div class="stb-mini-head">
+            <span class="stb-mini-label">支出</span>
+            <span class="stb-mini-fig"><span class="stb-num" data-stb-num></span><span class="stb-mini-unit">元</span></span>
             </div>
-            <div class="stb-plot" data-stb-plot></div>
+            <div class="stb-mini-plot" data-stb-plot></div>
+            </div>
+            <div class="stb-mini" id="stb-income-mini" data-stb-kind="income">
+            <div class="stb-mini-head">
+            <span class="stb-mini-label">收入</span>
+            <span class="stb-mini-fig"><span class="stb-num" data-stb-num></span><span class="stb-mini-unit">元</span></span>
+            </div>
+            <div class="stb-mini-plot" data-stb-plot></div>
+            </div>
+            </div>
             <div class="stb-axis"><span data-stb-axis-a></span><span data-stb-axis-b></span></div>
-            </div>
-            <div class="summary-shade" aria-hidden="true"></div>
-            </div>
-            <div class="stb-face stb-face-back">
-            <div class="stb" id="stb-income" data-stb-kind="income" aria-label="收入节奏">
-            <div class="stb-head">
-            <div class="stb-titles">
-            <h3 class="stb-title" title="柱高按对数刻度平衡显示 · 点击色块查看当天流水">收入节奏</h3>
-            </div>
-            <div class="stb-head-actions">
-            <div class="stb-seg-ctl" id="stb-income-ctl" data-stb-ctl data-mode="Day" role="tablist">
-            <span class="stb-thumb" aria-hidden="true"></span>
-            <button class="stb-tab" type="button" role="tab" data-stbmode="Day" data-on>日</button>
-            <button class="stb-tab" type="button" role="tab" data-stbmode="Week">周</button>
-            </div>
-            <button type="button" class="summary-flip-btn summary-flip-btn-back" id="stb-flip-btn-back" title="翻回支出节奏" aria-label="翻回支出节奏卡片">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></svg>
-            </button>
-            </div>
-            </div>
-            <div class="stb-figure">
-            <span class="stb-num" data-stb-num></span>
-            <span class="stb-unit">元 · 收入</span>
-            </div>
-            <div class="stb-plot" data-stb-plot></div>
-            <div class="stb-axis"><span data-stb-axis-a></span><span data-stb-axis-b></span></div>
-            </div>
-            <div class="summary-shade" aria-hidden="true"></div>
-            </div>
-            </div>
             </div>
             </div>
 
@@ -593,6 +568,10 @@
           </div>
         </div>
         <div class="m-foot">
+          <div class="acct-edit-foot-left">
+            <button class="btn acct-edit-docs-btn" type="button" id="acct-edit-docs" hidden>历史明细 <i id="acct-edit-docs-count">0</i></button>
+            <button class="btn acct-edit-delete-btn" type="button" id="acct-edit-delete" hidden>删除账户</button>
+          </div>
           <button class="btn" data-close>取消</button>
           <button class="btn primary" id="acct-save">创建账户</button>
         </div>
@@ -634,6 +613,34 @@
         <div class="m-foot">
           <button class="btn" data-close>取消</button>
           <button class="btn primary" id="cat-save">保存分类</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════ 账户历史明细 ══════════ -->
+    <div class="overlay" id="modal-account-docs" aria-hidden="true">
+      <div class="modal acct-docs-modal" role="dialog" aria-modal="true" aria-labelledby="acct-docs-title">
+        <div class="m-head">
+          <h3 id="acct-docs-title">历史明细</h3>
+          <span class="sub" id="acct-docs-sub">上传和管理该账户的历史明细文件</span>
+          <button class="close" data-close aria-label="关闭">×</button>
+        </div>
+        <div class="m-body acct-docs-body">
+          <div class="acct-docs-drop" id="acct-docs-drop" role="button" tabindex="0" aria-label="上传历史明细文件">
+            <span class="acct-docs-drop-ic" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 15.5V4.8"/><path d="m7.8 9 4.2-4.2L16.2 9"/><path d="M5 15.5v2.4A2.1 2.1 0 0 0 7.1 20h9.8a2.1 2.1 0 0 0 2.1-2.1v-2.4"/></svg>
+            </span>
+            <span class="acct-docs-drop-copy">
+              <b>拖拽历史明细文件到这里，或点击选择</b>
+              <small>账单、流水导出等 · 支持 PDF / Excel / CSV / OFX / 图片 · 单文件 ≤ 50MB</small>
+            </span>
+            <span class="acct-docs-busy" id="acct-docs-busy" hidden>上传中…</span>
+          </div>
+          <div class="acct-docs-list" id="acct-docs-list"></div>
+        </div>
+        <div class="m-foot acct-docs-foot">
+          <span class="left" id="acct-docs-sum"></span>
+          <button class="btn" data-close>关闭</button>
         </div>
       </div>
     </div>
@@ -800,6 +807,10 @@ let ledgerAnimKey = '';
     catStatsYear: TODAY_MONTH.slice(0, 4),
     catDetail: null,
     transactions: [],
+    accountDocuments: [],
+    accountDocsAccountId: null,
+    accountDocsEditingId: null,
+    accountDocsBusy: false,
     yearStartAssets: 0
   };
   let searchDebounceTimer = 0;
@@ -889,7 +900,19 @@ let ledgerAnimKey = '';
     const data = await window.electronAPI.getFinanceData();
     state.accounts = (data.accounts || []).map(a => ({
       id: String(a.id), name: a.name, type: a.type, glyph: a.glyph || String(a.name || '').slice(0, 1),
-      balance: Number(a.balance) || 0, note: a.note || '', monthChange: Number(a.monthChange) || 0
+      balance: Number(a.balance) || 0, note: a.note || '', monthChange: Number(a.monthChange) || 0,
+      docCount: Number(a.documentCount) || 0
+    }));
+    state.accountDocuments = (data.accountDocuments || []).map(d => ({
+      id: Number(d.id),
+      accountId: String(d.account_id),
+      accountName: d.account_name || '',
+      filename: d.filename || '',
+      originalFilename: d.original_filename || '未命名文件',
+      fileSize: Number(d.file_size) || 0,
+      mimeType: d.mime_type || 'application/octet-stream',
+      note: d.note || '',
+      createdAt: d.created_at || ''
     }));
     state.categories = {
       expense: [...((data.categories && data.categories.expense) || [])],
@@ -1197,7 +1220,7 @@ let ledgerAnimKey = '';
 
   function ringIconSvg(kind, name) {
     const raw = iconSvgByKey(categoryIconKey(kind, name));
-    return raw.replace('<svg ', '<svg class="fpr-icon" x="-8" y="-8" width="16" height="16" ');
+    return raw.replace('<svg ', '<svg class="fpr-icon" x="-10" y="-10" width="20" height="20" ');
   }
 
   function rollDigits(el, text, animate) {
@@ -1231,6 +1254,45 @@ let ledgerAnimKey = '';
     if (!ringMeasureCtx) ringMeasureCtx = document.createElement('canvas').getContext('2d');
     ringMeasureCtx.font = `500 ${fontSize}px Inter, -apple-system, sans-serif`;
     return ringMeasureCtx.measureText(text).width;
+  }
+
+  function colorLuminance(input) {
+    let raw = String(input || '').trim();
+    let r = 128, g = 128, b = 128;
+    if (/^#([0-9a-f]{3})$/i.test(raw)) {
+      const [, h] = raw.match(/^#([0-9a-f]{3})$/i);
+      r = parseInt(h[0] + h[0], 16); g = parseInt(h[1] + h[1], 16); b = parseInt(h[2] + h[2], 16);
+    } else if (/^#([0-9a-f]{6})$/i.test(raw)) {
+      const h = raw.slice(1);
+      r = parseInt(h.slice(0, 2), 16); g = parseInt(h.slice(2, 4), 16); b = parseInt(h.slice(4, 6), 16);
+    } else {
+      const m = raw.match(/^rgba?\(([^)]+)\)$/i);
+      if (m) {
+        const parts = m[1].split(',').map(v => parseFloat(v));
+        if (parts.length >= 3) { r = parts[0]; g = parts[1]; b = parts[2]; }
+      }
+    }
+    const lin = v => {
+      const c = Math.min(255, Math.max(0, Number(v) || 0)) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  }
+
+  function ringTextColor(bgColor) {
+    const bgL = colorLuminance(bgColor);
+    const candidates = [
+      { color: '#17181a', lum: colorLuminance('#17181a') },
+      { color: '#ffffff', lum: 1 },
+      { color: '#5c5b56', lum: colorLuminance('#5c5b56') }
+    ];
+    let best = candidates[0];
+    let bestRatio = -1;
+    for (const item of candidates) {
+      const ratio = (Math.max(bgL, item.lum) + 0.05) / (Math.min(bgL, item.lum) + 0.05);
+      if (ratio > bestRatio) { bestRatio = ratio; best = item; }
+    }
+    return best.color;
   }
 
   function renderRingInto(wrap, legend, mode = 'month', kind = 'expense') {
@@ -1289,8 +1351,9 @@ let ledgerAnimKey = '';
     let partsHtml = '';
     entries.forEach((e, i) => {
       const color = categoryColor(e.name, type);
+      const glyph = ringTextColor(color);
       partsHtml += `
-        <g class="fpr-part" data-ring-part="${i}" style="--c:${color};--k:${i};--thick:${SW}px">
+        <g class="fpr-part" data-ring-part="${i}" style="--c:${color};--glyph:${glyph};--k:${i};--thick:${SW}px">
           <path class="fpr-arc" pathLength="1" d=""></path>
           <g class="fpr-ic" data-ring-ic="${i}">${ringIconSvg(type, e.name)}</g>
           <g class="fpr-num-g" data-ring-num="${i}"><text class="fpr-num" x="0" y="4" text-anchor="middle">${shortAmt(i)}</text></g>
@@ -1344,7 +1407,12 @@ let ledgerAnimKey = '';
         const ix = R * Math.cos(iconA), iy = R * Math.sin(iconA);
         const nx = R * Math.cos(numA), ny = R * Math.sin(numA);
         icons[i].setAttribute('transform', `translate(${ix.toFixed(2)},${iy.toFixed(2)})`);
-        nums[i].setAttribute('transform', `translate(${nx.toFixed(2)},${ny.toFixed(2)})`);
+        // 数字沿环的切线方向旋转，并保持文字大致朝上可读，避免横向溢出弧带
+        let numDeg = (numA + Math.PI / 2) * 180 / Math.PI;
+        numDeg = ((numDeg + 180) % 360 + 360) % 360 - 180;
+        if (numDeg > 90) numDeg -= 180;
+        else if (numDeg < -90) numDeg += 180;
+        nums[i].setAttribute('transform', `translate(${nx.toFixed(2)},${ny.toFixed(2)}) rotate(${numDeg.toFixed(2)})`);
         nums[i].style.opacity = showNum ? '1' : '0';
       }
     }
@@ -2412,8 +2480,9 @@ let ledgerAnimKey = '';
       const typeMeta = ACCOUNT_TYPES[a.type] || ACCOUNT_TYPES.other;
       const bal = a.balance;
       const balTxt = state.privacy ? '****' : (isLiability && bal < 0 ? '−' : '') + '¥ ' + money(Math.abs(bal));
+      const openTitle = isInvest ? '查看投资' : isFixed ? '查看固定资产' : '查看流水';
       return `
-        <tr>
+        <tr class="acct-row-link" data-acct-id="${a.id}" tabindex="0" title="点击${openTitle}">
           <td>
             <div class="acct-name">
               <span class="g">${esc(a.glyph)}</span>
@@ -2424,15 +2493,7 @@ let ledgerAnimKey = '';
           <td class="r amt">${balTxt}</td>
           <td class="r delta ${a.monthChange >= 0 ? 'pos' : 'neg'}">${masked(signed(a.monthChange))}</td>
           <td class="r">
-            <span class="acct-actions">
-              ${isInvest
-                ? `<button class="mini-btn" data-acct-invest="${a.id}">看投资</button>`
-                : isFixed
-                  ? `<button class="mini-btn" data-acct-fixed="${a.id}">看固定资产</button>`
-                  : `<button class="mini-btn" data-acct-ledger="${a.id}">看流水</button>`}
-              ${isFixed ? '' : `<button class="mini-btn" data-acct-edit="${a.id}">编辑</button>
-              <button class="mini-btn danger" data-acct-del="${a.id}">删除</button>`}
-            </span>
+            ${isFixed ? '' : `<span class="acct-row-actions"><button type="button" class="mini-btn" data-acct-edit="${a.id}">编辑</button></span>`}
           </td>
         </tr>`;
     };
@@ -2448,60 +2509,368 @@ let ledgerAnimKey = '';
     html += `</div>`;
     $('#accounts-panel').innerHTML = html;
 
-    $$('[data-acct-ledger]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        state.filterAccount = btn.dataset.acctLedger;
-        state.filterCategory = 'all';
-        state.txType = 'all';
-        state.ledgerRange = 'month';
-        clearSearch({ render: false, close: true });
-        $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
-        setView('ledger');
-        renderAll();
-      });
-    });
-    $$('[data-acct-invest]').forEach(btn => {
-      btn.addEventListener('click', () => {
+    const openAccountDestination = accountId => {
+      const a = accountById(String(accountId));
+      if (!a) return;
+      const isInvest = a.type === 'invest';
+      const isFixed = a.type === 'fixed' || a.type === 'loan';
+      if (isInvest) {
         setView('investment');
         renderAll();
-      });
-    });
-    $$('[data-acct-fixed]').forEach(btn => {
-      btn.addEventListener('click', () => {
+        return;
+      }
+      if (isFixed) {
         setView('fixed');
         renderAll();
+        return;
+      }
+      state.filterAccount = a.id;
+      state.filterCategory = 'all';
+      state.txType = 'all';
+      state.ledgerRange = 'month';
+      clearSearch({ render: false, close: true });
+      $$('#type-tabs button').forEach(b => b.classList.toggle('on', b.dataset.type === 'all'));
+      setView('ledger');
+      renderAll();
+    };
+    $$('[data-acct-id]').forEach(row => {
+      row.addEventListener('click', e => {
+        if (e.target.closest('button')) return;
+        openAccountDestination(row.dataset.acctId);
+      });
+      row.addEventListener('keydown', e => {
+        if (e.target !== row) return;
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openAccountDestination(row.dataset.acctId);
+        }
       });
     });
     $$('[data-acct-edit]').forEach(btn => {
-      btn.addEventListener('click', () => openAccountModal(btn.dataset.acctEdit));
-    });
-    $$('[data-acct-del]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const a = accountById(btn.dataset.acctDel);
-        if (!a) return;
-        const ok = window.confirm(`确认删除账户「${a.name}」？\n仅删除账户，不会自动删除其他账户的流水。`);
-        if (!ok) return;
-        try {
-          if (window.electronAPI?.deleteFinanceAccount) {
-            try {
-              await window.electronAPI.deleteFinanceAccount(Number(a.id), { force: false });
-            } catch (firstErr) {
-              const msg = cleanIpcError(firstErr);
-              if (!/关联流水/.test(msg)) throw firstErr;
-              const forceOk = window.confirm(`${msg}\n\n将一并删除这些关联流水后删除账户，且无法恢复，继续？`);
-              if (!forceOk) return;
-              await window.electronAPI.deleteFinanceAccount(Number(a.id), { force: true });
-            }
-            await refreshFromDb();
-          } else {
-            if (state.transactions.some(t => t.accountId === a.id || t.toAccountId === a.id)) throw new Error(`「${a.name}」还有关联流水，先保留它`);
-            state.accounts = state.accounts.filter(x => x.id !== a.id);
-          }
-          if (state.filterAccount === a.id) state.filterAccount = 'all';
-          renderAll();
-          toast(`已删除账户「${a.name}」`);
-        } catch (err) { toast(cleanIpcError(err)); }
+      btn.addEventListener('click', e => {
+        e.stopPropagation();
+        openAccountModal(btn.dataset.acctEdit);
       });
+    });
+  }
+
+  async function deleteAccountFromModal(accountId) {
+    const a = accountById(String(accountId));
+    if (!a) return;
+    const ok = window.confirm(`确认删除账户「${a.name}」？\n仅删除账户，不会自动删除其他账户的流水。`);
+    if (!ok) return;
+    try {
+      if (window.electronAPI?.deleteFinanceAccount) {
+        try {
+          await window.electronAPI.deleteFinanceAccount(Number(a.id), { force: false });
+        } catch (firstErr) {
+          const msg = cleanIpcError(firstErr);
+          if (!/关联流水/.test(msg)) throw firstErr;
+          const forceOk = window.confirm(`${msg}\n\n将一并删除这些关联流水后删除账户，且无法恢复，继续？`);
+          if (!forceOk) return;
+          await window.electronAPI.deleteFinanceAccount(Number(a.id), { force: true });
+        }
+        await refreshFromDb();
+      } else {
+        if (state.transactions.some(t => t.accountId === a.id || t.toAccountId === a.id)) throw new Error(`「${a.name}」还有关联流水，先保留它`);
+        state.accounts = state.accounts.filter(x => x.id !== a.id);
+      }
+      if (state.filterAccount === a.id) state.filterAccount = 'all';
+      closeOverlays();
+      renderAll();
+      toast(`已删除账户「${a.name}」`);
+    } catch (err) { toast(cleanIpcError(err)); }
+  }
+
+  /* ══════════════ 账户历史明细 ══════════════ */
+  const ACCOUNT_DOC_ICONS = {
+    pdf: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M8.5 13h7M8.5 16.5h5"/></svg>',
+    sheet: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.4"/><path d="M4 10h16M4 14.5h16M10 5v14"/></svg>',
+    image: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2.4"/><circle cx="9" cy="10" r="1.4"/><path d="m5 17 4.5-4 3 2.5 2.5-2 4 3.5"/></svg>',
+    text: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M8.5 12h7M8.5 15.5h7M8.5 19h4.5"/></svg>',
+    file: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v5h5"/></svg>'
+  };
+  const accountDocKind = name => {
+    const ext = String(name || '').split('.').pop().toLowerCase();
+    if (ext === 'pdf') return 'pdf';
+    if (['xls', 'xlsx', 'csv', 'numbers'].includes(ext)) return 'sheet';
+    if (['png', 'jpg', 'jpeg', 'webp', 'heic', 'gif'].includes(ext)) return 'image';
+    if (['txt', 'ofx', 'qfx', 'json', 'md', 'xml'].includes(ext)) return 'text';
+    return 'file';
+  };
+  const formatDocSize = bytes => {
+    const n = Math.max(0, Number(bytes) || 0);
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10240 ? 1 : 0).replace(/\.0$/, '')} KB`;
+    return `${(n / 1024 / 1024).toFixed(1).replace(/\.0$/, '')} MB`;
+  };
+  const formatDocTime = value => {
+    const raw = String(value || '').trim();
+    if (!raw) return '—';
+    const iso = raw.includes('T') ? raw : `${raw.replace(' ', 'T')}${/[zZ]|[+-]\d\d:?\d\d$/.test(raw) ? '' : 'Z'}`;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return raw.slice(0, 16);
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const accountDocumentById = id => state.accountDocuments.find(d => d.id === Number(id));
+  const accountDocumentsFor = accountId => state.accountDocuments.filter(d => d.accountId === String(accountId));
+
+  function setAccountDocsBusy(busy) {
+    state.accountDocsBusy = Boolean(busy);
+    const busyEl = $('#acct-docs-busy');
+    if (busyEl) busyEl.hidden = !state.accountDocsBusy;
+    const drop = $('#acct-docs-drop');
+    if (drop) drop.classList.toggle('is-busy', state.accountDocsBusy);
+  }
+
+  function renderAccountDocs() {
+    const acct = accountById(state.accountDocsAccountId);
+    if (!acct) {
+      state.accountDocsAccountId = null;
+      const overlay = $('#modal-account-docs');
+      if (overlay && overlay.classList.contains('on')) closeOverlays();
+      return;
+    }
+    const docs = accountDocumentsFor(acct.id);
+    const sub = $('#acct-docs-sub');
+    if (sub) sub.textContent = `${acct.name} · ${docs.length} 个文件`;
+    const list = $('#acct-docs-list');
+    if (list) {
+      list.innerHTML = docs.length
+        ? docs.map(doc => {
+            const kind = accountDocKind(doc.originalFilename);
+            const editing = state.accountDocsEditingId === doc.id;
+            return `
+              <div class="acct-doc-item${editing ? ' is-editing' : ''}" data-doc-id="${doc.id}">
+                <span class="acct-doc-ic kind-${kind}" aria-hidden="true">${ACCOUNT_DOC_ICONS[kind] || ACCOUNT_DOC_ICONS.file}</span>
+                <div class="acct-doc-main">
+                  ${editing
+                    ? `<div class="acct-doc-rename">
+                        <input type="text" class="acct-doc-rename-input" data-doc-rename-input value="${esc(doc.originalFilename)}" autocomplete="off" spellcheck="false" aria-label="重命名历史明细文件">
+                        <button type="button" class="mini-btn" data-doc-rename-save="${doc.id}">保存</button>
+                        <button type="button" class="mini-btn" data-doc-rename-cancel="${doc.id}">取消</button>
+                      </div>`
+                    : `<button type="button" class="acct-doc-name" data-doc-open="${doc.id}" title="打开 ${esc(doc.originalFilename)}">${esc(doc.originalFilename)}</button>`}
+                  <div class="acct-doc-meta">
+                    <span>${formatDocSize(doc.fileSize)}</span><i></i><span>${esc(formatDocTime(doc.createdAt))}</span>${doc.note ? `<i></i><span class="acct-doc-note">${esc(doc.note)}</span>` : ''}
+                  </div>
+                </div>
+                ${editing ? '' : `<span class="acct-doc-acts">
+                  <button type="button" class="acct-doc-act" data-doc-rename="${doc.id}" title="重命名" aria-label="重命名 ${esc(doc.originalFilename)}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17v3Z"/><path d="m13.5 7.5 3 3"/></svg>
+                  </button>
+                  <button type="button" class="acct-doc-act danger" data-doc-del="${doc.id}" title="删除" aria-label="删除 ${esc(doc.originalFilename)}">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15"/><path d="M9.5 7V4.8h5V7"/><path d="M6.8 7l.8 12.2h8.8L17.2 7"/><path d="M10.2 10.5v5.5M13.8 10.5v5.5"/></svg>
+                  </button>
+                </span>`}
+              </div>`;
+          }).join('')
+        : `<div class="acct-docs-empty"><b>还没有历史明细文件</b><span>可以把银行账单、流水导出等文件拖到这里，或点击上方上传。</span></div>`;
+    }
+    const sum = $('#acct-docs-sum');
+    if (sum) {
+      sum.textContent = docs.length
+        ? `共 ${docs.length} 个文件 · ${formatDocSize(docs.reduce((total, doc) => total + doc.fileSize, 0))}`
+        : '支持拖拽上传，AI 也可以通过 MCP 管理';
+    }
+    setAccountDocsBusy(state.accountDocsBusy);
+    if (state.accountDocsEditingId) {
+      requestAnimationFrame(() => {
+        const input = $('#acct-docs-list [data-doc-rename-input]');
+        if (!input) return;
+        input.focus();
+        const dot = input.value.lastIndexOf('.');
+        input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+      });
+    }
+  }
+
+  function openAccountDocs(accountId) {
+    const acct = accountById(String(accountId));
+    if (!acct) return;
+    state.accountDocsAccountId = String(accountId);
+    state.accountDocsEditingId = null;
+    state.accountDocsBusy = false;
+    renderAccountDocs();
+    openOverlay('#modal-account-docs');
+  }
+
+  const readAccountDocBase64 = file => new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || '').split(',')[1] || '');
+    reader.onerror = () => reject(new Error(`读取 ${file.name} 失败`));
+    reader.readAsDataURL(file);
+  });
+
+  async function uploadAccountDocuments(accountId, payloads) {
+    if (!payloads?.length || state.accountDocsBusy) return;
+    if (!window.electronAPI?.addFinanceAccountDocumentFile) { toast('当前环境不支持上传'); return; }
+    state.accountDocsEditingId = null;
+    setAccountDocsBusy(true);
+    let added = 0;
+    try {
+      for (const payload of payloads) {
+        if (!payload) continue;
+        if ((Number(payload.size) || 0) > 50 * 1024 * 1024) throw new Error(`${payload.name || '文件'} 超过 50MB`);
+        await window.electronAPI.addFinanceAccountDocumentFile(Number(accountId), payload);
+        added += 1;
+      }
+      await refreshFromDb();
+      renderAll();
+      if (added) toast(`已添加 ${added} 个历史明细文件`);
+    } catch (err) {
+      if (added) {
+        try { await refreshFromDb(); renderAll(); } catch { /* ignore */ }
+      }
+      toast(cleanIpcError(err));
+    } finally {
+      setAccountDocsBusy(false);
+    }
+  }
+
+  async function pickAccountDocuments() {
+    const acctId = state.accountDocsAccountId;
+    if (!acctId || state.accountDocsBusy) return;
+    if (!window.electronAPI?.pickFinanceAccountDocuments) { toast('当前环境不支持上传'); return; }
+    try {
+      const picked = await window.electronAPI.pickFinanceAccountDocuments();
+      if (!picked || picked.cancelled || !Array.isArray(picked) || !picked.length) return;
+      await uploadAccountDocuments(acctId, picked);
+    } catch (err) {
+      toast(cleanIpcError(err));
+    }
+  }
+
+  async function handleAccountDocFiles(fileList) {
+    const acctId = state.accountDocsAccountId;
+    if (!acctId || state.accountDocsBusy) return;
+    const files = [...(fileList || [])];
+    if (!files.length) return;
+    try {
+      const payloads = [];
+      for (const file of files) {
+        if (file.size > 50 * 1024 * 1024) throw new Error(`${file.name} 超过 50MB`);
+        payloads.push({
+          name: file.name,
+          size: file.size,
+          mime_type: file.type || 'application/octet-stream',
+          bufferBase64: await readAccountDocBase64(file)
+        });
+      }
+      await uploadAccountDocuments(acctId, payloads);
+    } catch (err) {
+      toast(err.message || '读取文件失败');
+    }
+  }
+
+  async function openAccountDocument(id) {
+    if (!window.electronAPI?.openFinanceAccountDocument) return;
+    try {
+      const res = await window.electronAPI.openFinanceAccountDocument(Number(id));
+      if (res && res.success === false) toast(res.error || '无法打开历史明细文件');
+    } catch (err) { toast(cleanIpcError(err)); }
+  }
+
+  async function saveAccountDocumentRename(id) {
+    const input = $('#acct-docs-list [data-doc-rename-input]');
+    if (!input) return;
+    const name = input.value.trim();
+    if (!name) { toast('文件名不能为空'); input.focus(); return; }
+    const doc = accountDocumentById(id);
+    if (!doc) return;
+    if (name === doc.originalFilename) {
+      state.accountDocsEditingId = null;
+      renderAccountDocs();
+      return;
+    }
+    try {
+      await window.electronAPI.renameFinanceAccountDocument(Number(id), name);
+      state.accountDocsEditingId = null;
+      await refreshFromDb();
+      renderAll();
+      toast(`已重命名为「${name}」`);
+    } catch (err) { toast(cleanIpcError(err)); }
+  }
+
+  async function removeAccountDocument(id) {
+    const doc = accountDocumentById(id);
+    if (!doc) return;
+    if (!window.confirm(`确认删除历史明细「${doc.originalFilename}」？\n文件会被永久删除，无法恢复。`)) return;
+    try {
+      await window.electronAPI.deleteFinanceAccountDocument(Number(id));
+      if (state.accountDocsEditingId === Number(id)) state.accountDocsEditingId = null;
+      await refreshFromDb();
+      renderAll();
+      toast(`已删除「${doc.originalFilename}」`);
+    } catch (err) { toast(cleanIpcError(err)); }
+  }
+
+  const acctDocsListEl = $('#acct-docs-list');
+  if (acctDocsListEl) {
+    acctDocsListEl.addEventListener('click', e => {
+      const openBtn = e.target.closest('[data-doc-open]');
+      if (openBtn) { openAccountDocument(openBtn.dataset.docOpen); return; }
+      const renameBtn = e.target.closest('[data-doc-rename]');
+      if (renameBtn) { state.accountDocsEditingId = Number(renameBtn.dataset.docRename); renderAccountDocs(); return; }
+      const saveBtn = e.target.closest('[data-doc-rename-save]');
+      if (saveBtn) { saveAccountDocumentRename(saveBtn.dataset.docRenameSave); return; }
+      const cancelBtn = e.target.closest('[data-doc-rename-cancel]');
+      if (cancelBtn) { state.accountDocsEditingId = null; renderAccountDocs(); return; }
+      const delBtn = e.target.closest('[data-doc-del]');
+      if (delBtn) { removeAccountDocument(delBtn.dataset.docDel); return; }
+    });
+    acctDocsListEl.addEventListener('keydown', e => {
+      const input = e.target.closest('[data-doc-rename-input]');
+      if (!input) return;
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        const item = input.closest('[data-doc-id]');
+        if (item) saveAccountDocumentRename(item.dataset.docId);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        state.accountDocsEditingId = null;
+        renderAccountDocs();
+      }
+    });
+  }
+  const acctDocsDropEl = $('#acct-docs-drop');
+  if (acctDocsDropEl) {
+    acctDocsDropEl.addEventListener('click', () => pickAccountDocuments());
+    acctDocsDropEl.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pickAccountDocuments(); }
+    });
+  }
+  const acctDocsModalEl = $('#modal-account-docs .acct-docs-modal');
+  if (acctDocsModalEl) {
+    const setDocsDragActive = active => {
+      acctDocsModalEl.classList.toggle('is-dragging', active);
+      acctDocsDropEl?.classList.toggle('drag', active);
+    };
+    acctDocsModalEl.addEventListener('dragenter', e => {
+      if (!state.accountDocsAccountId) return;
+      if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+      e.preventDefault();
+      setDocsDragActive(true);
+    });
+    acctDocsModalEl.addEventListener('dragover', e => {
+      if (!state.accountDocsAccountId) return;
+      if (!Array.from(e.dataTransfer?.types || []).includes('Files')) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      setDocsDragActive(true);
+    });
+    acctDocsModalEl.addEventListener('dragleave', e => {
+      if (!acctDocsModalEl.contains(e.relatedTarget)) setDocsDragActive(false);
+    });
+    acctDocsModalEl.addEventListener('drop', e => {
+      if (!state.accountDocsAccountId) return;
+      e.preventDefault();
+      setDocsDragActive(false);
+      if (state.accountDocsBusy) return;
+      handleAccountDocFiles(e.dataTransfer?.files);
     });
   }
 
@@ -3028,6 +3397,13 @@ let ledgerAnimKey = '';
     updateSegThumb($('#type-tabs'));
     updateSegThumb($('#ledger-range'));
     if (state.view === 'overview') renderStackedBars(false, true);
+    if (state.accountDocsAccountId) renderAccountDocs();
+    const editDocsBtn = $('#acct-edit-docs');
+    if (editDocsBtn && !editDocsBtn.hidden) {
+      const editAcct = accountById(editDocsBtn.dataset.accountId || '');
+      const editDocsCount = $('#acct-edit-docs-count');
+      if (editAcct && editDocsCount) editDocsCount.textContent = String(editAcct.docCount || 0);
+    }
   }
 
   /* ══════════════ 弹层通用 ══════════════ */
@@ -3044,6 +3420,14 @@ let ledgerAnimKey = '';
   }
   function closeOverlays() {
     $$('.overlay').forEach(o => { o.classList.remove('on'); o.setAttribute('aria-hidden', 'true'); });
+    state.accountDocsAccountId = null;
+    state.accountDocsEditingId = null;
+    state.accountDocsBusy = false;
+    const docsModal = $('#modal-account-docs .acct-docs-modal');
+    if (docsModal) docsModal.classList.remove('is-dragging');
+    $('#acct-docs-drop')?.classList.remove('drag', 'is-busy');
+    const busyEl = $('#acct-docs-busy');
+    if (busyEl) busyEl.hidden = true;
   }
   $$('[data-close]').forEach(b => b.addEventListener('click', closeOverlays));
   $$('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) closeOverlays(); }));
@@ -3220,11 +3604,30 @@ let ledgerAnimKey = '';
     $('#acct-note').value = a ? (a.note || '') : '';
     acctColor = a ? a.color : SWATCHES[Math.floor(Math.random() * SWATCHES.length)];
     renderAcctSwatches();
+    const docsBtn = $('#acct-edit-docs');
+    if (docsBtn) {
+      docsBtn.hidden = !a;
+      docsBtn.dataset.accountId = a ? a.id : '';
+      const count = $('#acct-edit-docs-count');
+      if (count) count.textContent = String(a?.docCount || 0);
+    }
+    const deleteBtn = $('#acct-edit-delete');
+    if (deleteBtn) {
+      deleteBtn.hidden = !a;
+      deleteBtn.dataset.accountId = a ? a.id : '';
+    }
     openOverlay('#modal-account');
     setTimeout(() => $('#acct-name').focus(), 30);
   }
   $('#open-account').addEventListener('click', () => openAccountModal(null));
   $('#open-account-top').addEventListener('click', () => openAccountModal(null));
+  $('#acct-edit-docs')?.addEventListener('click', () => {
+    if (acctEditId) openAccountDocs(acctEditId);
+  });
+  $('#acct-edit-delete')?.addEventListener('click', () => {
+    const id = $('#acct-edit-delete')?.dataset.accountId || acctEditId;
+    if (id) deleteAccountFromModal(id);
+  });
   $('#acct-save').addEventListener('click', async () => {
     const name = $('#acct-name').value.trim();
     if (!name) { toast('请填写账户名称'); $('#acct-name').focus(); return; }
@@ -3641,10 +4044,9 @@ let ledgerAnimKey = '';
   const STB_KINDS = ['expense', 'income'];
   const stbState = {
     mode: 'Day',
-    side: 'front',
     states: {
-      expense: { kind: 'expense', root: null, plot: null, numEl: null, axisA: null, axisB: null, ctl: null, at: null, rs: null },
-      income: { kind: 'income', root: null, plot: null, numEl: null, axisA: null, axisB: null, ctl: null, at: null, rs: null }
+      expense: { kind: 'expense', root: null, plot: null, numEl: null, ctl: null, at: null, rs: null },
+      income: { kind: 'income', root: null, plot: null, numEl: null, ctl: null, at: null, rs: null }
     }
   };
   function stbCategories(kind = 'expense') {
@@ -3721,14 +4123,20 @@ let ledgerAnimKey = '';
   function renderStackedBars(popHeadline = false, reuse = false) {
     renderStackedFace('expense', popHeadline, reuse);
     renderStackedFace('income', popHeadline, reuse);
+    const axisData = makeStbBars(stbState.mode, [], 'expense');
+    const axisA = $('[data-stb-axis-a]');
+    const axisB = $('[data-stb-axis-b]');
+    if (axisA) axisA.textContent = axisData.length ? axisData[0].short : '';
+    if (axisB) axisB.textContent = axisData.length ? axisData[axisData.length - 1].short : '';
   }
   function renderStackedFace(kind, popHeadline = false, reuse = false) {
     const fs = stbState.states[kind];
     const root = fs.root, plot = fs.plot, numEl = fs.numEl;
     if (!root || !plot || !numEl) return;
     const isFuture = state.month > TODAY_MONTH;
-    const CW = Math.max(220, plot.clientWidth || plot.getBoundingClientRect().width || 720);
-    const CH = 102, LIFT = 2, SEG_GAP = 2, TIP_W = 124;
+    const CW = Math.max(220, plot.clientWidth || plot.getBoundingClientRect().width || 437);
+    const CH = Math.max(24, Math.round(plot.clientHeight || 46));
+    const LIFT = 2, SEG_GAP = 1.8, TIP_W = 124;
     const cats = isFuture ? [] : stbCategories(kind);
     const catKey = cats.map(c => c.name).join('|');
     const data = isFuture ? [] : makeStbBars(stbState.mode, cats, kind);
@@ -3739,11 +4147,8 @@ let ledgerAnimKey = '';
       fs.at = null;
       fs.rs = null;
       root.removeAttribute('data-scrub');
-      plot.style.height = (CH + 1) + 'px';
       plot.innerHTML = `<div class="stb-empty">${isFuture ? `未来月份暂无${kindLabel}记录` : `该时段暂无${kindLabel}记录`}</div>`;
       numEl.innerHTML = `<span class="stb-digit">0.00</span>`;
-      fs.axisA.textContent = '';
-      fs.axisB.textContent = '';
       return;
     }
     const gap = 5;
@@ -3754,7 +4159,7 @@ let ledgerAnimKey = '';
     root.style.setProperty('--stb-rr', (r + 3) + 'px');
     const totals = data.map(b => b.vals.reduce((s, v) => s + v, 0));
     const maxLog = Math.max(1e-6, ...totals.map(v => Math.log1p(v || 0)));
-    const maxBarHeight = CH - LIFT - 2;
+    const maxBarHeight = CH - LIFT - 1;
     const distributeHeights = (vals, budget, minH) => {
       const heights = vals.map(() => 0);
       let unresolved = vals.map((v, k) => ({ v, k })).filter(x => x.v > 0);
@@ -3789,7 +4194,7 @@ let ledgerAnimKey = '';
       if (!(total > 0) || !posCount) {
         return { segs: b.vals.map(() => ({ bottom: 0, h: 0 })), top: 0 };
       }
-      const minH = posCount > 10 ? 1.5 : 2;
+      const minH = 1.4;
       const segGap = posCount > 1
         ? Math.min(SEG_GAP, Math.max(0.5, (maxBarHeight - posCount * minH) / (posCount - 1)))
         : 0;
@@ -3810,8 +4215,6 @@ let ledgerAnimKey = '';
     numEl.innerHTML = [...money(total)].map((ch, i) =>
       `<span class="stb-digit"${popHeadline ? ` data-pop style="--i:${i}"` : ''}>${esc(ch)}</span>`
     ).join('');
-    fs.axisA.textContent = data[0].short;
-    fs.axisB.textContent = data[n - 1].short;
     const existingCols = plot.querySelectorAll('.stb-col').length === n && plot.querySelector('.stb-ring');
     const canReuse = reuse && existingCols && fs.rs && fs.rs.catKey === catKey;
     const applyBarGeom = () => {
@@ -3826,7 +4229,7 @@ let ledgerAnimKey = '';
     if (canReuse) {
       applyBarGeom();
     } else {
-      let colsHtml = `<span class="stb-base" style="top:${CH}px"></span>`;
+      let colsHtml = `<span class="stb-base"></span>`;
       data.forEach((_, i) => {
         const left = i * (bw + g);
         const segs = layout[i].segs.map((s, k) =>
@@ -3839,7 +4242,6 @@ let ledgerAnimKey = '';
       colsHtml += `<span class="stb-ring" data-stb-ring aria-hidden="true" style="width:${(bw + 6).toFixed(2)}px;transform:translate(0px,0px);height:0px"></span>
         <div class="stb-tip" data-stb-tip style="width:${TIP_W}px;transform:translate(0px,var(--ty,0px))" aria-hidden="true"></div>`;
       plot.innerHTML = colsHtml;
-      plot.style.height = (CH + 1) + 'px';
       requestAnimationFrame(() => requestAnimationFrame(() => { if (plot.isConnected) applyBarGeom(); }));
     }
     const ringEl = plot.querySelector('[data-stb-ring]'), tipEl = plot.querySelector('[data-stb-tip]');
@@ -3923,9 +4325,10 @@ let ledgerAnimKey = '';
         <div class="stb-tip-head"><span>${esc(cur.label)}</span><b>${money(rs.totals[idx])}</b></div>
         ${rows.map(({ v, k }) => `<div class="stb-tip-row"><i style="--c:${rs.cats[k].color}"></i><span>${esc(rs.cats[k].name)}</span><b>${money(v)}</b></div>`).join('')}
         ${rest.length ? `<div class="stb-tip-row" data-more><i></i><span>其余 ${rest.length} 类</span><b>${money(restTotal)}</b></div>` : ''}`;
-      const cardRect = root.getBoundingClientRect();
+      const cardEl = $('#stb');
+      const cardRect = (cardEl || root).getBoundingClientRect();
       const plotRect = plot.getBoundingClientRect();
-      const available = Math.max(60, cardRect.bottom - plotRect.top - 10);
+      const available = Math.max(48, cardRect.bottom - plotRect.top - 8);
       const tipHeight = rs.tipEl.offsetHeight;
       rs.tipEl.style.setProperty('--ty', (tipHeight > available ? available - tipHeight : 0).toFixed(1) + 'px');
     }
@@ -3938,16 +4341,14 @@ let ledgerAnimKey = '';
   function initStackedBars() {
     STB_KINDS.forEach(kind => {
       const fs = stbState.states[kind];
-      const root = kind === 'income' ? $('#stb-income') : $('#stb');
+      const root = kind === 'income' ? $('#stb-income-mini') : $('#stb-expense-mini');
       if (!root) return;
       fs.root = root;
       fs.plot = root.querySelector('[data-stb-plot]');
       fs.numEl = root.querySelector('[data-stb-num]');
-      fs.axisA = root.querySelector('[data-stb-axis-a]');
-      fs.axisB = root.querySelector('[data-stb-axis-b]');
-      fs.ctl = root.querySelector('[data-stb-ctl]');
-      const plot = fs.plot, ctl = fs.ctl;
-      if (!plot || !ctl) return;
+      fs.ctl = $('#stb-ctl');
+      const plot = fs.plot;
+      if (!plot) return;
       const pick = e => {
         const b = plot.getBoundingClientRect();
         if (!b.width) return null;
@@ -4000,6 +4401,9 @@ let ledgerAnimKey = '';
         setView('ledger');
         renderAll();
       });
+    });
+    const ctl = $('#stb-ctl');
+    if (ctl) {
       ctl.querySelectorAll('.stb-tab').forEach(btn => {
         btn.addEventListener('click', () => {
           const mode = btn.dataset.stbmode;
@@ -4008,36 +4412,8 @@ let ledgerAnimKey = '';
           sfx('latch', { volume: .35 });
         });
       });
-    });
+    }
     renderStackedBars(false);
-  }
-  let stbFlipTimer = 0;
-  function initStbFlip() {
-    const card = $('#stb-card');
-    const flip = $('#stb-flip');
-    if (!card || !flip) return;
-    const toggle = () => {
-      const next = flip.dataset.side === 'back' ? 'front' : 'back';
-      flip.dataset.side = next;
-      card.dataset.side = next;
-      stbState.side = next;
-      flip.classList.remove('is-flipping');
-      void flip.offsetWidth;
-      flip.classList.add('is-flipping');
-      clearTimeout(stbFlipTimer);
-      stbFlipTimer = setTimeout(() => flip.classList.remove('is-flipping'), 660);
-      clearStbScrub();
-      renderStackedBars(next === 'back', true);
-      sfx('tick', { volume: .3 });
-    };
-    const frontBtn = $('#stb-flip-btn');
-    const backBtn = $('#stb-flip-btn-back');
-    if (frontBtn) frontBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
-    if (backBtn) backBtn.addEventListener('click', e => { e.stopPropagation(); toggle(); });
-    card.addEventListener('click', e => {
-      if (e.target.closest('button, a, input, select, textarea, .stb-plot, .stb-seg-ctl')) return;
-      toggle();
-    });
   }
 
   /* ══════════════ Pull（复现 Pull 下拉刷新） ══════════════ */
@@ -4322,11 +4698,11 @@ let ledgerAnimKey = '';
   initSeek();
   initCreate();
   initStackedBars();
+
   initPull();
   initSummaryFlip();
   initRingFlip('#spending-card', '#spending-flip', '#spending-flip-btn', '#spending-flip-btn-back');
   initRingFlip('#income-card', '#income-flip', '#income-flip-btn', '#income-flip-btn-back');
-  initStbFlip();
   initBalanceCard();
 
   renderAll();
@@ -4711,12 +5087,12 @@ onBeforeUnmount(() => {
   }
   .finance-root .fpr-num{
     fill: var(--glyph); font-size: 11px; font-weight: 500; font-variant-numeric: tabular-nums;
-    pointer-events: none; opacity: .8;
+    pointer-events: none; opacity: .9;
     animation: fpr-in .26s ease calc(var(--k, 0) * 90ms + .42s) both;
     transition: fill .22s ease;
   }
   .finance-root .fpr-part[data-dim] .fpr-icon{ color: #c2c2be; }
-  .finance-root .fpr-part[data-dim] .fpr-num{ fill: #c2c2be; }
+  .finance-root .fpr-part[data-dim] .fpr-num{ fill: #94938e; opacity: .78; }
   @keyframes fpr-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
   @keyframes fpr-in { from { opacity: 0; } to { opacity: 1; } }
   .finance-root .fpr-mid{
@@ -5124,7 +5500,10 @@ onBeforeUnmount(() => {
     animation: toastIn .22s cubic-bezier(.22, 1, .36, 1);
   }
   @keyframes toastIn { from { opacity: 0; transform: translateY(8px) scale(.96); } to { opacity: 1; transform: none; } }
-  @media (prefers-reduced-motion: reduce) { .finance-root *{ transition: none !important; animation: none !important; } }
+  @media (prefers-reduced-motion: reduce) {
+    .finance-root *{ transition: none !important; animation: none !important; }
+    .finance-root .fpr-arc{ stroke-dashoffset: 0 !important; }
+  }
 
   /* ══════════════ 动效（Bencho 风格：弹簧 / 滑动指示 / 入场） ══════════════ */
   .finance-root .pill-btn, .finance-root .btn, .finance-root .icon-btn, .finance-root .mini-btn, .finance-root .text-btn, .finance-root .act-btn, .finance-root .ov-account, .finance-root .recent-row{
@@ -5464,14 +5843,14 @@ onBeforeUnmount(() => {
       background-color 160ms ease;
     background-color: var(--c);
   }
-  .finance-root .stb[data-scrub] .stb-col:not([data-on]) .stb-bar{
+  .finance-root .stb-mini[data-scrub] .stb-col:not([data-on]) .stb-bar{
     background-color: color-mix(in srgb, var(--c) 38%, #fff);
   }
   .finance-root .stb-ring{
     position: absolute; top: 0; left: 0; box-sizing: border-box; border: 1.5px solid var(--stb-mute);
     border-radius: var(--stb-rr); pointer-events: none; opacity: 0; transition: opacity 160ms ease;
   }
-  .finance-root .stb[data-scrub] .stb-ring{ opacity: 1; }
+  .finance-root .stb-mini[data-scrub] .stb-ring{ opacity: 1; }
   .finance-root .stb-tip{
     position: absolute; top: 0; left: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px;
     padding: 5px 8px; border-radius: 8px; background: #fff;
@@ -5479,7 +5858,7 @@ onBeforeUnmount(() => {
     pointer-events: none; opacity: 0; transition: opacity 160ms ease; z-index: 4;
     box-shadow: 0 6px 18px rgba(23, 24, 26, .07);
   }
-  .finance-root .stb[data-scrub] .stb-tip{ opacity: 1; }
+  .finance-root .stb-mini[data-scrub] .stb-tip{ opacity: 1; }
   .finance-root .stb-tip-head, .finance-root .stb-tip-row{ display: flex; align-items: center; gap: 6px; white-space: nowrap; }
   .finance-root .stb-tip-head{ justify-content: space-between; color: var(--stb-mute); margin-bottom: 0; }
   .finance-root .stb-tip b{ font-weight: 500; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -5857,7 +6236,7 @@ onBeforeUnmount(() => {
   .finance-root .summary-table td.neg{ color: var(--neg) !important; }
   .finance-root .summary-table td.pos{ color: var(--pos) !important; }
   .finance-root .overview-grid.bottom-grid{
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.16fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.02fr) minmax(0, 1fr);
     gap: 12px;
   }
   .finance-root .bottom-grid .recent-card .recent-list{ grid-template-columns: 1fr; }
@@ -5888,7 +6267,7 @@ onBeforeUnmount(() => {
     gap: 12px;
   }
   @media (min-width: 1181px){
-    .finance-root .overview-grid.top-grid{ grid-template-rows: 209px; }
+    .finance-root .overview-grid.top-grid{ grid-template-rows: 240px; }
   }
   .finance-root .top-grid > .spending-card,
   .finance-root .top-grid > .stb-card,
@@ -6176,37 +6555,41 @@ onBeforeUnmount(() => {
   .finance-root .spending-flip.is-flipping .summary-flip-btn svg{ animation: summaryFlipIcon .62s cubic-bezier(.6, -.22, .3, 1.18) both; }
   .finance-root .spending-face .spending-body{ flex: 1; min-height: 0; }
 
-  /* ══════════════ 支出节奏 / 收入节奏翻转 ══════════════ */
-  .finance-root .top-grid > .stb-card.flip-card{
-    position: relative; perspective: 900px; min-width: 0; min-height: 0;
-    height: 100%; padding: 0; display: flex; flex-direction: column;
-    background: transparent; border: 0; box-shadow: none; overflow: visible; border-radius: 15px;
+  /* ══════════════ 收支节奏：上下双图（同尺寸，取消翻面） ══════════════ */
+  .finance-root .top-grid > .stb-card{
+    min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column;
   }
-  .finance-root .stb-card .stb-flip{
-    position: relative; flex: 1 1 auto; min-height: 0; height: 100%;
-    transform-style: preserve-3d; border-radius: 15px;
-    transition: transform .62s cubic-bezier(.6, -.22, .3, 1.18);
+  .finance-root .top-grid > .stb-card > .stb{
+    flex: 1 1 auto; height: 100%; width: 100%; margin: 0; border-radius: 15px;
+    display: flex; flex-direction: column; overflow: hidden;
   }
-  .finance-root .stb-card .stb-flip[data-side="back"]{ transform: rotateY(180deg); }
-  .finance-root .stb-card .stb-lift{
-    position: relative; height: 100%; border-radius: 15px; transform-style: preserve-3d;
+  .finance-root .stb-duo{ flex: 1; min-height: 0; margin-top: 3px; display: flex; flex-direction: column; }
+  .finance-root .stb-mini{
+    position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column;
   }
-  .finance-root .stb-card .stb-flip.is-flipping[data-side="back"] .stb-lift{ animation: summaryLiftA .62s ease-in-out both; }
-  .finance-root .stb-card .stb-flip.is-flipping[data-side="front"] .stb-lift{ animation: summaryLiftB .62s ease-in-out both; }
-  .finance-root .stb-face{
-    backface-visibility: hidden; -webkit-backface-visibility: hidden;
-    position: relative; height: 100%; display: flex; flex-direction: column;
-    border-radius: 15px; overflow: hidden;
+  .finance-root .stb-mini + .stb-mini{
+    margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--stb-w6);
   }
-  .finance-root .stb-face-back{ position: absolute; inset: 0; transform: rotateY(180deg); }
-  .finance-root .top-grid .stb-face .stb{
-    flex: 1 1 auto; height: 100%; margin: 0; border-radius: 15px;
+  .finance-root .stb-mini-head{
+    flex: none; height: 17px; display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
   }
-  .finance-root .stb-card .stb-flip.is-flipping[data-side="back"] .stb-face-front .summary-shade{ animation: summaryShadeOutA .62s linear both; }
-  .finance-root .stb-card .stb-flip.is-flipping[data-side="back"] .stb-face-back .summary-shade{ animation: summaryShadeInA .62s linear both; }
-  .finance-root .stb-card .stb-flip.is-flipping[data-side="front"] .stb-face-back .summary-shade{ animation: summaryShadeOutB .62s linear both; }
-  .finance-root .stb-card .stb-flip.is-flipping[data-side="front"] .stb-face-front .summary-shade{ animation: summaryShadeInB .62s linear both; }
-  .finance-root .stb-card .stb-flip.is-flipping .summary-flip-btn svg{ animation: summaryFlipIcon .62s cubic-bezier(.6, -.22, .3, 1.18) both; }
+  .finance-root .stb-mini-label{
+    font-size: 10.5px; font-weight: 500; color: var(--stb-soft); letter-spacing: .01em; line-height: 15px;
+  }
+  .finance-root .stb-mini-fig{ display: inline-flex; align-items: baseline; gap: 3px; white-space: nowrap; }
+  .finance-root .stb-mini .stb-num{
+    font-size: 15px; font-weight: 500; letter-spacing: -.025em; line-height: 17px;
+    font-variant-numeric: tabular-nums; color: var(--ink);
+  }
+  .finance-root .stb-mini-unit{ font-size: 9.5px; color: var(--stb-mute); }
+  .finance-root .stb-mini-plot{
+    position: relative; flex: 1; min-height: 0; margin-top: 1px; width: 100%;
+    cursor: crosshair; touch-action: none;
+  }
+  .finance-root .stb-mini-plot .stb-base{ top: auto; bottom: 0; }
+  .finance-root .stb-mini-plot .stb-tip{ padding: 5px 8px; line-height: 13px; gap: 2px; }
+  .finance-root .stb-mini-plot .stb-ring{ transition: opacity 160ms ease; }
+  .finance-root .stb-card .stb-axis{ height: 12px; margin-top: 2px; align-items: center; }
 
   /* ══════════════ 分类 subtab / 分类统计（覆盖通用 .seg 尺寸） ══════════════ */
   .finance-root .cat-subtabs.seg, .finance-root .catstats-seg.seg{ margin-bottom: 0; padding: 3px; position: relative; background: var(--surface); }
@@ -6273,6 +6656,121 @@ onBeforeUnmount(() => {
   @media (max-width: 640px){
     .finance-root .catdetail-tag{ display: none; }
     .finance-root .catdetail-crumb{ display: none; }
+  }
+
+  /* ══════════════ 账户历史明细 ══════════════ */
+  .finance-root .mini-btn i{
+    font-style: normal; margin-left: 4px; padding: 1px 5px; border-radius: 999px;
+    background: var(--surface-2); color: var(--ink-4); font-size: 9.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .finance-root .acct-row-link{ cursor: pointer; }
+  .finance-root .acct-table tbody tr.acct-row-link:focus-visible{ outline: 2px solid var(--signal); outline-offset: -2px; }
+  .finance-root .acct-row-actions{
+    display: inline-flex; align-items: center; gap: 5px;
+    opacity: 0; visibility: hidden; transform: translateX(3px);
+    transition: opacity .16s ease, transform .22s cubic-bezier(.34,1.56,.64,1), visibility .16s ease;
+  }
+  .finance-root .acct-table tbody tr:hover .acct-row-actions,
+  .finance-root .acct-table tbody tr:focus-within .acct-row-actions{ opacity: 1; visibility: visible; transform: none; }
+  .finance-root .acct-edit-foot-left{ margin-right: auto; display: flex; align-items: center; gap: 6px; }
+  .finance-root .acct-edit-docs-btn{ display: inline-flex; align-items: center; gap: 5px; }
+  .finance-root .acct-edit-docs-btn i{
+    font-style: normal; min-width: 16px; height: 16px; padding: 0 5px;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 999px; background: var(--surface-2); color: var(--ink-4);
+    font-size: 10px; font-weight: 500; font-variant-numeric: tabular-nums;
+  }
+  .finance-root .acct-edit-delete-btn{ color: #b8431c; border-color: rgba(184, 67, 28, .22); background: #fff; }
+  .finance-root .acct-edit-delete-btn:hover{ background: #fdf1ee; border-color: rgba(184, 67, 28, .34); color: #a33a16; }
+  .finance-root .acct-docs-modal{ max-width: 620px; }
+  .finance-root .acct-docs-body{ padding: 0 22px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .finance-root .acct-docs-drop{
+    position: relative; display: flex; align-items: center; gap: 11px; padding: 12px 13px;
+    border: 1px dashed var(--pane-edge-strong); border-radius: 14px; background: var(--surface);
+    cursor: pointer; outline: none;
+    transition: border-color .18s ease, background .18s ease, box-shadow .2s ease, transform .22s cubic-bezier(.34,1.56,.64,1);
+  }
+  .finance-root .acct-docs-drop:hover{ border-color: var(--ink-3); background: #fff; }
+  .finance-root .acct-docs-drop:focus-visible{ border-color: var(--ink); box-shadow: 0 0 0 3px rgba(23,24,26,.06); }
+  .finance-root .acct-docs-drop.drag{
+    border-style: solid; border-color: var(--ink); background: #fff;
+    transform: scale(1.006); box-shadow: 0 0 0 3px rgba(23,24,26,.055);
+  }
+  .finance-root .acct-docs-drop.is-busy{ opacity: .62; pointer-events: none; }
+  .finance-root .acct-docs-drop-ic{
+    width: 36px; height: 36px; flex: none; display: grid; place-items: center;
+    border-radius: 11px; background: #fff; border: 1px solid var(--pane-edge); color: var(--ink-3);
+    transition: transform .28s cubic-bezier(.34,1.56,.64,1), background .18s ease, color .18s ease, border-color .18s ease;
+  }
+  .finance-root .acct-docs-drop-ic svg{ width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .acct-docs-drop:hover .acct-docs-drop-ic{ color: var(--ink); }
+  .finance-root .acct-docs-drop.drag .acct-docs-drop-ic{
+    background: var(--ink); border-color: var(--ink); color: #fff; transform: translateY(-2px);
+  }
+  .finance-root .acct-docs-drop-copy{ min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .finance-root .acct-docs-drop-copy b{ font-size: 12px; font-weight: 500; color: var(--ink); }
+  .finance-root .acct-docs-drop-copy small{ font-size: 10px; color: var(--ink-5); line-height: 1.35; }
+  .finance-root .acct-docs-busy{ margin-left: auto; flex: none; color: var(--ink-3); font-size: 10.5px; animation: acctDocsBusyPulse 1.1s ease-in-out infinite; }
+  @keyframes acctDocsBusyPulse{ 0%, 100%{ opacity: .45; } 50%{ opacity: 1; } }
+  .finance-root .acct-docs-list{ display: flex; flex-direction: column; gap: 6px; max-height: 340px; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; }
+  .finance-root .acct-doc-item{
+    display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 9px 8px 10px;
+    border: 1px solid var(--pane-edge); border-radius: 13px; background: #fff;
+    transition: background .14s ease, border-color .14s ease;
+    animation: acctDocIn .32s cubic-bezier(.22,1,.36,1) both;
+  }
+  .finance-root .acct-doc-item:hover{ background: var(--surface); border-color: var(--pane-edge-strong); }
+  @keyframes acctDocIn{ from{ opacity: 0; transform: translateY(5px); } to{ opacity: 1; transform: none; } }
+  .finance-root .acct-doc-ic{
+    width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+    border-radius: 10px; background: var(--surface); color: var(--ink-4);
+    transition: background .14s ease, color .14s ease;
+  }
+  .finance-root .acct-doc-item:hover .acct-doc-ic{ background: #fff; color: var(--ink-3); box-shadow: 0 0 0 1px var(--pane-edge); }
+  .finance-root .acct-doc-ic svg{ width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .acct-doc-main{ flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .finance-root .acct-doc-name{
+    display: block; max-width: 100%; padding: 0; border: 0; background: none; color: var(--ink);
+    font: inherit; font-size: 12px; font-weight: 500; text-align: left;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;
+  }
+  .finance-root .acct-doc-name:hover{ text-decoration: underline; text-underline-offset: 2px; }
+  .finance-root .acct-doc-meta{ display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--ink-5); font-size: 10px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .finance-root .acct-doc-meta i{ width: 2px; height: 2px; border-radius: 50%; background: #cfcdc8; flex: none; }
+  .finance-root .acct-doc-note{ overflow: hidden; text-overflow: ellipsis; }
+  .finance-root .acct-doc-acts{ display: inline-flex; align-items: center; gap: 2px; flex: none; opacity: .7; transition: opacity .15s ease; }
+  .finance-root .acct-doc-item:hover .acct-doc-acts,
+  .finance-root .acct-doc-item:focus-within .acct-doc-acts{ opacity: 1; }
+  .finance-root .acct-doc-act{
+    width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border: 0;
+    border-radius: 8px; background: transparent; color: var(--ink-4); cursor: pointer;
+    transition: background .15s ease, color .15s ease, box-shadow .15s ease, transform .2s cubic-bezier(.34,1.56,.64,1);
+  }
+  .finance-root .acct-doc-act svg{ width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .finance-root .acct-doc-act:hover{ background: #fff; color: var(--ink); box-shadow: 0 0 0 1px var(--pane-edge); }
+  .finance-root .acct-doc-act:active{ transform: scale(.88); }
+  .finance-root .acct-doc-act.danger:hover{ background: #fdf1ee; color: #b8431c; box-shadow: 0 0 0 1px #f3d6cc; }
+  .finance-root .acct-doc-rename{ display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .finance-root .acct-doc-rename-input{
+    flex: 1; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--pane-edge-strong);
+    border-radius: 8px; background: #fff; color: var(--ink); font: inherit; font-size: 11.5px;
+    outline: none; box-shadow: 0 0 0 3px rgba(23,24,26,.06);
+  }
+  .finance-root .acct-doc-rename .mini-btn{ height: 25px; padding: 0 8px; font-size: 10px; flex: none; }
+  .finance-root .acct-docs-empty{
+    padding: 22px 12px; border: 1px dashed var(--pane-edge); border-radius: 13px; background: #fff;
+    display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+    color: var(--ink-5); font-size: 10.5px;
+  }
+  .finance-root .acct-docs-empty b{ font-size: 11.5px; font-weight: 500; color: var(--ink-3); }
+  .finance-root .acct-docs-foot{ padding: 10px 22px 14px; }
+  .finance-root .acct-docs-foot .left{ font-family: inherit; font-size: 10.5px; color: var(--ink-5); }
+  @media (max-width: 640px){
+    .finance-root .acct-docs-body{ padding: 0 16px 12px; }
+    .finance-root .acct-docs-foot{ padding: 9px 16px 12px; }
+    .finance-root .acct-docs-drop{ align-items: flex-start; }
+    .finance-root .acct-docs-busy{ display: none; }
   }
 
 </style>

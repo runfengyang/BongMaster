@@ -6078,6 +6078,16 @@ class DatabaseService {
           tag_id INTEGER NOT NULL,
           PRIMARY KEY (transaction_id, tag_id)
         );
+        CREATE TABLE IF NOT EXISTS finance_account_documents (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          account_id INTEGER NOT NULL,
+          filename TEXT NOT NULL,
+          original_filename TEXT NOT NULL,
+          file_size INTEGER DEFAULT 0,
+          mime_type TEXT DEFAULT 'application/octet-stream',
+          note TEXT DEFAULT '',
+          created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        );
       `)
       // 兼容旧版本/半升级的财务表结构：逐列补齐，避免启动迁移失败
       this.ensureColumn('finance_accounts', 'type', "TEXT NOT NULL DEFAULT 'bank'")
@@ -6108,6 +6118,7 @@ class DatabaseService {
       this.db.exec(`
         CREATE INDEX IF NOT EXISTS idx_finance_tx_date ON finance_transactions(date, time);
         CREATE INDEX IF NOT EXISTS idx_finance_tx_account ON finance_transactions(account_id);
+        CREATE INDEX IF NOT EXISTS idx_finance_account_docs_account ON finance_account_documents(account_id, created_at);
 
         /* 投资独立台账：持仓、交易、净值快照、投资账户可用现金 */
         CREATE TABLE IF NOT EXISTS investment_accounts (
@@ -6471,7 +6482,11 @@ class DatabaseService {
       if (account.type === 'credit' || account.type === 'loan') yearStartAssets += Math.max(0, start)
       else yearStartAssets += start
     }
-    return { accounts, categories, categoryIcons, categoryColors, tags, transactions, yearStartAssets: Math.round((yearStartAssets + Number.EPSILON) * 100) / 100, yearStartDate }
+    const accountDocuments = this.listFinanceAccountDocuments()
+    const docCounts = new Map()
+    for (const doc of accountDocuments) docCounts.set(doc.account_id, (docCounts.get(doc.account_id) || 0) + 1)
+    for (const account of accounts) account.documentCount = docCounts.get(account.id) || 0
+    return { accounts, categories, categoryIcons, categoryColors, tags, transactions, accountDocuments, yearStartAssets: Math.round((yearStartAssets + Number.EPSILON) * 100) / 100, yearStartDate }
   }
 
   _financeApplyTxEffect(tx, sign) {
@@ -6605,16 +6620,97 @@ class DatabaseService {
     const hasLoanPayment = this.db.prepare('SELECT COUNT(*) AS c FROM fixed_asset_loan_payments WHERE account_id = ?').get(aid).c
     if (hasLoanPayment > 0) throw new Error('该账户已有贷款还款记录，请先处理贷款')
     if (used > 0 && Math.abs(Number(account.balance) || 0) > 0.005) throw new Error('账户还有余额，先把余额调整为 0 再删除')
+    const docRows = this.db.prepare('SELECT id, filename FROM finance_account_documents WHERE account_id = ?').all(aid)
     const run = this.db.transaction(() => {
       if (used > 0) {
         this.db.prepare('DELETE FROM finance_transaction_tags WHERE transaction_id IN (SELECT id FROM finance_transactions WHERE account_id = ? OR to_account_id = ?)').run(aid, aid)
         this.db.prepare('DELETE FROM finance_transactions WHERE account_id = ? OR to_account_id = ?').run(aid, aid)
       }
+      this.db.prepare('DELETE FROM finance_account_documents WHERE account_id = ?').run(aid)
       this.db.prepare('DELETE FROM investment_accounts WHERE account_id = ?').run(aid)
       this.db.prepare('DELETE FROM finance_accounts WHERE id = ?').run(aid)
     })
     run()
+    for (const doc of docRows) {
+      try { fs.rmSync(this.getFinanceAccountDocumentPath({ account_id: aid, filename: doc.filename }), { force: true }) } catch {}
+    }
+    try { fs.rmSync(this._financeAccountDocDir(aid), { recursive: true, force: true }) } catch {}
     return this.listFinanceData()
+  }
+
+  /* ===== 财务账户：历史明细文件 ===== */
+
+  _financeAccountDocDir(accountId) {
+    return path.join(this.uploadsDir, 'finance-accounts', String(accountId))
+  }
+
+  listFinanceAccountDocuments(accountId = null) {
+    const baseSelect = `
+      SELECT d.id, d.account_id, d.filename, d.original_filename, d.file_size, d.mime_type, d.note, d.created_at,
+        COALESCE(a.name, '') AS account_name
+      FROM finance_account_documents d
+      LEFT JOIN finance_accounts a ON a.id = d.account_id
+    `
+    if (accountId !== null && accountId !== undefined && String(accountId).trim() !== '') {
+      return this.db.prepare(`${baseSelect} WHERE d.account_id = ? ORDER BY d.created_at DESC, d.id DESC`).all(Number(accountId))
+    }
+    return this.db.prepare(`${baseSelect} ORDER BY d.created_at DESC, d.id DESC`).all()
+  }
+
+  getFinanceAccountDocumentById(id) {
+    return this.db.prepare(`
+      SELECT d.id, d.account_id, d.filename, d.original_filename, d.file_size, d.mime_type, d.note, d.created_at,
+        COALESCE(a.name, '') AS account_name
+      FROM finance_account_documents d
+      LEFT JOIN finance_accounts a ON a.id = d.account_id
+      WHERE d.id = ?
+    `).get(Number(id))
+  }
+
+  getFinanceAccountDocumentPath(doc) {
+    const dir = this._financeAccountDocDir(doc.account_id)
+    return path.join(dir, sanitizeFilename(doc.filename))
+  }
+
+  addFinanceAccountDocument(accountId, file = {}) {
+    const account = this.db.prepare('SELECT id, name FROM finance_accounts WHERE id = ?').get(Number(accountId))
+    if (!account) throw new Error('账户不存在')
+    const originalName = sanitizeFilename(file.name || '历史明细') || '历史明细'
+    const buffer = Buffer.isBuffer(file.buffer) ? file.buffer : Buffer.from(file.buffer || [])
+    if (!buffer.length) throw new Error('文件内容为空')
+    if (buffer.length > 50 * 1024 * 1024) throw new Error('单个历史明细文件不能超过 50MB')
+
+    const dir = this._financeAccountDocDir(account.id)
+    fs.mkdirSync(dir, { recursive: true })
+    const storedBase = originalName.length > 180 ? originalName.slice(-180) : originalName
+    const filename = `${uuidv4()}_${storedBase}`
+    const fullPath = path.join(dir, filename)
+    if (!isPathInside(fullPath, this.uploadsDir)) throw new Error('历史明细路径非法')
+    fs.writeFileSync(fullPath, buffer)
+
+    const mimeType = String(file.mime_type || 'application/octet-stream') || 'application/octet-stream'
+    const result = this.db.prepare(`
+      INSERT INTO finance_account_documents (account_id, filename, original_filename, file_size, mime_type, note)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(account.id, filename, originalName, buffer.length, mimeType, String(file.note || '').trim())
+    return this.getFinanceAccountDocumentById(result.lastInsertRowid)
+  }
+
+  renameFinanceAccountDocument(id, name) {
+    const doc = this.getFinanceAccountDocumentById(id)
+    if (!doc) throw new Error('历史明细文件不存在')
+    const next = sanitizeFilename(String(name || '').trim())
+    if (!next) throw new Error('文件名不能为空')
+    this.db.prepare('UPDATE finance_account_documents SET original_filename = ? WHERE id = ?').run(next, doc.id)
+    return this.getFinanceAccountDocumentById(doc.id)
+  }
+
+  deleteFinanceAccountDocument(id) {
+    const doc = this.getFinanceAccountDocumentById(id)
+    if (!doc) return { success: false }
+    try { fs.rmSync(this.getFinanceAccountDocumentPath(doc), { force: true }) } catch {}
+    this.db.prepare('DELETE FROM finance_account_documents WHERE id = ?').run(doc.id)
+    return { success: true }
   }
 
   _ensureFinanceCategoryIcons() {

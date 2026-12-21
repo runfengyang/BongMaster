@@ -2,7 +2,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import { errorMessage } from '../host/env'
 import { kimiApi } from '../host/kimi-api'
-import { applyKimiFrame, collectUserMessageKeys, findDeliveredPrompt, turnsToMessages, mergeLiveTurns } from '../utils/kimi-live-transcript.mjs'
+import { applyKimiFrame, collectUserMessageKeys, findDeliveredPrompt, turnsToMessages, mergeLiveTurns, withdrawnUserText } from '../utils/kimi-live-transcript.mjs'
 import { createCollapsedDeltaBuffer } from '../utils/kimi-delta-buffer.mjs'
 
 const STATUS_INTERVAL = 5000
@@ -24,6 +24,11 @@ function kindOf(mediaType, name = '') {
 function orderTurns(turns) {
   const rows = Array.isArray(turns) ? [...turns] : []
   return rows.sort((a, b) => {
+    const leftAt = Number(a?.started_at || a?.created_at || 0)
+    const rightAt = Number(b?.started_at || b?.created_at || 0)
+    if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt > 0 && rightAt > 0 && leftAt !== rightAt) {
+      return leftAt - rightAt
+    }
     const left = Number(a?.ordinal ?? a?.turn_number)
     const right = Number(b?.ordinal ?? b?.turn_number)
     if (!Number.isFinite(left) || !Number.isFinite(right)) return 0
@@ -39,11 +44,13 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
   const status = ref(null)
   const statusLoading = ref(false)
   const models = ref([])
+  const kernelDefault = ref(null)
   const skills = ref([])
   const workspaceId = ref('')
   const sessionId = ref('')
   const subscribed = ref(false)
   const seeded = ref(false)
+  const hasOlderTurns = ref(false)
   const hasHistory = ref(false)
   const streaming = ref(false)
   const error = ref('')
@@ -313,6 +320,23 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     return value
   }
 
+  const DEFAULT_PERMISSION_KEY = 'bong:kimi:default-permission'
+  const PERMISSION_MODES = ['manual', 'yolo', 'auto']
+  function loadDefaultPermission() {
+    try {
+      const saved = String(localStorage.getItem(DEFAULT_PERMISSION_KEY) || '')
+      return PERMISSION_MODES.includes(saved) ? saved : 'auto'
+    } catch { return 'auto' }
+  }
+  const defaultPermission = ref(loadDefaultPermission())
+  function setDefaultPermission(mode) {
+    const value = PERMISSION_MODES.includes(mode) ? mode : 'auto'
+    defaultPermission.value = value
+    if (draft.active) draft.permissionMode = value
+    try { localStorage.setItem(DEFAULT_PERMISSION_KEY, value) } catch { /* ignore */ }
+    return value
+  }
+
   const compactRestores = new Map()
   function cancelCompactionRestore(targetSessionId) {
     const entry = compactRestores.get(targetSessionId)
@@ -551,6 +575,10 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
       flushDeltas()
       collapsedDeltas.clearBuffers('side')
       sideState.turns = Array.isArray(frame.turns) ? frame.turns : []
+      const lastTurn = sideState.turns[sideState.turns.length - 1]
+      if (sideState.agent?.status === 'running' && lastTurn?.status !== 'running') {
+        sideState.agent = { ...sideState.agent, status: 'idle' }
+      }
     } else if (frame.type === 'item.delta') {
       if (!collapsedDeltas.buffer(sideState, frame, 'side')) queueDelta(sideState, frame, 'side')
     } else {
@@ -983,15 +1011,30 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     if (!api) return []
     const mode = kernelMode.value
     const serial = ++modelsSerial
-    const [items, providers] = await Promise.all([
+    const [items, providers, fallback] = await Promise.all([
       api.models(),
-      api.providers ? api.providers().catch(() => []) : Promise.resolve([])
+      api.providers ? api.providers().catch(() => []) : Promise.resolve([]),
+      api.defaultModel ? api.defaultModel().catch(() => null) : Promise.resolve(null)
     ])
     if (serial !== modelsSerial || kernelMode.value !== mode) return models.value
     const names = new Map((providers || []).map(provider => [String(provider.id || ''), String(provider.display_name || provider.id || '')]))
     models.value = (items || []).map(model => ({ ...model, provider_name: names.get(String(model.provider || '')) || String(model.provider || '') }))
+    kernelDefault.value = fallback && fallback.model ? fallback : null
     modelsLoaded = true
     return models.value
+  }
+
+  async function loadKernelDefault() {
+    if (!api?.defaultModel) return null
+    const mode = kernelMode.value
+    try {
+      const row = await api.defaultModel()
+      if (kernelMode.value !== mode) return kernelDefault.value
+      kernelDefault.value = row && row.model ? row : null
+    } catch {
+      if (kernelMode.value === mode) kernelDefault.value = null
+    }
+    return kernelDefault.value
   }
 
   async function ensureWorkspace(root) {
@@ -1034,6 +1077,7 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     state.sessionEvent = null
     state.error = ''
     seeded.value = false
+    hasOlderTurns.value = false
     streaming.value = false
     prompts.value = { active: null, queued: [] }
     if (!options.keepPending) pending.value = []
@@ -1203,6 +1247,10 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     side.model = String(model || '')
   }
 
+  function setSideThinking(thinking) {
+    side.thinking = String(thinking || '')
+  }
+
   function sideModelLabel() {
     const id = side.model || sideState.agent?.model || ''
     if (!id) return '跟随会话'
@@ -1215,6 +1263,15 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     if (!api || !target || !side.agentId) return false
     await api.cancel(target, side.agentId)
     side.sending = false
+    if (side.sessionId === target && side.agentId) {
+      if (sideState.agent?.status === 'running') sideState.agent = { ...sideState.agent, status: 'idle' }
+      const lastTurn = sideState.turns[sideState.turns.length - 1]
+      if (lastTurn?.status === 'running') {
+        lastTurn.status = 'ended'
+        lastTurn.outcome = lastTurn.outcome || 'interrupted'
+        lastTurn.ended_at = lastTurn.ended_at || Date.now()
+      }
+    }
     return true
   }
 
@@ -1293,15 +1350,34 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     state.turns = []
     pending.value = []
     seeded.value = false
+    hasOlderTurns.value = false
   }
 
   async function seedTurns(options = {}) {
     if (!api || !sessionId.value) return []
-    const data = await api.turns(sessionId.value, { agentId: 'main', pageSize: options.pageSize || 10, ...(Number.isInteger(options.beforeOrdinal) ? { beforeOrdinal: options.beforeOrdinal } : {}) })
+    const target = sessionId.value
+    const requested = Math.max(1, Number(options.pageSize) || 10)
+    const data = await api.turns(target, { agentId: 'main', pageSize: requested, ...(Number.isInteger(options.beforeOrdinal) ? { beforeOrdinal: options.beforeOrdinal } : {}) })
+    if (sessionId.value !== target) return []
     const incoming = Array.isArray(data?.turns) ? data.turns : []
     state.turns = orderTurns(mergeLiveTurns(state.turns, incoming))
     seeded.value = true
+    hasOlderTurns.value = incoming.length >= requested
     return incoming
+  }
+
+  async function loadOlderTurns(step = 20) {
+    if (!api || !sessionId.value) return { added: 0, hasMore: false }
+    const target = sessionId.value
+    const previous = Array.isArray(state.turns) ? state.turns.length : 0
+    const size = Math.min(100, Math.max(previous + Math.max(1, Number(step) || 20), 12))
+    const data = await api.turns(target, { agentId: 'main', pageSize: size })
+    if (sessionId.value !== target) return { added: 0, hasMore: hasOlderTurns.value }
+    const incoming = Array.isArray(data?.turns) ? data.turns : []
+    state.turns = orderTurns(mergeLiveTurns(state.turns, incoming))
+    const added = (state.turns || []).length - previous
+    hasOlderTurns.value = added > 0 && incoming.length >= size
+    return { added, hasMore: hasOlderTurns.value }
   }
 
   async function refreshPrompts() {
@@ -1371,7 +1447,7 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     draft.title = ''
     draft.model = options.model !== undefined ? String(options.model || '') : (defaultModels[kernelMode.value] || '')
     draft.thinking = options.thinking !== undefined ? String(options.thinking || '') : defaultThinkingFor(kernelMode.value, draft.model)
-    draft.permissionMode = options.permissionMode || ''
+    draft.permissionMode = options.permissionMode || defaultPermission.value
     draft.planMode = Boolean(options.planMode)
     draft.swarmMode = Boolean(options.swarmMode)
     draft.owner = String(options.owner || '')
@@ -1627,18 +1703,23 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     if (!api || !sessionId.value) throw new Error('没有可撤销的会话')
     const target = sessionId.value
     let targetTurn = String(turnId || '')
+    let candidate = null
     if (!targetTurn) {
       const data = await api.turns(target, { agentId: 'main', pageSize: 5 }).catch(() => null)
       const turns = Array.isArray(data?.turns) ? data.turns : []
-      const candidate = [...turns].reverse().find(turn => turn && turn.status !== 'running' && (turn.items || []).some(item => item.type === 'user_message'))
+      candidate = [...turns].reverse().find(turn => turn && turn.status !== 'running' && (turn.items || []).some(item => item.type === 'user_message')) || null
       targetTurn = String(candidate?.turn_id || '')
+    } else {
+      candidate = (state.turns || []).find(turn => String(turn?.turn_id || '') === targetTurn) || null
     }
     if (!targetTurn) throw new Error('没有可撤回的回合')
+    // Like Kimi Code's undo: the withdrawn user text goes back to the composer.
+    const restoredText = withdrawnUserText(candidate)
     const result = await api.undo(target, { turnId: targetTurn, agentId: 'main' })
     const removed = new Set(((result && result.removed_turn_ids) || [targetTurn]).map(String))
     state.turns = state.turns.filter(turn => !removed.has(String(turn.turn_id)))
-    await refreshPrompts()
-    return result
+    refreshPrompts().catch(() => {})
+    return { ...(result && typeof result === 'object' ? result : {}), restoredText }
   }
 
   async function generateTitle() {
@@ -1769,11 +1850,14 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     status,
     statusLoading,
     models,
+    kernelDefault,
+    loadKernelDefault,
     skills,
     workspaceId,
     sessionId,
     subscribed,
     seeded,
+    hasOlderTurns,
     hasHistory,
     streaming,
     error,
@@ -1810,6 +1894,8 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     defaultModels,
     setDefaultModel,
     setDefaultThinking,
+    defaultPermission,
+    setDefaultPermission,
     backgroundTasks,
     available,
     onFrame,
@@ -1831,6 +1917,7 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     clearGroupOpen,
     clearTransient,
     seedTurns,
+    loadOlderTurns,
     refreshPrompts,
     refreshInteractions,
     watchTask,
@@ -1860,6 +1947,7 @@ export const useKimiLiveStore = defineStore('kimi-live', () => {
     hideSide,
     closeSide,
     setSideModel,
+    setSideThinking,
     sideModelLabel,
     updateMode,
     addAttachment,

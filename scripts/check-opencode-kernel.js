@@ -82,6 +82,11 @@ async function main() {
       return models.some(model => model.model === 'mock/mock-model')
     }, 8000, 250), 'mock model should be listed')
     assert.ok(!models.some(model => model.provider === 'opencode'), 'bundled opencode provider should be disabled by default')
+    const mappedDefault = service.mapModelRow({ providerID: 'mock', modelID: 'm', name: 'M', variants: [{ id: 'low' }, { id: 'high' }], experimental: { defaultVariant: 'high' }, limit: { context: 1000 } })
+    assert.equal(mappedDefault.default_effort, 'high', 'mapModelRow should expose experimental.defaultVariant as default_effort')
+    assert.equal(service.mapModelRow({ providerID: 'mock', modelID: 'm', variants: [{ id: 'low' }], experimental: { defaultVariant: 'max' } }).default_effort, '', 'unknown defaultVariant should not be reported')
+    const kernelDefault = await service.defaultModel()
+    assert.equal(kernelDefault?.model, 'mock/mock-model', 'defaultModel should expose /api/model/default')
     const normalizedConfig = JSON.parse(fs.readFileSync(path.join(profile, 'config', 'opencode', 'opencode.json'), 'utf8'))
     assert.ok(normalizedConfig.disabled_providers.includes('opencode'), 'profile config should disable opencode provider')
     assert.ok(normalizedConfig.providers.mock.models['mock-model'].capabilities.input.includes('pdf'), 'existing custom provider should gain PDF/image attachment capability')
@@ -90,6 +95,7 @@ async function main() {
     fs.mkdirSync(workdir, { recursive: true })
     const session = await service.createSession({ cwd: workdir, title: 'check session', agentConfig: { model: 'mock/mock-model' } })
     assert.ok(session.id)
+    assert.equal(session.thinking, '', 'OpenCode variant "default" should normalize to empty thinking')
 
     let skills = []
     assert.ok(await waitFor(async () => {
@@ -101,8 +107,21 @@ async function main() {
     const sideSession = await service.getSession(side.agent_id)
     assert.equal(sideSession.parent_id, null, 'side chat should be an independent session')
     assert.ok(!(await service.listSessions()).some(item => item.id === side.agent_id), 'side chat should stay out of main session list')
+    const rawSide = await service.apiData('GET', `/api/session/${encodeURIComponent(side.agent_id)}`)
+    const sideRules = rawSide?.permissions || []
+    assert.ok(sideRules.some(rule => rule.action === '*' && rule.effect === 'deny'), 'side chat should deny tools by default')
+    assert.ok(!sideRules.some(rule => (rule.action === 'edit' || rule.action === 'shell') && rule.effect === 'allow'), 'side chat must not allow edit or shell')
+    assert.ok(sideRules.some(rule => rule.action === 'read' && rule.effect === 'allow'), 'side chat should stay able to read files')
 
     assert.equal(await service.subscribe(session.id, ['main']), true)
+    await service.request('PATCH', `/api/session/${encodeURIComponent(side.agent_id)}`, { body: { permissions: [{ action: '*', resource: '*', effect: 'allow' }] } })
+    service.permissionSynced.delete(side.agent_id)
+    await service.subscribe(session.id, ['main', side.agent_id])
+    assert.ok(await waitFor(async () => {
+      const existingSide = await service.apiData('GET', `/api/session/${encodeURIComponent(side.agent_id)}`)
+      return (existingSide?.permissions || []).some(rule => rule.action === '*' && rule.effect === 'deny')
+    }, 4000), 'existing side session should be locked read-only when attached')
+    assert.ok(await waitFor(() => events.some(event => event.sessionId === session.id && event.frame.type === 'agent' && event.frame.agent_id === side.agent_id && event.frame.status === 'idle'), 4000), 'side subscribe should emit initial idle agent state')
     await new Promise(resolve => setTimeout(resolve, 400))
     await service.updateSession(session.id, { agentConfig: { permission_mode: 'auto' } })
     assert.equal(service.permissionModeOf(session.id), 'auto')
@@ -152,6 +171,11 @@ async function main() {
     assert.equal(tool.outcome, 'completed')
     assert.ok(String(tool.output || '').includes('mock-hello'))
     assert.ok(items.some(item => item.type === 'assistant_message' && item.text.includes('Mock answer done.')))
+    const liveTextIds = new Set(events
+      .filter(event => event.sessionId === session.id && (event.frame.type === 'item.started' || event.frame.type === 'item.ended') && event.frame.item?.type === 'assistant_message')
+      .map(event => event.frame.item.item_id))
+    const historyTextIds = items.filter(item => item.type === 'assistant_message').map(item => item.item_id)
+    assert.ok(historyTextIds.length > 0 && historyTextIds.every(id => liveTextIds.has(id)), `history assistant item ids should match live item ids (${historyTextIds.join(',')} vs ${[...liveTextIds].join(',')})`)
 
     const sync = await service.getSessionSync(session.id)
     assert.ok(sync.messages.some(message => message.role === 'assistant' && message.content.includes('Mock answer done.')))

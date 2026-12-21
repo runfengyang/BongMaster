@@ -81,6 +81,8 @@ const MIME_BY_EXT = {
   '.md': 'text/markdown',
   '.json': 'application/json',
   '.csv': 'text/csv',
+  '.ofx': 'application/x-ofx',
+  '.qfx': 'application/x-qfx',
   '.zip': 'application/zip',
   '.doc': 'application/msword',
   '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -171,6 +173,18 @@ async function dispatchAiCall(method, args) {
     'kimi.syncSessions': async () => true,
     'kimi.projectForSource': async () => null,
     'kimi.models': () => kernel.listModels(),
+    'kimi.defaultModel': () => (typeof kernel.defaultModel === 'function' ? kernel.defaultModel() : null),
+    'kimi.saveText': async (name, content) => {
+      const safeName = String(name || '对话').replace(/[\\/:*?"<>|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '对话'
+      const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+        title: '导出侧边对话',
+        defaultPath: `${safeName}.md`,
+        filters: [{ name: 'Markdown', extensions: ['md'] }]
+      })
+      if (canceled || !filePath) return { canceled: true }
+      await fs.promises.writeFile(filePath, String(content ?? ''), 'utf8')
+      return { canceled: false, path: filePath }
+    },
     'kimi.providers': () => kernel.listProviders(),
     'kimi.authStatus': () => kernel.authStatus(),
     'kimi.ensureWorkspace': root => kernel.ensureWorkspace(root),
@@ -241,6 +255,20 @@ async function dispatchAiCall(method, args) {
     'opencode.integrations': () => kernel.listIntegrations(),
     'opencode.credentials': () => kernel.listCredentials(),
     'opencode.connectKey': (id, key, options) => kernel.connectIntegrationKey(String(id || ''), String(key || ''), options || {}),
+    'opencode.connectOAuth': async (id, methodID, options) => {
+      const attempt = await kernel.connectIntegrationOAuth(String(id || ''), String(methodID || ''), options || {})
+      if (attempt?.url && /^https?:\/\//i.test(attempt.url)) {
+        try {
+          await shell.openExternal(attempt.url)
+        } catch (error) {
+          attempt.openError = error?.message || '无法打开浏览器'
+        }
+      }
+      return attempt
+    },
+    'opencode.oauthStatus': (id, attemptID) => kernel.oauthAttemptStatus(String(id || ''), String(attemptID || '')),
+    'opencode.oauthComplete': (id, attemptID, code) => kernel.completeIntegrationOAuth(String(id || ''), String(attemptID || ''), code),
+    'opencode.oauthCancel': (id, attemptID) => kernel.cancelIntegrationOAuth(String(id || ''), String(attemptID || '')),
     'opencode.removeCredential': id => kernel.removeCredential(String(id || '')),
     'opencode.activateCredential': id => kernel.activateCredential(String(id || '')),
     'opencode.openSkillsFolder': async () => {
@@ -1042,6 +1070,43 @@ const registerIpcHandlers = () => {
   ipcMain.handle('finance:createAccount', (event, data) => dbService.createFinanceAccount(data))
   ipcMain.handle('finance:updateAccount', (event, id, data) => dbService.updateFinanceAccount(id, data))
   ipcMain.handle('finance:deleteAccount', (event, id, options = {}) => dbService.deleteFinanceAccount(id, options))
+  ipcMain.handle('financeAccountDoc:pick', async () => {
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: '选择历史明细文件',
+      properties: ['openFile', 'multiSelections'],
+      filters: [
+        { name: '历史明细', extensions: ['pdf', 'csv', 'xlsx', 'xls', 'txt', 'ofx', 'qfx', 'png', 'jpg', 'jpeg', 'webp', 'heic'] },
+        { name: '所有文件', extensions: ['*'] }
+      ]
+    })
+    if (result.canceled || !result.filePaths.length) return { cancelled: true }
+    return result.filePaths.map((filePath) => {
+      const stat = fs.statSync(filePath)
+      if (stat.size > 50 * 1024 * 1024) throw new Error(`${path.basename(filePath)} 超过 50MB`)
+      return {
+        name: path.basename(filePath),
+        size: stat.size,
+        mime_type: mimeForFile(filePath),
+        bufferBase64: fs.readFileSync(filePath).toString('base64')
+      }
+    })
+  })
+  ipcMain.handle('financeAccountDoc:addFile', (event, accountId, file) => dbService.addFinanceAccountDocument(Number(accountId), {
+    name: file?.name,
+    buffer: Buffer.from(file?.bufferBase64 || '', 'base64'),
+    mime_type: file?.mime_type || mimeForFile(file?.name || ''),
+    note: file?.note
+  }))
+  ipcMain.handle('financeAccountDoc:open', async (event, id) => {
+    const doc = dbService.getFinanceAccountDocumentById(id)
+    if (!doc) return { success: false, error: '历史明细文件不存在' }
+    const filePath = dbService.getFinanceAccountDocumentPath(doc)
+    if (!fs.existsSync(filePath)) return { success: false, error: '历史明细文件已丢失' }
+    const error = await shell.openPath(filePath)
+    return error ? { success: false, error } : { success: true }
+  })
+  ipcMain.handle('financeAccountDoc:rename', (event, id, name) => dbService.renameFinanceAccountDocument(id, name))
+  ipcMain.handle('financeAccountDoc:delete', (event, id) => dbService.deleteFinanceAccountDocument(id))
   ipcMain.handle('finance:createCategory', (event, data) => dbService.createFinanceCategory(data))
   ipcMain.handle('finance:updateCategory', (event, kind, oldName, data) => dbService.updateFinanceCategory(kind, oldName, data))
   ipcMain.handle('finance:deleteCategory', (event, data) => dbService.deleteFinanceCategory(data))

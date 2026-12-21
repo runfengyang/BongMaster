@@ -18,6 +18,23 @@ const FIN_TX_TYPE_LABELS = { expense: '支出', income: '收入', transfer: '转
 const INVEST_TRADE_TYPE_LABELS = {
   buy: '买入', sell: '卖出', dividend: '分红', fee: '手续费', transfer_in: '转入', transfer_out: '转出'
 }
+const ACCOUNT_DOC_MIME_BY_EXT = {
+  '.pdf': 'application/pdf',
+  '.csv': 'text/csv',
+  '.txt': 'text/plain',
+  '.json': 'application/json',
+  '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  '.xls': 'application/vnd.ms-excel',
+  '.ofx': 'application/x-ofx',
+  '.qfx': 'application/x-qfx',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.heic': 'image/heic',
+  '.zip': 'application/zip'
+}
+const mimeForAccountDocument = filePath => ACCOUNT_DOC_MIME_BY_EXT[path.extname(String(filePath || '')).toLowerCase()] || 'application/octet-stream'
 
 // §19 Balatro 金币：MCP 路径（绕过渲染进程挂接点）的生产力事件在此补发奖励。
 // 静默兜底：发放失败绝不打断工具响应；发放成功在回复末尾附金币提示，方便业主感知。
@@ -1773,6 +1790,55 @@ class McpServerService {
           type: 'object',
           properties: { account_id: { type: 'number', description: '账户ID' } },
           required: ['account_id']
+        }
+      },
+      {
+        name: 'list_finance_account_documents',
+        description: '列出财务账户关联的历史明细文件（银行账单、流水导出等）；可按账户过滤',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            account_id: { type: 'number', description: '账户ID，省略则列出所有账户的明细文件' },
+            account: { type: 'string', description: '账户名称（未传 account_id 时使用）' }
+          }
+        }
+      },
+      {
+        name: 'add_finance_account_document',
+        description: '给财务账户添加历史明细文件：传本地文件路径，文件会被复制进 App 的账户明细库（最大 50MB）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            account_id: { type: 'number', description: '账户ID' },
+            account: { type: 'string', description: '账户名称（未传 account_id 时使用）' },
+            file_path: { type: 'string', description: '本地文件绝对路径（PDF / Excel / CSV / OFX / 图片等）' },
+            name: { type: 'string', description: '显示文件名（可选，默认取原文件名）' },
+            note: { type: 'string', description: '备注（可选）' }
+          },
+          required: ['file_path']
+        }
+      },
+      {
+        name: 'rename_finance_account_document',
+        description: '重命名账户的历史明细文件（只改显示文件名）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            document_id: { type: 'number', description: '历史明细文件ID（见 list_finance_account_documents）' },
+            name: { type: 'string', description: '新文件名' }
+          },
+          required: ['document_id', 'name']
+        }
+      },
+      {
+        name: 'delete_finance_account_document',
+        description: '删除账户的历史明细文件（含磁盘文件）',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            document_id: { type: 'number', description: '历史明细文件ID' }
+          },
+          required: ['document_id']
         }
       },
       {
@@ -3783,7 +3849,7 @@ class McpServerService {
         const data = this.dbService.listFinanceData()
         if (!data.accounts.length) return '暂无账户'
         return data.accounts.map(a =>
-          `ID: ${a.id} | ${a.name} | ${FIN_ACCOUNT_TYPE_LABELS[a.type] || a.type} | 余额: ¥${(Number(a.balance) || 0).toFixed(2)}${a.note ? ` | 备注: ${a.note}` : ''}`
+          `ID: ${a.id} | ${a.name} | ${FIN_ACCOUNT_TYPE_LABELS[a.type] || a.type} | 余额: ¥${(Number(a.balance) || 0).toFixed(2)}${a.note ? ` | 备注: ${a.note}` : ''}${a.documentCount ? ` | 历史明细: ${a.documentCount} 个` : ''}`
         ).join('\n')
       }
 
@@ -3815,6 +3881,51 @@ class McpServerService {
         if (!current) throw new Error(`账户ID ${args.account_id} 不存在`)
         this.dbService.deleteFinanceAccount(current.id)
         return `已删除账户：${current.name}（ID: ${current.id}）`
+      }
+
+      case 'list_finance_account_documents': {
+        const hasFilter = (args.account_id !== undefined && args.account_id !== null && String(args.account_id).trim() !== '') || Boolean(String(args.account || '').trim())
+        let account = null
+        if (hasFilter) {
+          const data = this.dbService.listFinanceData()
+          account = this.resolveFinanceAccount(data, args.account_id, args.account)
+        }
+        const documents = this.dbService.listFinanceAccountDocuments(account ? account.id : null)
+        if (!documents.length) return account ? `账户「${account.name}」暂无历史明细文件` : '暂无账户历史明细文件'
+        return documents.map(doc =>
+          `ID: ${doc.id} | 账户: ${doc.account_name || account?.name || doc.account_id} | ${doc.original_filename} | ${Math.max(1, Math.round((Number(doc.file_size) || 0) / 1024))} KB | ${doc.mime_type || '未知类型'} | 上传: ${String(doc.created_at || '').slice(0, 19)}${doc.note ? ` | 备注: ${doc.note}` : ''}`
+        ).join('\n')
+      }
+
+      case 'add_finance_account_document': {
+        const data = this.dbService.listFinanceData()
+        const account = this.resolveFinanceAccount(data, args.account_id, args.account)
+        const filePath = path.resolve(String(args.file_path || ''))
+        if (!fs.existsSync(filePath)) throw new Error(`文件不存在：${filePath}`)
+        const stat = fs.statSync(filePath)
+        if (!stat.isFile()) throw new Error('只能添加文件')
+        if (stat.size > 50 * 1024 * 1024) throw new Error('单个历史明细文件不能超过 50MB')
+        const doc = this.dbService.addFinanceAccountDocument(account.id, {
+          name: String(args.name || '').trim() || path.basename(filePath),
+          buffer: fs.readFileSync(filePath),
+          mime_type: mimeForAccountDocument(filePath),
+          note: args.note
+        })
+        return `已添加历史明细：${doc.original_filename}（ID: ${doc.id}，${Math.max(1, Math.round((Number(doc.file_size) || 0) / 1024))} KB）到账户「${account.name}」`
+      }
+
+      case 'rename_finance_account_document': {
+        const existing = this.dbService.getFinanceAccountDocumentById(args.document_id)
+        if (!existing) throw new Error(`历史明细文件ID ${args.document_id} 不存在`)
+        const doc = this.dbService.renameFinanceAccountDocument(args.document_id, args.name)
+        return `已重命名历史明细：${doc.original_filename}（ID: ${doc.id}）`
+      }
+
+      case 'delete_finance_account_document': {
+        const existing = this.dbService.getFinanceAccountDocumentById(args.document_id)
+        if (!existing) throw new Error(`历史明细文件ID ${args.document_id} 不存在`)
+        this.dbService.deleteFinanceAccountDocument(args.document_id)
+        return `已删除历史明细：${existing.original_filename}（ID: ${existing.id}）`
       }
 
       case 'list_finance_categories': {

@@ -92,7 +92,8 @@ details[open] > summary .bp-chat-activity-chevron { transform: rotate(90deg); }
 .bp-chat-new-session:active:not(:disabled) { transform: scale(0.92); }
 .bp-chat-rail-actions .bp-chat-refresh svg { transition: transform var(--kimi-duration-slow) var(--kimi-ease-out); }
 .bp-chat-rail-actions .bp-chat-refresh:hover:not(:disabled) svg { transform: rotate(18deg); }
-.bp-chat-latest { animation: kimi-card-in var(--kimi-duration-base) var(--kimi-ease-out); transition: opacity var(--kimi-duration-base) var(--kimi-ease-out), transform var(--kimi-duration-base) var(--kimi-ease-out); }
+@keyframes bp-chat-latest-in { from { opacity: 0; transform: translate(-50%, 8px) scale(0.995); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+.bp-chat-latest { animation: bp-chat-latest-in var(--kimi-duration-base) var(--kimi-ease-out); transition: opacity var(--kimi-duration-base) var(--kimi-ease-out), transform var(--kimi-duration-base) var(--kimi-ease-out); }
 .bp-chat-latest:active { transform: translateX(-50%) scale(0.95); }
 .bp-chat-row { transition: background var(--kimi-duration-fast) var(--kimi-ease-out); }
 .bp-chat-card { transition: background var(--kimi-duration-fast) var(--kimi-ease-out), color var(--kimi-duration-fast) var(--kimi-ease-out); }

@@ -92,6 +92,15 @@ export function findDeliveredPrompt(turns = [], beforeKeys = new Set(), options 
   return false
 }
 
+// Text to put back into the composer after undoing a turn (Kimi Code's undo
+// behaviour): the last user message of that turn, as shown in the transcript.
+export function withdrawnUserText(turn) {
+  if (!turn || typeof turn !== 'object') return ''
+  const rows = turnsToMessages([turn])
+  const user = rows.find(message => message.role === 'user' && String(message.content || '').trim())
+  return user ? String(user.content || '') : ''
+}
+
 export function turnsToMessages(turns = []) {
   const messages = []
   let seq = 0

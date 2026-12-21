@@ -21,6 +21,8 @@ import KimiInteractionCards from '../components/kimi/KimiInteractionCards.vue'
 import KimiWorkingIndicator from '../components/kimi/KimiWorkingIndicator.vue'
 import KimiStatusText from '../components/kimi/KimiStatusText.vue'
 import KimiSideChat from '../components/kimi/KimiSideChat.vue'
+import ChatEmojiPicker from '../components/kimi/ChatEmojiPicker.vue'
+import { parseWechatEmoji, wechatEmojiSrc } from '../utils/wechat-emoji.mjs'
 import 'katex/dist/katex.min.css'
 
 defineOptions({ name: 'AiChatView' })
@@ -329,7 +331,10 @@ const displayMessages = computed(() => dedupeUserMessages([
   ...mergeChatMessages([], liveMessages.value.map(message => ({ ...message, _chatOrigin: 'live' }))),
   ...pendingMessages.value.map(message => ({ ...message, _chatOrigin: 'pending' }))
 ]).filter(message => !(['assistant', 'reasoning'].includes(message.role) && isBlankContent(message.content))))
-const windowed = computed(() => selectMessageWindow(displayMessages.value, { budget: messageWindow.value, pinned: 0 }))
+const windowed = computed(() => {
+  const liveCount = liveMessages.value.length + pendingMessages.value.length
+  return selectMessageWindow(displayMessages.value, { budget: messageWindow.value, pinned: liveCount })
+})
 const windowedMessages = computed(() => windowed.value.messages)
 const hiddenMessageCount = computed(() => windowed.value.hiddenCount)
 const transcript = computed(() => buildChatTranscript(windowedMessages.value))
@@ -509,7 +514,7 @@ const fileChangesByItem = computed(() => {
 })
 const errorCard = computed(() => {
   const notice = kimi.errorNotice
-  if (!notice) return null
+  if (!notice || !liveSessionMatches.value) return null
   const meta = [notice.code, notice.status ? `HTTP ${notice.status}` : '', notice.requestId].filter(Boolean).join(' · ')
   return {
     title: notice.title || 'OpenCode 运行出错',
@@ -539,6 +544,56 @@ const jumpMarks = computed(() => transcript.value
     label: String(item.message.content || userSkills(item.message)[0]?.name || userFileAttachments(item.message)[0]?.name || '附件消息').replace(/\s+/g, ' ').slice(0, 60)
   })))
 const activeJumpSeq = ref(0)
+const jumpPanelOpen = ref(false)
+const jumpPanelRef = ref(null)
+const jumpHoverIndex = ref(-1)
+const jumpHoverSeq = ref(0)
+let jumpCloseTimer = 0
+const jumpFocusIndex = computed(() => {
+  if (jumpHoverSeq.value) {
+    const index = jumpMarks.value.findIndex(mark => mark.seq === jumpHoverSeq.value)
+    if (index >= 0) return index
+  }
+  return jumpHoverIndex.value
+})
+function jumpBarStyle(index) {
+  const focus = jumpFocusIndex.value
+  if (focus < 0) return undefined
+  const distance = Math.abs(index - focus)
+  if (distance > 3) return undefined
+  return { width: `${[22, 18, 15, 13][distance]}px` }
+}
+function scrollJumpItemIntoView(index) {
+  const panel = jumpPanelRef.value
+  if (!panel || index < 0) return
+  const item = panel.querySelectorAll('.bp-chat-jump-item')[index]
+  if (!item) return
+  const top = item.offsetTop
+  const bottom = top + item.offsetHeight
+  if (top < panel.scrollTop + 6) panel.scrollTop = Math.max(0, top - 8)
+  else if (bottom > panel.scrollTop + panel.clientHeight - 6) panel.scrollTop = bottom - panel.clientHeight + 8
+}
+function openJumpPanel() {
+  clearTimeout(jumpCloseTimer)
+  if (jumpPanelOpen.value) return
+  jumpPanelOpen.value = true
+  nextTick(() => {
+    const active = jumpMarks.value.findIndex(mark => mark.seq === activeJumpSeq.value)
+    scrollJumpItemIntoView(active >= 0 ? active : 0)
+  })
+}
+watch(jumpFocusIndex, index => {
+  if (!jumpPanelOpen.value || index < 0) return
+  nextTick(() => scrollJumpItemIntoView(index))
+})
+function scheduleCloseJumpPanel() {
+  clearTimeout(jumpCloseTimer)
+  jumpCloseTimer = window.setTimeout(() => {
+    jumpPanelOpen.value = false
+    jumpHoverIndex.value = -1
+    jumpHoverSeq.value = 0
+  }, 160)
+}
 const transcriptSwitch = ref(false)
 const listSwitch = ref(false)
 const listSwitchFrom = ref('right')
@@ -848,6 +903,7 @@ function canScrollBy(element, deltaY) {
 
 function onThreadWheel(event) {
   if (!event.deltaY || event.ctrlKey) return
+  jumpScrollLockUntil = 0
   cancelRestoreThreadPosition()
   const root = thread.value
   if (!root) return
@@ -866,12 +922,14 @@ function updateActiveJump() {
   const element = thread.value
   const marks = jumpMarks.value
   if (!element || !marks.length) return
+  if (Date.now() < jumpScrollLockUntil) return
+  const zoom = Number(chatZoom.value) || 1
   const top = element.getBoundingClientRect().top
   let current = marks[0].seq
   for (const mark of marks) {
     const target = element.querySelector(`[data-jump-seq="${mark.seq}"]`)
     if (!target) continue
-    if (target.getBoundingClientRect().top - top <= 80) current = mark.seq
+    if ((target.getBoundingClientRect().top - top) / zoom <= 80) current = mark.seq
     else break
   }
   activeJumpSeq.value = current
@@ -881,19 +939,35 @@ function prefersReducedMotion() {
   return Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 }
 
+let jumpScrollLockUntil = 0
 function jumpToSeq(seq) {
   const element = thread.value
   if (!element) return
   const target = element.querySelector(`[data-jump-seq="${seq}"]`)
   if (!target) return
-  const top = target.getBoundingClientRect().top - element.getBoundingClientRect().top + element.scrollTop - 16
-  element.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  const zoom = Number(chatZoom.value) || 1
+  const visualOffset = target.getBoundingClientRect().top - element.getBoundingClientRect().top
+  const top = visualOffset / zoom + element.scrollTop - 16
   activeJumpSeq.value = seq
+  jumpScrollLockUntil = Date.now() + (prefersReducedMotion() ? 0 : 700)
+  element.scrollTo({ top: Math.max(0, top), behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  if (prefersReducedMotion()) updateActiveJump()
 }
 
+const earlierLoading = ref(false)
 async function loadEarlierMessages() {
   const element = thread.value
   const before = element ? element.scrollHeight : 0
+  if (windowed.value.hiddenCount === 0 && kimi.hasOlderTurns && !earlierLoading.value) {
+    earlierLoading.value = true
+    try {
+      await kimi.loadOlderTurns(20)
+    } catch (failure) {
+      notice.value = errorMessage(failure)
+    } finally {
+      earlierLoading.value = false
+    }
+  }
   messageWindow.value += MESSAGE_WINDOW
   await nextTick()
   if (element) element.scrollTop += element.scrollHeight - before
@@ -1245,6 +1319,39 @@ function menuAllPinned() {
 function menuAllArchived() {
   return menuTargets().length > 0 && menuTargets().every(item => item.is_archived)
 }
+const emojiPicker = ref({ open: false, session: null, x: 8, y: 8 })
+const emojiSrcCache = new Map()
+function sessionEmojiSrc(session) {
+  const id = parseWechatEmoji(session?.emoji)
+  if (!id) return ''
+  if (!emojiSrcCache.has(id)) emojiSrcCache.set(id, wechatEmojiSrc(id))
+  return emojiSrcCache.get(id)
+}
+function openEmojiPicker(session) {
+  const rect = menuPopover.value?.getBoundingClientRect()
+  closeSessionMenu(false)
+  const width = 332
+  const height = Math.min(520, window.innerHeight - 16)
+  let x = rect ? rect.right + 8 : 16
+  if (x + width > window.innerWidth - 8) x = rect ? Math.max(8, rect.left - width - 8) : Math.max(8, window.innerWidth - width - 8)
+  const y = Math.max(8, Math.min(rect ? rect.top : 16, window.innerHeight - height - 8))
+  emojiPicker.value = { open: true, session, x: Math.round(x), y: Math.round(y) }
+}
+function closeEmojiPicker() {
+  emojiPicker.value = { open: false, session: null, x: 8, y: 8 }
+}
+function pickEmoji(value) {
+  const session = emojiPicker.value.session
+  closeEmojiPicker()
+  if (!session || !value) return
+  updateSessionsState([session], { emoji: value })
+}
+function removeEmoji() {
+  const session = emojiPicker.value.session
+  closeEmojiPicker()
+  if (!session) return
+  updateSessionsState([session], { emoji: '' })
+}
 async function openSessionMenu(session, event, trigger = null) {
   if (sessionMenu.value.visible && sessionMenu.value.session?.id === session.id) {
     closeSessionMenu()
@@ -1344,9 +1451,35 @@ function openKimiSettings() {
 function setChatMode() { return }
 function setCodexArchive() { return }
 
+const EMOJI_KEY = 'bongmaster-kimi-emoji'
+function emojiMap() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(EMOJI_KEY) || '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch { return {} }
+}
+function saveEmojiMap(map) {
+  try { localStorage.setItem(EMOJI_KEY, JSON.stringify(map)) } catch { /* ignore */ }
+}
+
 async function updateSessionsState(targets, changes) {
   const rows = targets.filter(Boolean)
   if (!rows.length || mutatingId.value) return
+  const emojiOnly = Object.keys(changes).length === 1 && Object.hasOwn(changes, 'emoji')
+  if (emojiOnly) {
+    const map = emojiMap()
+    const updated = new Map()
+    for (const row of rows) {
+      const value = String(changes.emoji || '')
+      updated.set(row.id, value)
+      if (value) map[row.id] = value
+      else delete map[row.id]
+    }
+    saveEmojiMap(map)
+    sessions.value = sessions.value.map(item => updated.has(item.id) ? { ...item, emoji: updated.get(item.id) } : item)
+    if (selected.value && updated.has(selected.value.id)) selected.value = { ...selected.value, emoji: updated.get(selected.value.id) }
+    return
+  }
   mutatingId.value = rows.length === 1 ? rows[0].id : 'batch'
   notice.value = ''
   try {
@@ -1445,6 +1578,7 @@ function togglePinSession(session) {
 }
 function toSessionRow(session) {
   const pins = pinnedSet()
+  const emojis = emojiMap()
   const updated = Date.parse(String(session.updated_at || '')) || Number(session.updated_at) || 0
   const created = Date.parse(String(session.created_at || '')) || Number(session.created_at) || 0
   const id = String(session.id || '')
@@ -1453,6 +1587,7 @@ function toSessionRow(session) {
     source: 'opencode',
     source_session_id: id,
     title: String(session.title || '未命名对话'),
+    emoji: String(emojis[id] || ''),
     cwd: String(session.cwd || session.workspace_root || ''),
     model: String(session.model || ''),
     agent_kind: 'main',
@@ -1825,11 +1960,18 @@ function canFork(session) {
 
 async function undoTurn() {
   if (busyNow.value) { notice.value = '正在运行中，无法撤回'; return }
+  const lastUser = [...transcript.value].reverse().find(item => item.type === 'user' && item.message)
+  const turnId = String(lastUser?.message?.metadata?.turnId || '')
   try {
-    await kimi.undo()
-    await loadSessions({ silent: true, select: false })
-    if (selectedId.value) await openSession(selectedId.value, true)
-    notice.value = '已撤回上一轮'
+    const result = await kimi.undo(turnId)
+    const restoredText = result?.restoredText || String(lastUser?.message?.content || '')
+    if (restoredText) {
+      await nextTick()
+      composerRef.value?.restoreText?.(restoredText)
+    }
+    showToast('已撤回上一轮，消息已放回输入框')
+    // 会话列表同步放到后台，不阻塞撤回反馈
+    loadSessions({ silent: true, select: false }).catch(() => {})
   } catch (failure) {
     notice.value = errorMessage(failure)
   }
@@ -2027,6 +2169,7 @@ onBeforeUnmount(() => {
   offKimiFrame?.()
   offKimiFrame = null
   kimi.closeSession()
+  clearTimeout(jumpCloseTimer)
   cancelAnimationFrame(scrollFrame)
   cancelAnimationFrame(jumpFrame)
 })
@@ -2103,10 +2246,11 @@ watch(transcriptRef, (element, previous) => {
 
       <section class="bp-chat-list-card" aria-label="对话列表">
         <div class="bp-chat-list" :class="{ 'has-multi-selection': selectedIds.length > 1, 'is-switching': listSwitch, 'from-left': listSwitchFrom === 'left' }">
-          <div v-for="group in groupedSessions" :key="group.id" class="bp-chat-group">
+          <div v-for="(group, groupIndex) in groupedSessions" :key="group.id" class="bp-chat-group">
+            <div v-if="groupIndex > 0 && !group.is_pinned && groupedSessions[groupIndex - 1].is_pinned" class="bp-chat-pin-sep" role="separator"><span>其他对话</span></div>
             <div class="bp-chat-row" :class="{ active: group.id === selectedId, pinned: group.is_pinned, selected: selectedIds.includes(group.id) }">
               <button type="button" class="bp-chat-card" :aria-current="group.id === selectedId ? 'true' : undefined" @click="selectSessionRow(group, $event)" @contextmenu.prevent="contextSessionRow(group, $event, $event.currentTarget)">
-                <strong :title="group.title"><span v-if="group.is_pinned" class="bp-chat-pin">置顶</span>{{ group.title }}</strong>
+                <strong :title="group.title"><img v-if="sessionEmojiSrc(group)" class="bp-chat-emoji" :src="sessionEmojiSrc(group)" alt="" aria-hidden="true"><span v-if="group.is_pinned" class="bp-chat-pin" role="img" title="置顶" aria-label="置顶"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.1 15.05A7.3 7.3 0 1 1 9.9 18.26L5.2 20.2Z"/><circle cx="10.2" cy="11" r=".95" fill="currentColor" stroke="none"/><circle cx="14.6" cy="11" r=".95" fill="currentColor" stroke="none"/></svg></span>{{ group.title }}</strong>
                 <span class="bp-chat-card-meta">
                   <time>{{ formatRelative(group.updated_at) }}</time>
                   <span v-if="liveState(group)?.key === 'running'" class="bp-chat-run-ring" title="运行中" aria-label="运行中"></span>
@@ -2138,7 +2282,7 @@ watch(transcriptRef, (element, previous) => {
         <button type="button" class="bm-btn bm-btn-primary" @click="openKimiSettings()">{{ kimi.status.connected ? '配置' : '启动本地服务' }}</button>
       </div>
       <header v-if="selected || draftMode" class="bp-chat-head">
-        <h2 :title="draftMode ? kimi.draft.cwd : (selectedDescription || selected.title)">{{ draftMode ? '新对话' : selected.title }}</h2>
+        <h2 :title="draftMode ? kimi.draft.cwd : (selectedDescription || selected.title)"><img v-if="!draftMode && sessionEmojiSrc(selected)" class="bp-chat-head-emoji" :src="sessionEmojiSrc(selected)" alt="" aria-hidden="true">{{ draftMode ? '新对话' : selected.title }}</h2>
         <span class="bp-chat-head-meta" :title="draftMode ? kimi.draft.cwd : (selectedDescription || selected?.cwd || '')">
           <span class="bp-chat-head-tag">{{ kimi.kernelLabel || 'OpenCode' }}</span>
           <span class="bp-chat-head-sep"></span>
@@ -2154,15 +2298,16 @@ watch(transcriptRef, (element, previous) => {
         <span>{{ notice }}</span>
         <button type="button" class="bp-chat-notice-close" aria-label="关闭提示" @click="notice = ''">×</button>
       </div>
-      <nav v-if="(selected || draftMode) && jumpMarks.length > 1" class="bp-chat-jumps" aria-label="快速跳转消息">
-        <button v-for="mark in jumpMarks" :key="mark.seq" type="button" class="bp-chat-jump" :class="{ active: mark.seq === activeJumpSeq }" :aria-label="mark.label || '跳转到消息'" @click="jumpToSeq(mark.seq)">
-          <span>{{ mark.label || '消息' }}</span>
-        </button>
+      <nav v-if="(selected || draftMode) && jumpMarks.length > 1" class="bp-chat-jumps" aria-label="快速跳转消息" @pointerenter="openJumpPanel" @pointerleave="scheduleCloseJumpPanel">
+        <button v-for="(mark, index) in jumpMarks" :key="mark.seq" type="button" class="bp-chat-jump" :class="{ active: mark.seq === activeJumpSeq, 'is-focus': jumpFocusIndex === index }" :style="jumpBarStyle(index)" :aria-label="mark.label || '跳转到消息'" @pointerenter="jumpHoverIndex = index; jumpHoverSeq = 0" @click="jumpToSeq(mark.seq)"></button>
+        <div v-if="jumpPanelOpen" ref="jumpPanelRef" class="bp-chat-jump-panel" role="menu" aria-label="跳转到消息" @wheel.stop @pointerenter="jumpHoverSeq = 0" @pointerleave="jumpHoverSeq = 0">
+          <button v-for="(mark, index) in jumpMarks" :key="`p-${mark.seq}`" type="button" role="menuitem" class="bp-chat-jump-item" :class="{ 'is-active': mark.seq === activeJumpSeq, 'is-preview': index === jumpFocusIndex }" :title="mark.label" @pointerenter="jumpHoverSeq = mark.seq" @click="jumpToSeq(mark.seq)">{{ mark.label || '消息' }}</button>
+        </div>
       </nav>
       <div ref="thread" class="bp-chat-thread" :class="{ 'is-switching': transcriptSwitch, 'from-left': threadSwitchFrom === 'left', 'is-scrolled': threadScrolled }" @scroll.passive="onThreadScroll" @wheel.passive="cancelRestoreThreadPosition" @pointerdown="cancelRestoreThreadPosition" @click="handleThreadClick" @copy="handleThreadCopy" @contextmenu.prevent="openThreadMenu">
         <div v-if="selected || draftMode" ref="transcriptRef" class="bp-chat-transcript">
-          <div v-if="hiddenMessageCount" class="bp-chat-load-earlier">
-            <button type="button" title="仅统计对话消息，不含思考过程与工具调用" @click="loadEarlierMessages">载入更早的消息 · 还有 {{ hiddenMessageCount }} 条</button>
+          <div v-if="hiddenMessageCount || kimi.hasOlderTurns" class="bp-chat-load-earlier">
+            <button type="button" title="仅统计对话消息，不含思考过程与工具调用" @click="loadEarlierMessages">{{ hiddenMessageCount ? `载入更早的消息 · 还有 ${hiddenMessageCount} 条` : (earlierLoading ? '正在载入…' : '载入更早的消息') }}</button>
           </div>
           <template v-for="item in transcript" :key="item.key">
             <article v-if="item.type === 'user'" class="bp-chat-msg bp-chat-user" :class="{ 'is-chip-only': !item.message.content && !item.message.metadata.images?.length }" :data-key="item.key" :data-jump-seq="item.message.seq">
@@ -2186,7 +2331,10 @@ watch(transcriptRef, (element, previous) => {
                   </div>
                   <div v-if="item.message.metadata.images?.length" class="bp-chat-attachments">
                     <template v-for="(image, index) in item.message.metadata.images" :key="imageKey(item.message, index)">
-                      <img v-if="image.src && !brokenImages[imageKey(item.message, index)]" :src="image.src" :alt="image.name" loading="lazy" @error="markImageBroken(item.message, index)" @click.stop="openImagePreview(image)" @contextmenu.prevent.stop="openImageMenu($event, image)">
+                      <span v-if="image.src && !brokenImages[imageKey(item.message, index)]" class="bp-chat-attachment">
+                        <img :src="image.src" :alt="image.name" loading="lazy" @error="markImageBroken(item.message, index)" @click.stop="openImagePreview(image)" @contextmenu.prevent.stop="openImageMenu($event, image)">
+                        <em class="bp-chat-attachment-index" :aria-label="`第 ${index + 1} 张图片`">{{ index + 1 }}</em>
+                      </span>
                       <span v-else class="bp-chat-attachment-fallback">{{ image.name }}</span>
                     </template>
                   </div>
@@ -2378,9 +2526,15 @@ watch(transcriptRef, (element, previous) => {
 
     <KimiSideChat v-if="kimi.sideVisible" @open-file="openDeliveredFile" @open-web="openWebPage" />
 
+    <ChatEmojiPicker v-if="emojiPicker.open" :x="emojiPicker.x" :y="emojiPicker.y" :current="emojiPicker.session?.emoji || ''" @pick="pickEmoji" @remove="removeEmoji" @close="closeEmojiPicker" />
+
     <div ref="menuPopover" popover="manual" class="bp-chat-menu bp-cmenu" role="menu" aria-label="对话操作" @keydown="onMenuKeydown">
       <template v-if="sessionMenu.session">
         <p v-if="menuTargetCount() > 1" class="bp-chat-menu-count">已选 {{ menuTargetCount() }} 个对话</p>
+        <button v-if="menuTargetCount() === 1" type="button" role="menuitem" :disabled="Boolean(mutatingId)" @click="openEmojiPicker(sessionMenu.session)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 13.6c.9 1.3 2.1 2 3.7 2s2.8-.7 3.7-2"/><circle cx="9" cy="9.8" r=".9" fill="currentColor" stroke="none"/><circle cx="15" cy="9.8" r=".9" fill="currentColor" stroke="none"/></svg>
+          设置 Emoji…
+        </button>
         <button v-if="menuTargetCount() === 1" type="button" role="menuitem" :disabled="Boolean(mutatingId)" @click="openRename(sessionMenu.session)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20h4l10-10-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/></svg>
           重命名
@@ -2578,7 +2732,12 @@ watch(transcriptRef, (element, previous) => {
 .bp-chat-row.active .bp-chat-card { color: var(--bm-text-primary); }
 .bp-chat-card strong { min-width: 0; overflow: hidden; color: #1d1d1f; font-size: 14.5px; font-weight: 600; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
 .bp-chat-row.active strong { color: var(--bm-text-primary); font-weight: 650; }
-.bp-chat-pin { display: inline-block; margin-right: 5px; padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--bm-text-primary) 8%, transparent); color: var(--bm-text-secondary); font-size: 9px; font-weight: 650; vertical-align: 1px; }
+.bp-chat-pin { display: inline-flex; align-items: center; margin-right: 4px; color: var(--bm-text-secondary); vertical-align: -3.5px; line-height: 1; }
+.bp-chat-pin svg { width: 14px; height: 14px; display: block; }
+.bp-chat-emoji { display: inline-block; width: 17px; height: 17px; margin-right: 5px; vertical-align: -3px; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.bp-chat-head-emoji { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -3.5px; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.bp-chat-pin-sep { display: flex; align-items: center; gap: 8px; margin: 7px 2px 4px; color: var(--bm-text-muted); font-size: 10.5px; line-height: 1.3; }
+.bp-chat-pin-sep::before, .bp-chat-pin-sep::after { content: ''; height: 1px; flex: 1; background: var(--bm-border-subtle); }
 .bp-chat-card-meta { display: inline-flex; align-items: center; gap: 5px; min-width: 0; color: var(--bm-text-muted); font: 10.5px var(--bm-font-data); }
 .bp-chat-card-meta time { flex: none; }
 .bp-chat-card-meta:has(.bp-chat-run-ring) time { display: none; }
@@ -3089,7 +3248,13 @@ watch(transcriptRef, (element, previous) => {
 .bp-chat-card { gap: 8px; min-height: 40px; padding: 7px 7px 7px 10px; border-radius: 11px; color: var(--ink-3); }
 .bp-chat-card strong, .bp-chat-row.active strong { min-width: 0; color: var(--ink-2); font-size: 13px; font-weight: 500; line-height: 1.45; }
 .bp-chat-row.active strong { color: var(--ink); }
-.bp-chat-pin { margin-right: 5px; padding: 1px 5px; border-radius: 5px; background: var(--surface-2); color: var(--ink-4); font-size: 9.5px; font-weight: 500; line-height: 15px; vertical-align: 1px; }
+.bp-chat-pin { display: inline-flex; align-items: center; margin-right: 4px; padding: 0; border-radius: 0; background: transparent; color: var(--ink-4); vertical-align: -4.2px; line-height: 1; }
+.bp-chat-row.active .bp-chat-pin { color: var(--ink-2); }
+.bp-chat-pin svg { width: 16.8px; height: 16.8px; display: block; }
+.bp-chat-emoji { display: inline-block; width: 17px; height: 17px; margin-right: 5px; vertical-align: -3px; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.bp-chat-head-emoji { display: inline-block; width: 18px; height: 18px; margin-right: 6px; vertical-align: -3.5px; object-fit: contain; pointer-events: none; user-select: none; -webkit-user-drag: none; }
+.bp-chat-pin-sep { display: flex; align-items: center; gap: 8px; margin: 7px 2px 4px; color: var(--ink-5); font-size: 10.5px; line-height: 1.3; }
+.bp-chat-pin-sep::before, .bp-chat-pin-sep::after { content: ''; height: 1px; flex: 1; background: var(--line-soft); }
 .bp-chat-card-meta { gap: 6px; color: var(--ink-5); font: 10.5px var(--font-mono); }
 .bp-chat-run-ring { width: 11px; height: 11px; background: conic-gradient(from 90deg, rgba(23, 24, 26, .12) 0 58%, rgba(23, 24, 26, .6) 58% 100%); }
 .bp-chat-failed { padding: 0 6px; border-radius: 999px; background: var(--ember-soft); color: var(--ember); font: 500 10px/16px var(--font-ui); }
@@ -3287,10 +3452,19 @@ watch(transcriptRef, (element, previous) => {
 /* Working row / latest pill / empty */
 .bp-kimi-working-row { padding: 2px 0 4px; }
 .bp-kimi-working-row.is-static { display: none; }
-.bp-chat-jumps { left: 6px; gap: 4px; }
-.bp-chat-jump { width: 12px; height: 3px; border-radius: 2px; background: rgba(23, 24, 26, .18); transition: width .14s ease, background .14s ease; }
-.bp-chat-jump:hover, .bp-chat-jump.active { width: 20px; background: var(--ink); }
-.bp-chat-jump span { border-radius: 7px; background: var(--ink); color: #fff; font-size: 10px; box-shadow: 0 6px 18px rgba(23, 24, 26, .18); }
+.bp-chat-jumps { left: 6px; gap: 4px; padding-right: 12px; }
+.bp-chat-jumps::before { content: ''; position: absolute; inset: -14px -16px -14px -10px; }
+.bp-chat-jump { position: relative; width: 12px; height: 3px; border-radius: 2px; background: rgba(23, 24, 26, .18); transition: width .2s cubic-bezier(.22, 1, .36, 1), background .18s ease; }
+.bp-chat-jump::after { content: ''; position: absolute; left: -8px; right: -8px; top: -3.5px; bottom: -3.5px; }
+.bp-chat-jump:hover, .bp-chat-jump.active, .bp-chat-jump.is-focus { width: 20px; background: var(--ink); }
+.bp-chat-jump span { display: none; }
+.bp-chat-jump-panel { position: absolute; left: 26px; top: 50%; z-index: 6; display: flex; flex-direction: column; gap: 1px; width: min(300px, calc(100vw - 80px)); max-height: min(320px, 46vh); padding: 8px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none !important; -ms-overflow-style: none; border: 1px solid var(--edge); border-radius: 16px; background: #fff; box-shadow: 0 14px 36px -10px rgba(23, 24, 26, .18), 0 2px 6px rgba(23, 24, 26, .05); transform: translateY(-50%); animation: bp-chat-menu-in .16s var(--ease-settle); }
+.bp-chat-jump-panel::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+.bp-chat-jump-item { flex: none; max-width: 100%; padding: 8px 12px; border: 0; border-radius: 9px; background: transparent; color: #6f737a; font-family: var(--font-ui); font-size: 12.5px; line-height: 1.35; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; transition: background .12s ease, color .12s ease; }
+.bp-chat-jump-item:hover, .bp-chat-jump-item.is-preview { background: rgba(23, 24, 26, .045); color: var(--ink); }
+.bp-chat-jump-item.is-active { background: var(--surface-2, #f2f2f0); color: #2f7cf6; font-weight: 500; }
+.bp-chat-attachment { position: relative; display: block; min-width: 0; }
+.bp-chat-attachment-index { position: absolute; right: 7px; bottom: 7px; display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: rgba(23, 24, 26, .72); color: #fff; font: 600 11.5px/1 var(--font-mono); font-style: normal; letter-spacing: 0; pointer-events: none; box-shadow: 0 2px 6px rgba(23, 24, 26, .25); }
 .bp-chat-latest { bottom: 126px; display: flex; align-items: center; gap: 5px; height: 30px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink-2); box-shadow: 0 8px 22px -10px rgba(23, 24, 26, .25), 0 1px 2px rgba(23, 24, 26, .03); font-size: 10.5px; font-weight: 500; transform: translateX(-50%); transition: background .14s, border-color .14s, color .14s, transform .2s var(--ease-spring); }
 .bp-chat-latest:hover { background: var(--surface); border-color: var(--edge-strong); color: var(--ink); }
 .bp-chat-latest:active { transform: translateX(-50%) scale(.95); }
@@ -3381,47 +3555,51 @@ watch(transcriptRef, (element, previous) => {
 .bp-chat :deep(.bp-kimi-option:hover) { background: var(--surface); }
 .bp-chat :deep(.bp-kimi-option.active) { border-color: rgba(23, 24, 26, .26); background: var(--surface); color: var(--ink); }
 
-/* Side chat skin */
-.bp-chat :deep(.bp-kimi-side) { border-left: 1px solid var(--edge); background: var(--surface); }
-.bp-chat :deep(.bp-kimi-side-head) { padding: 10px 12px 8px; border-bottom: 1px solid var(--line-soft); }
-.bp-chat :deep(.bp-kimi-side-head strong) { color: var(--ink); font-size: 12.5px; font-weight: 500; }
-.bp-chat :deep(.bp-kimi-side-head span) { color: var(--ink-5); font-size: 10px; }
+/* Side chat skin：与主对话卡片一致（白卡 + 15px 圆角 + 同套字号/气泡/胶囊输入框） */
+.bp-chat :deep(.bp-kimi-side) { border: 1px solid var(--edge); border-radius: 15px; background: #fff; box-shadow: 0 1px 2px rgba(23, 24, 26, .02); }
+.bp-chat :deep(.bp-kimi-side-head) { padding: 14px 14px 8px 16px; border-bottom: 0; }
+.bp-chat :deep(.bp-kimi-side-head strong) { color: var(--ink); font: 500 15px/1.2 var(--font-ui); letter-spacing: -.015em; }
+.bp-chat :deep(.bp-kimi-side-head > div > span) { color: var(--ink-5); font-size: 11px; }
 .bp-chat :deep(.bp-kimi-side-head .bp-kimi-side-run) { background: var(--ok-soft); color: var(--ok); font-weight: 500; }
-.bp-chat :deep(.bp-kimi-side-new), .bp-chat :deep(.bp-kimi-side-close) { width: 25px; height: 25px; border: 1px solid transparent; border-radius: 999px; color: var(--ink-4); }
-.bp-chat :deep(.bp-kimi-side-new:hover), .bp-chat :deep(.bp-kimi-side-close:hover) { background: #fff; border-color: var(--edge); color: var(--ink); }
-.bp-chat :deep(.bp-kimi-side-modelbar) { padding: 7px 12px; border-bottom: 1px solid var(--line-soft); color: var(--ink-5); font-size: 10px; }
-.bp-chat :deep(.bp-kimi-side-modelbar select) { height: 25px; padding: 0 7px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink-3); font-size: 10.5px; }
-.bp-chat :deep(.bp-kimi-side-msg.is-user p) { max-width: 88%; padding: 8px 11px; border: 1px solid rgba(23, 24, 26, .04); border-radius: 15px; background: #fff; color: var(--ink); font-size: 12px; line-height: 1.65; }
-.bp-chat :deep(.bp-kimi-side-msg.is-assistant .bp-kimi-side-markdown) { color: var(--ink); font-size: 12px; line-height: 1.7; }
-.bp-chat :deep(.bp-kimi-side-msg.is-assistant .bp-kimi-side-markdown code) { border-radius: 5px; background: var(--surface-2); font: 10.5px var(--font-mono); }
+.bp-chat :deep(.bp-kimi-side-new), .bp-chat :deep(.bp-kimi-side-close) { width: 26px; height: 26px; border: 1px solid transparent; border-radius: 999px; color: var(--ink-4); }
+.bp-chat :deep(.bp-kimi-side-new:hover), .bp-chat :deep(.bp-kimi-side-close:hover) { background: var(--surface); border-color: var(--edge); color: var(--ink); }
+.bp-chat :deep(.bp-kimi-side-modelbar) { padding: 2px 14px 10px 16px; border-bottom: 0; }
+.bp-chat :deep(.bp-side-pill) { height: 26px; background: var(--surface-2); color: var(--ink-3); }
+.bp-chat :deep(.bp-side-pill:hover) { background: var(--surface-3); }
+.bp-chat :deep(.bp-side-pill select) { height: 26px; padding: 0 4px 0 0; border: 0; border-radius: 0; background: transparent; color: var(--ink-2); font-size: 11.5px; font-weight: 500; }
+.bp-chat :deep(.bp-kimi-side-thread) { padding: 6px 16px 4px; }
+.bp-chat :deep(.bp-kimi-side-msg.is-user p) { max-width: 88%; padding: 9px 13px; border: 0; border-radius: 20px; corner-shape: superellipse(1.35); background: var(--bp-side-user-tint, var(--surface)); color: var(--ink); font-size: 14px; line-height: 1.68; }
+.bp-chat :deep(.bp-kimi-side-msg.is-assistant .bp-kimi-side-markdown) { color: var(--ink); font-family: var(--font-ui); font-size: 14px; line-height: 1.74; }
+.bp-chat :deep(.bp-kimi-side-msg.is-assistant .bp-kimi-side-markdown code) { border-radius: 5px; background: var(--surface-2); font: 12px var(--font-mono); }
 .bp-chat :deep(.bp-kimi-side-msg.is-assistant .bp-kimi-side-markdown a) { color: var(--ink-2); }
-.bp-chat :deep(.bp-side-row > summary), .bp-chat :deep(.bp-side-compaction > summary) { display: inline-flex; align-items: center; gap: 5px; height: 25px; padding: 0 9px; border-radius: 999px; background: #fff; border: 1px solid var(--edge); color: var(--ink-3); font-size: 10.5px; }
-.bp-chat :deep(.bp-side-row > summary:hover) { background: #fff; border-color: var(--edge-strong); color: var(--ink); }
-.bp-chat :deep(.bp-side-row-body) { margin: 6px 0; padding: 8px 10px; border: 1px solid var(--edge); border-radius: 10px; background: #fff; color: var(--ink-3); font-size: 11px; }
-.bp-chat :deep(.bp-side-filechanges) { border: 1px solid var(--edge); border-radius: 11px; background: #fff; }
-.bp-chat :deep(.bp-side-copy-all-btn) { width: 25px; height: 25px; border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink-4); opacity: 1; }
-.bp-chat :deep(.bp-side-copy-all-btn:hover) { background: #fff; border-color: var(--edge-strong); color: var(--ink); }
-.bp-chat :deep(.bp-kimi-side-composer) { margin: 0 8px 8px; padding: 7px 8px 7px 10px; border: 1px solid var(--edge); border-radius: 15px; background: #fff; corner-shape: initial; box-shadow: 0 2px 10px -4px rgba(23, 24, 26, .08), 0 1px 2px rgba(23, 24, 26, .03); }
-.bp-chat :deep(.bp-kimi-side-composer:focus-within) { border-color: rgba(23, 24, 26, .22); box-shadow: 0 4px 16px -6px rgba(23, 24, 26, .12), 0 0 0 3px rgba(23, 24, 26, .045); }
-.bp-chat :deep(.bp-kimi-side-composer textarea) { padding: 4px 2px 2px; color: var(--ink); font: 12px/1.55 var(--font-ui); }
+.bp-chat :deep(.bp-side-row > summary), .bp-chat :deep(.bp-side-compaction > summary) { display: flex; align-items: center; gap: 6px; height: auto; padding: 2px 1px; border: 0; border-radius: 0; background: transparent; color: var(--ink-3); font-size: 13px; }
+.bp-chat :deep(.bp-side-row > summary:hover) { background: transparent; color: var(--ink-2); }
+.bp-chat :deep(.bp-side-row-body) { margin: 5px 0 5px 4px; padding: 2px 0 2px 12px; border: 0; border-left: 1px solid var(--edge); border-radius: 0; background: transparent; color: var(--ink-3); font-size: 12.5px; }
+.bp-chat :deep(.bp-side-filechanges) { border: 1px solid var(--edge); border-radius: 10px; background: #fff; }
+.bp-chat :deep(.bp-side-copy-all-btn) { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--ink-5); opacity: .78; }
+.bp-chat :deep(.bp-side-copy-all-btn:hover) { background: var(--surface); border: 0; color: var(--ink); opacity: 1; }
+.bp-chat :deep(.bp-kimi-side-composer) { margin: 0 12px 12px; padding: 8px 10px 5px; border: 1px solid var(--edge); border-radius: 26px; corner-shape: superellipse(1.5); background: #fff; box-shadow: 0 5px 16px -4px rgba(23, 24, 26, .07); }
+.bp-chat :deep(.bp-kimi-side-composer:focus-within) { border-color: rgba(23, 24, 26, .22); box-shadow: 0 8px 22px -8px rgba(23, 24, 26, .14); }
+.bp-chat :deep(.bp-kimi-side-composer textarea) { padding: 6px 6px 4px; color: var(--ink); font: 14px/1.5 var(--font-ui); }
 .bp-chat :deep(.bp-kimi-side-composer textarea::placeholder) { color: var(--ink-5); }
-.bp-chat :deep(.bp-side-round) { width: 27px; height: 27px; background: var(--surface-2); color: var(--ink-5); }
-.bp-chat :deep(.bp-side-round.is-send:not(:disabled)) { background: var(--ink); color: #fff; }
-.bp-chat :deep(.bp-side-round.is-send:not(:disabled):hover) { background: #2e2f33; }
+.bp-chat :deep(.bp-side-round) { width: 32px; height: 32px; background: var(--surface-2); color: var(--ink-5); }
+.bp-chat :deep(.bp-side-round.is-send:not(:disabled)) { background: #1f1f1f; color: #fff; }
+.bp-chat :deep(.bp-side-round.is-send:not(:disabled):hover) { background: #3a3a3a; }
 .bp-chat :deep(.bp-side-round.is-stop) { background: var(--ember-soft); color: var(--ember); }
 .bp-chat :deep(.bp-side-round.is-stop:hover) { background: #f6e3da; }
-.bp-chat :deep(.bp-kimi-side-latest) { border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink-2); box-shadow: 0 8px 22px -10px rgba(23, 24, 26, .25); font-size: 10.5px; font-weight: 500; }
+.bp-chat :deep(.bp-kimi-side-latest) { border: 1px solid var(--edge); border-radius: 999px; background: #fff; color: var(--ink-2); box-shadow: 0 8px 22px -10px rgba(23, 24, 26, .25); font-size: 11px; font-weight: 500; }
 .bp-chat :deep(.bp-kimi-side-latest:hover) { background: var(--surface); color: var(--ink); }
 .bp-chat :deep(.bp-side-menu) { padding: 5px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; box-shadow: 0 14px 36px -10px rgba(23, 24, 26, .18), 0 2px 6px rgba(23, 24, 26, .05); }
-.bp-chat :deep(.bp-side-menu button) { padding: 6px 8px; border-radius: 8px; color: var(--ink-2); font-size: 11.5px; }
+.bp-chat :deep(.bp-side-menu button) { padding: 6px 8px; border-radius: 8px; color: var(--ink-2); font-size: 12px; }
 .bp-chat :deep(.bp-side-menu button:hover) { background: var(--surface); color: var(--ink); }
 .bp-chat :deep(.bp-side-bubble) { gap: 2px; padding: 4px; border: 1px solid var(--edge); border-radius: 999px; background: rgba(255, 255, 255, .96); box-shadow: 0 10px 28px -10px rgba(23, 24, 26, .25); backdrop-filter: blur(16px); }
-.bp-chat :deep(.bp-side-bubble button) { height: 26px; padding: 0 10px; border-radius: 999px; color: var(--ink-2); font: 500 11px var(--font-ui); }
+.bp-chat :deep(.bp-side-bubble button) { height: 28px; padding: 0 10px; border-radius: 999px; color: var(--ink-2); font: 500 12px var(--font-ui); }
 .bp-chat :deep(.bp-side-bubble button:hover) { background: var(--surface); color: var(--ink); }
 .bp-chat :deep(.bp-kimi-side-history) { padding: 5px; border: 1px solid var(--edge); border-radius: 12px; background: #fff; box-shadow: 0 14px 36px -10px rgba(23, 24, 26, .18), 0 2px 6px rgba(23, 24, 26, .05); }
 .bp-chat :deep(.bp-kimi-side-history-row) { border-radius: 8px; }
 .bp-chat :deep(.bp-kimi-side-history-row:hover) { background: var(--surface); }
 .bp-chat :deep(.bp-kimi-side-history-row.active) { background: var(--surface-2); }
+.bp-chat :deep(.bp-kimi-side-empty) { color: var(--ink-5); font-size: 12.5px; }
 
 /* Composer context dialog + settings skin */
 .bp-chat :deep(.bp-ctx-pop) { border: 1px solid var(--edge); border-radius: 15px; background: #fff; box-shadow: 0 14px 36px -10px rgba(23, 24, 26, .2), 0 2px 6px rgba(23, 24, 26, .05); }
@@ -3454,6 +3632,11 @@ watch(transcriptRef, (element, previous) => {
 .bp-chat :deep(.bp-kimi-settings .bm-btn:hover:not(:disabled)) { background: var(--surface); border-color: var(--edge-strong); color: var(--ink); }
 .bp-chat :deep(.bp-kimi-settings .bm-btn-primary) { border-color: var(--ink); background: var(--ink); color: #fff; }
 .bp-chat :deep(.bp-kimi-settings .bm-btn-primary:hover:not(:disabled)) { background: #2e2f33; border-color: #2e2f33; }
+
+/* ── AI 对话：隐藏侧边与底部滚动条滑轨（仍可滚动） ── */
+.bp-chat, .bp-chat * { scrollbar-width: none; -ms-overflow-style: none; }
+.bp-chat ::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.bp-chat-thread { scrollbar-gutter: auto; }
 
 @media (max-width: 1100px) {
   .bp-chat-head-meta { max-width: 200px; }

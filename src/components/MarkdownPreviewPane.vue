@@ -1,6 +1,7 @@
 <template>
   <aside class="markdown-preview-pane">
     <div ref="previewRef" class="markdown-preview-scroll">
+      <slot name="preview-header"></slot>
       <div v-if="!editable && !content.trim()" class="markdown-preview-empty">{{ emptyText }}</div>
       <div
         v-else

@@ -45,6 +45,12 @@ function modelKey(ref) {
   return id ? `${provider}/${id}` : ''
 }
 
+// OpenCode 用 variant: 'default' 表示「不指定档位」，这里统一归一成空字符串，展示层再回退到模型默认档位。
+function variantOf(model) {
+  const value = String(model?.variant || '')
+  return value === 'default' ? '' : value
+}
+
 function errorText(payload, status) {
   if (!payload) return `OpenCode 请求失败（HTTP ${status}）`
   if (typeof payload === 'string') return payload
@@ -237,6 +243,19 @@ function permissionsForMode(value) {
   return []
 }
 
+function sideChatPermissions() {
+  return [
+    { action: '*', resource: '*', effect: 'deny' },
+    { action: 'read', resource: '*', effect: 'allow' },
+    { action: 'glob', resource: '*', effect: 'allow' },
+    { action: 'grep', resource: '*', effect: 'allow' },
+    { action: 'question', resource: '*', effect: 'allow' },
+    { action: 'skill', resource: '*', effect: 'allow' },
+    { action: 'webfetch', resource: '*', effect: 'allow' },
+    { action: 'websearch', resource: '*', effect: 'allow' }
+  ]
+}
+
 function bytesToDataUrl(name, mediaType, buffer) {
   const type = mediaTypeOf(name, mediaType)
   return `data:${type};base64,${buffer.toString('base64')}`
@@ -333,6 +352,19 @@ class OpenCodeKernelService {
     const rules = permissionsForMode(mode)
     await this.request('PATCH', `/api/session/${encodeURIComponent(id)}`, { body: { permissions: rules } })
     this.permissionSynced.add(id)
+  }
+
+  async applySidePermissions(sessionId) {
+    const id = String(sessionId || '')
+    if (!id || this.permissionSynced.has(id)) return
+    this.permissionSynced.add(id)
+    try {
+      await this.request('PATCH', `/api/session/${encodeURIComponent(id)}`, { body: { permissions: sideChatPermissions() } })
+      this.setPermissionMode(id, 'auto')
+    } catch (failure) {
+      this.permissionSynced.delete(id)
+      throw failure
+    }
   }
 
   async autoApprovePendingPermissions(sessionId) {
@@ -1358,7 +1390,7 @@ class OpenCodeKernelService {
           status: 'running',
           agent: String(data.agent || ''),
           model: modelKey(data.model),
-          thinking: String(data.model?.variant || ''),
+          thinking: variantOf(data.model),
           permission_mode: this.permissionModeOf(sessionId),
           plan_mode: String(data.agent || '') === 'plan',
           session_id: sessionId
@@ -1568,7 +1600,7 @@ class OpenCodeKernelService {
       case 'session.compaction.failed': {
         const live = this.live.get(String(sessionId || ''))
         this.emitFor(sessionId, { type: 'agent', status: live?.executing ? 'running' : 'idle', compacting: false, session_id: sessionId })
-        this.emitTurnsRefresh(sessionId).catch(() => {})
+        this.emitTurnsRefresh(sessionId, { pageSize: 12 }).catch(() => {})
         return
       }
       case 'shell.created': {
@@ -1722,9 +1754,9 @@ class OpenCodeKernelService {
     })
   }
 
-  async emitTurnsRefresh(sessionId) {
+  async emitTurnsRefresh(sessionId, options = {}) {
     try {
-      const data = await this.getTurns(sessionId, { agentId: 'main' })
+      const data = await this.getTurns(sessionId, { agentId: 'main', ...options })
       this.emitFor(sessionId, { type: 'turns', turn_id: '', turns: data.turns || [] })
     } catch { /* ignore */ }
   }
@@ -1806,6 +1838,31 @@ class OpenCodeKernelService {
     }
   }
 
+  mapModelRow(model, names = new Map(), providerNames = new Map()) {
+    const providerID = String(model.providerID || 'opencode')
+    const variants = Array.isArray(model.variants) ? model.variants.map(item => String(item.id || '')).filter(Boolean) : []
+    const defaultVariant = String(model.experimental?.defaultVariant || '')
+    return {
+      model: `${providerID}/${model.modelID}`,
+      display_name: String(model.name || model.modelID),
+      provider: providerID,
+      provider_name: providerNames.get(providerID) || names.get(providerID) || providerID,
+      max_context_size: Number(model.limit?.context) || 0,
+      support_efforts: variants,
+      default_effort: defaultVariant && variants.includes(defaultVariant) ? defaultVariant : '',
+      capabilities: model.capabilities || null
+    }
+  }
+
+  async providerNameMap() {
+    const map = new Map()
+    try {
+      const providers = await this.listProviders()
+      for (const item of providers) map.set(String(item.id), String(item.display_name || item.name || item.id))
+    } catch { /* ignore */ }
+    return map
+  }
+
   async listModels() {
     let rows = []
     for (let attempt = 0; attempt < 6; attempt += 1) {
@@ -1817,32 +1874,28 @@ class OpenCodeKernelService {
       await new Promise(resolve => setTimeout(resolve, 500))
     }
     const names = await this.loadIntegrationNames()
-    const providerNames = new Map()
-    try {
-      const providers = await this.listProviders()
-      for (const item of providers) providerNames.set(String(item.id), String(item.display_name || item.name || item.id))
-    } catch { /* ignore */ }
+    const providerNames = await this.providerNameMap()
     const mapped = []
     const seen = new Set()
     for (const model of rows) {
       if (!model || !model.modelID) continue
-      const providerID = String(model.providerID || 'opencode')
-      const key = `${providerID}/${model.modelID}`
-      if (seen.has(key)) continue
-      seen.add(key)
-      const variants = Array.isArray(model.variants) ? model.variants.map(item => String(item.id || '')).filter(Boolean) : []
-      mapped.push({
-        model: key,
-        display_name: String(model.name || model.modelID),
-        provider: providerID,
-        provider_name: providerNames.get(providerID) || names.get(providerID) || providerID,
-        max_context_size: Number(model.limit?.context) || 0,
-        support_efforts: variants,
-        default_effort: '',
-        capabilities: model.capabilities || null
-      })
+      const row = this.mapModelRow(model, names, providerNames)
+      if (seen.has(row.model)) continue
+      seen.add(row.model)
+      mapped.push(row)
     }
     return mapped
+  }
+
+  // 内核默认模型（/api/model/default）：新建对话未指定模型时 OpenCode 实际采用的模型及其默认档位。
+  async defaultModel() {
+    try {
+      const row = await this.apiData('GET', '/api/model/default', { timeout: 12000 })
+      if (!row?.modelID) return null
+      const names = await this.loadIntegrationNames()
+      const providerNames = await this.providerNameMap()
+      return this.mapModelRow(row, names, providerNames)
+    } catch { return null }
   }
 
   async listProviders() {
@@ -1872,7 +1925,7 @@ class OpenCodeKernelService {
   async listIntegrations() {
     const data = await this.apiData('GET', '/api/integration', { timeout: 15000 })
     const rows = Array.isArray(data) ? data : []
-    const preferred = new Set(['deepseek', 'moonshotai', 'openai', 'anthropic', 'google', 'openrouter', 'zai', 'minimax', 'alibaba', 'stepfun', 'xai', 'opencode'])
+    const preferred = new Set(['deepseek', 'kimi-code-plan-global', 'kimi-code-plan-cn', 'moonshotai', 'openai', 'anthropic', 'google', 'openrouter', 'zai', 'minimax', 'alibaba', 'stepfun', 'xai', 'opencode'])
     return rows
       .filter(item => item && item.id)
       .map(item => ({
@@ -1901,6 +1954,45 @@ class OpenCodeKernelService {
     return { ok: true }
   }
 
+  async connectIntegrationOAuth(integrationID, methodID, options = {}) {
+    if (!integrationID) throw new OpenCodeApiError('缺少 Provider 标识')
+    const method = String(methodID || '').trim()
+    if (!method) throw new OpenCodeApiError('缺少 OAuth 登录方式')
+    const attempt = await this.apiData('POST', `/api/integration/${encodeURIComponent(integrationID)}/connect/oauth`, {
+      body: { methodID: method, ...(options.label ? { label: options.label } : {}) },
+      timeout: 30000
+    })
+    this.integrationCache = null
+    if (!attempt || !attempt.attemptID) throw new OpenCodeApiError('OpenCode 没有返回授权信息')
+    return attempt
+  }
+
+  async oauthAttemptStatus(integrationID, attemptID) {
+    if (!integrationID || !attemptID) throw new OpenCodeApiError('缺少授权信息')
+    return this.apiData('GET', `/api/integration/${encodeURIComponent(integrationID)}/connect/oauth/${encodeURIComponent(attemptID)}`, { timeout: 10000 })
+  }
+
+  async completeIntegrationOAuth(integrationID, attemptID, code) {
+    if (!integrationID || !attemptID) throw new OpenCodeApiError('缺少授权信息')
+    const value = String(code || '').trim()
+    if (!value) throw new OpenCodeApiError('请填写授权码或回调地址')
+    await this.request('POST', `/api/integration/${encodeURIComponent(integrationID)}/connect/oauth/${encodeURIComponent(attemptID)}/complete`, {
+      body: { code: value },
+      timeout: 30000
+    })
+    this.integrationCache = null
+    return { ok: true }
+  }
+
+  async cancelIntegrationOAuth(integrationID, attemptID) {
+    if (!integrationID || !attemptID) return { ok: true }
+    try {
+      await this.request('DELETE', `/api/integration/${encodeURIComponent(integrationID)}/connect/oauth/${encodeURIComponent(attemptID)}`, { timeout: 10000 })
+    } catch { /* 授权已结束或已过期时取消失败可忽略 */ }
+    this.integrationCache = null
+    return { ok: true }
+  }
+
   async removeCredential(id) {
     if (!id) throw new OpenCodeApiError('缺少凭据 id')
     await this.request('DELETE', `/api/credential/${encodeURIComponent(id)}`)
@@ -1922,6 +2014,17 @@ class OpenCodeKernelService {
     return url
   }
 
+  normalizeCustomProviderEfforts(input) {
+    const source = Array.isArray(input) ? input : String(input || '').split(/[,，\s]+/)
+    const values = []
+    for (const raw of source) {
+      const value = String(raw || '').trim().toLowerCase()
+      if (!value || !/^[a-z0-9][a-z0-9._-]*$/.test(value) || values.includes(value)) continue
+      values.push(value)
+    }
+    return values
+  }
+
   parseCustomProviderModels(input) {
     const rows = []
     const seen = new Set()
@@ -1931,38 +2034,47 @@ class OpenCodeKernelService {
     for (const raw of source) {
       let id = ''
       let name = ''
-      let context = 128000
+      let context = 256000
+      let efforts = []
       if (raw && typeof raw === 'object') {
         id = String(raw.id || raw.model || '').trim()
         name = String(raw.name || raw.display_name || id).trim()
-        context = Number(raw.context || raw.max_context_size) || 128000
+        context = Number(raw.context || raw.max_context_size) || 256000
+        efforts = this.normalizeCustomProviderEfforts(raw.efforts)
       } else {
         const [idPart, namePart, contextPart] = String(raw || '').split('|').map(part => part.trim())
         id = idPart || ''
         name = namePart || id
-        context = Number(contextPart) || 128000
+        context = Number(contextPart) || 256000
       }
       if (!id || seen.has(id)) continue
       seen.add(id)
-      rows.push({ id, name: name || id, context: Math.max(1024, context) })
+      rows.push({ id, name: name || id, context: Math.max(1024, context), efforts })
     }
     return rows
   }
 
   customProviderProtocol(input) {
     const value = String(input || '').trim()
-    if (value === 'openai_responses') return 'openai_responses'
-    return 'openai_chat'
+    return ['openai_chat', 'openai_responses', 'openai', 'openai_chat_native', 'deepseek'].includes(value) ? value : 'openai_chat'
   }
 
   customProviderPackage(protocol) {
-    return protocol === 'openai_responses'
-      ? '@opencode/ai/providers/openai-compatible-responses'
-      : '@opencode/ai/providers/openai-compatible'
+    if (protocol === 'openai_responses') return '@opencode/ai/providers/openai-compatible-responses'
+    if (protocol === 'openai') return '@opencode/ai/providers/openai'
+    if (protocol === 'openai_chat_native') return '@opencode/ai/providers/openai/chat'
+    if (protocol === 'deepseek') return '@opencode/ai/providers/deepseek'
+    return '@opencode/ai/providers/openai-compatible'
   }
 
   protocolOfPackage(pkg) {
-    return /openai-compatible-responses/i.test(String(pkg || '')) ? 'openai_responses' : 'openai_chat'
+    const value = String(pkg || '')
+    if (/openai-compatible[-/]?responses/i.test(value)) return 'openai_responses'
+    if (/openai-compatible/i.test(value)) return 'openai_chat'
+    if (/\/openai\/chat$/i.test(value)) return 'openai_chat_native'
+    if (/\/openai(?:\/responses)?$/i.test(value)) return 'openai'
+    if (/\/deepseek(?:\/|$)/i.test(value)) return 'deepseek'
+    return 'openai_chat'
   }
 
   listCustomProviders() {
@@ -1979,12 +2091,19 @@ class OpenCodeKernelService {
           baseURL: String(value.settings?.baseURL || ''),
           hasApiKey: Boolean(value.settings?.apiKey),
           attachments: value.settings?.attachments !== false,
-          models: Object.entries(models).map(([modelId, model]) => ({
-            id: modelId,
-            name: String(model?.name || modelId),
-            context: Number(model?.limit?.context) || 128000,
-            input: Array.isArray(model?.capabilities?.input) ? model.capabilities.input.map(String) : ['text']
-          }))
+          models: Object.entries(models).map(([modelId, model]) => {
+            const reasoning = model?.capabilities?.reasoning
+            const efforts = reasoning?.supported === false
+              ? []
+              : this.normalizeCustomProviderEfforts(reasoning?.effort || (Array.isArray(model?.variants) ? model.variants.map(item => item?.id) : []))
+            return {
+              id: modelId,
+              name: String(model?.name || modelId),
+              context: Number(model?.limit?.context) || 256000,
+              efforts,
+              input: Array.isArray(model?.capabilities?.input) ? model.capabilities.input.map(String) : ['text']
+            }
+          })
         }
       })
   }
@@ -2014,9 +2133,11 @@ class OpenCodeKernelService {
     settings.attachments = allowAttachments
     const modelMap = {}
     for (const model of models) {
+      const capabilities = { tools: true, input: allowAttachments ? ['text', 'image', 'pdf'] : ['text'], output: ['text'] }
+      if (model.efforts?.length) capabilities.reasoning = { supported: true, effort: model.efforts }
       modelMap[model.id] = {
         name: model.name || model.id,
-        capabilities: { tools: true, input: allowAttachments ? ['text', 'image', 'pdf'] : ['text'], output: ['text'] },
+        capabilities,
         limit: { context: model.context, output: Math.min(16000, model.context) }
       }
     }
@@ -2037,7 +2158,7 @@ class OpenCodeKernelService {
         baseURL,
         hasApiKey: Boolean(settings.apiKey),
         attachments: allowAttachments,
-        models: models.map(model => ({ id: model.id, name: model.name, context: model.context, input: allowAttachments ? ['text', 'image', 'pdf'] : ['text'] }))
+        models: models.map(model => ({ id: model.id, name: model.name, context: model.context, efforts: model.efforts || [], input: allowAttachments ? ['text', 'image', 'pdf'] : ['text'] }))
       }
     }
   }
@@ -2111,7 +2232,7 @@ class OpenCodeKernelService {
     const id = String(session.id || '')
     const cwd = session.location?.directory || session.cwd || session.workspace_root || ''
     const model = modelKey(session.model)
-    const thinking = String(session.model?.variant || '')
+    const thinking = variantOf(session.model)
     // OpenCode 的 time.busy/time.idle 在进程被杀或中断后可能停在 busy，状态以本进程观察到的执行事件为准。
     const busy = Boolean(this.live.get(id)?.executing)
     const outcome = String(session.outcome || '')
@@ -2214,12 +2335,14 @@ class OpenCodeKernelService {
   async pickDefaultModel() {
     const rows = await this.apiData('GET', '/api/model', { timeout: 12000 }).catch(() => [])
     const list = Array.isArray(rows) ? rows : []
+    try {
+      const fallback = await this.apiData('GET', '/api/model/default', { timeout: 8000 })
+      if (fallback?.modelID && fallback?.providerID && fallback.providerID !== 'opencode') {
+        return { providerID: fallback.providerID, id: fallback.modelID }
+      }
+    } catch { /* ignore */ }
     const preferred = list.find(model => model?.modelID && model?.providerID && model.providerID !== 'opencode' && model.enabled !== false)
     if (preferred) return { providerID: preferred.providerID, id: preferred.modelID }
-    try {
-      const fallback = await this.apiData('GET', '/api/model/default')
-      if (fallback?.modelID && fallback?.providerID) return { providerID: fallback.providerID, id: fallback.modelID }
-    } catch { /* ignore */ }
     const first = list.find(model => model?.modelID && model?.providerID)
     return first ? { providerID: first.providerID, id: first.modelID } : null
   }
@@ -2342,6 +2465,34 @@ class OpenCodeKernelService {
     return items
   }
 
+  // 只取最近 maxTurns 个完整回合（从最新往前翻页，遇到更早的一条 user 消息即停）。
+  // 大对话（1.4 万条消息 ~40MB）订阅时全量拉取会阻塞主进程和渲染进程 1s 以上，初始只发尾部。
+  async fetchMessagesTail(sessionId, maxTurns = 12, maxMessages = 2400) {
+    const items = []
+    let cursor = ''
+    for (let page = 0; page < 100; page += 1) {
+      const query = cursor ? { limit: 200, cursor } : { order: 'desc', limit: 200 }
+      const payload = await this.request('GET', `/api/session/${encodeURIComponent(sessionId)}/message`, { query, timeout: 20000 })
+      const batch = Array.isArray(payload?.data) ? payload.data : []
+      let cut = items.length + batch.length > maxMessages ? Math.max(0, maxMessages - items.length) : -1
+      let users = 0
+      for (let index = 0; index < batch.length && (cut < 0 || index < cut); index += 1) {
+        if (batch[index]?.type !== 'user') continue
+        users += 1
+        if (users > maxTurns) { cut = index; break }
+      }
+      if (cut >= 0) {
+        items.push(...batch.slice(0, cut))
+        break
+      }
+      items.push(...batch)
+      cursor = payload?.cursor?.next || ''
+      if (!cursor) break
+    }
+    items.reverse()
+    return items
+  }
+
   async ensureCachedMedia(fileId, base64, mime, name) {
     const key = String(fileId)
     if (this.mediaFiles.has(key)) return this.mediaFiles.get(key)
@@ -2436,23 +2587,28 @@ class OpenCodeKernelService {
         const turn = ensureTurn(message)
         const created = Number(message.time?.created) || turn.started_at || Date.now()
         const content = Array.isArray(message.content) ? message.content : []
-        content.forEach((part, index) => {
+        // 实时事件里的 item_id 用同类型序号（text/reasoning 各自从 0 计数），历史转换必须用同一套编号，
+        // 否则订阅中途刷新时同一段话会以 index 编号和 ordinal 编号各出现一次（重复语句）。
+        const typeOrdinals = { text: 0, reasoning: 0 }
+        content.forEach(part => {
           if (!part) return
           if (part.type === 'text') {
+            const ordinal = typeOrdinals.text++
             if (!String(part.text || '').trim()) return
             turn.items.push({
-              item_id: `${message.id}:text:${index}`,
+              item_id: `${message.id}:text:${ordinal}`,
               type: 'assistant_message',
               text: String(part.text || ''),
               created_at: created,
               step_index: 0
             })
           } else if (part.type === 'reasoning') {
+            const ordinal = typeOrdinals.reasoning++
             if (!String(part.text || '').trim()) return
             const start = Number(part.time?.created) || created
             const end = Number(part.time?.completed) || Number(message.time?.completed) || 0
             turn.items.push({
-              item_id: `${message.id}:reasoning:${index}`,
+              item_id: `${message.id}:reasoning:${ordinal}`,
               type: 'reasoning',
               text: String(part.text || ''),
               started_at: start,
@@ -2547,11 +2703,18 @@ class OpenCodeKernelService {
     return turns
   }
 
+  // pageSize / tail：只取最近 N 个回合（尾部的 ordinal 从 1 重新编号，只用于排序；
+  // 历史/实时消息去重按 metadata.turnId，不依赖 ordinal）。不传则保持全量。
   async getTurns(sessionId, options = {}) {
     const target = this.resolveTarget(sessionId, options.agentId)
-    const messages = await this.fetchMessages(target)
+    const limit = Number(options.pageSize)
+    const tail = options.tail === true || (Number.isInteger(limit) && limit > 0)
+    const messages = tail
+      ? await this.fetchMessagesTail(target, Number.isInteger(limit) && limit > 0 ? Math.min(limit, 100) : 12)
+      : await this.fetchMessages(target)
     let turns = await this.convertMessagesToTurns(messages, { sessionId: target })
-    if (Number.isInteger(options.beforeOrdinal)) {
+    if (tail && turns.length && !(turns[0].items || []).some(item => item.type === 'user_message')) turns = turns.slice(1)
+    if (!tail && Number.isInteger(options.beforeOrdinal)) {
       turns = turns.filter(turn => Number(turn.ordinal) < Number(options.beforeOrdinal))
     }
     return { turns }
@@ -2887,16 +3050,24 @@ class OpenCodeKernelService {
     const target = this.resolveTarget(sessionId, agentId)
     const live = this.live.get(target)
     if (live?.executing) live.interruptedRequested = true
+    let result = null
     try {
-      await this.request('POST', `/api/session/${encodeURIComponent(target)}/interrupt`, { query: { resume: 'false' } }).catch(async () => {
-        await this.request('POST', `/api/session/${encodeURIComponent(target)}/interrupt`, { body: { resume: false } })
+      result = await this.request('POST', `/api/session/${encodeURIComponent(target)}/interrupt`, { query: { resume: 'false' } }).catch(async () => {
+        return this.request('POST', `/api/session/${encodeURIComponent(target)}/interrupt`, { body: { resume: false } })
       })
     } catch (failure) {
       if (live) live.interruptedRequested = false
       throw failure
     }
+    if (result?.interrupted === false) {
+      if (live) live.interruptedRequested = false
+    }
     await this.clearQueuedPrompts(target).catch(() => {})
-    return { ok: true }
+    if (result?.interrupted === false) {
+      if (live?.executing) this.finishExecution(target, 'interrupted', Date.now())
+      else this.emitFor(target, { type: 'agent', status: 'idle', compacting: false, session_id: target })
+    }
+    return { ok: true, interrupted: result?.interrupted !== false }
   }
 
   async continueSession(sessionId) {
@@ -2921,18 +3092,13 @@ class OpenCodeKernelService {
         if (parent.thinking) body.model.variant = String(parent.thinking)
       }
     }
-    const mode = this.permissionModeOf(sessionId)
-    if (mode) {
-      const rules = permissionsForMode(mode)
-      if (rules.length) body.permissions = rules
-    }
+    // 侧边聊天只读：不继承主会话的权限模式，避免在旁支提问里修改项目文件。
+    body.permissions = sideChatPermissions()
     const data = await this.apiData('POST', '/api/session', { body, timeout: 30000 })
     if (!data?.id) throw new OpenCodeApiError('OpenCode 没有返回侧边会话')
     this.sideParents.set(String(data.id), String(sessionId))
-    if (mode) {
-      this.setPermissionMode(String(data.id), mode)
-      if (body.permissions) this.permissionSynced.add(String(data.id))
-    }
+    this.setPermissionMode(String(data.id), 'auto')
+    this.permissionSynced.add(String(data.id))
     return { agent_id: String(data.id), session_id: String(data.id) }
   }
 
@@ -3280,6 +3446,9 @@ class OpenCodeKernelService {
     }
     this.subscriptions.set(parent, existing)
     this.startEvents()
+    for (const id of existing) {
+      if (id !== 'main' && id.startsWith('ses_')) this.applySidePermissions(id).catch(() => {})
+    }
     const mode = this.permissionModeOf(parent)
     if (mode && !this.permissionSynced.has(parent)) {
       this.permissionSynced.add(parent)
@@ -3292,8 +3461,23 @@ class OpenCodeKernelService {
   async emitInitialState(sessionId, agentIds) {
     for (const agentId of agentIds) {
       try {
-        const data = await this.getTurns(sessionId, { agentId })
+        const data = await this.getTurns(sessionId, { agentId: agentId === 'main' ? 'main' : agentId, pageSize: 12 })
         this.emitFor(sessionId, { type: 'turns', turn_id: '', turns: data.turns || [], ...(agentId !== 'main' ? { agent_id: agentId } : {}) })
+        if (agentId !== 'main') {
+          const side = await this.getSession(agentId).catch(() => null)
+          const running = Boolean(this.live.get(agentId)?.executing) || data.turns?.at(-1)?.status === 'running'
+          this.emitFor(sessionId, {
+            type: 'agent',
+            agent_id: agentId,
+            status: running ? 'running' : 'idle',
+            model: side?.model || '',
+            thinking: side?.thinking || '',
+            permission_mode: this.permissionModeOf(agentId),
+            plan_mode: false,
+            compacting: false,
+            session_id: agentId
+          })
+        }
         if (agentId === 'main') {
           this.emitFor(sessionId, { type: 'todo', items: latestTodosFromTurns(data.turns || []), session_id: sessionId })
           try {

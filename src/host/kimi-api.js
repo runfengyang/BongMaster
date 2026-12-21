@@ -202,6 +202,12 @@ export const kimiApi = {
     const rows = await invoke('kimi.models', [])
     return Array.isArray(rows) ? rows : []
   },
+  async defaultModel() {
+    return invoke('kimi.defaultModel', [])
+  },
+  async saveConversationText(name, content) {
+    return invoke('kimi.saveText', [name, content])
+  },
   async providers() {
     const rows = await invoke('kimi.providers', [])
     return Array.isArray(rows) ? rows : []

@@ -3,10 +3,35 @@
     <!-- Two-column layout like Apple Notes -->
     <div class="notepad-container">
       <!-- Left Sidebar - Note List -->
-      <div class="notepad-sidebar" :style="{ width: sidebarWidth + 'px' }">
-        <div class="sidebar-header">
-          <h2 class="bm-tab-title">便签</h2>
-          <div class="sidebar-header-actions">
+      <div class="notepad-sidebar" :class="{ 'is-mode-switching': sidebarSwitchingMode }" :style="{ width: sidebarWidth + 'px' }">
+        <div class="sidebar-topbar">
+          <div class="archive-switch" role="tablist" aria-label="便签归档视图">
+            <span class="archive-switch-thumb" aria-hidden="true"></span>
+            <button
+              type="button"
+              class="archive-switch-btn"
+              :class="{ active: noteArchiveMode === 'active' }"
+              @click="setNoteArchiveMode('active')"
+              title="当前便签"
+            >
+              <i class="fas fa-note-sticky"></i>
+              <span>当前</span>
+              <strong>{{ activeNoteCount }}</strong>
+            </button>
+            <button
+              type="button"
+              class="archive-switch-btn"
+              :class="{ active: noteArchiveMode === 'archived' }"
+              @click="setNoteArchiveMode('archived')"
+              title="归档箱"
+            >
+              <i class="fas fa-box-archive"></i>
+              <span>归档</span>
+              <strong>{{ archivedNoteCount }}</strong>
+            </button>
+          </div>
+
+          <div class="sidebar-topbar-actions">
             <button
               class="btn-filter-toggle"
               type="button"
@@ -19,33 +44,9 @@
             </button>
             <button class="btn-new" @click="createNewNote" title="新建便签" aria-label="新建便签">
               <i class="fas fa-plus"></i>
+              <span class="btn-new-label">新建</span>
             </button>
           </div>
-        </div>
-
-        <div class="archive-switch" role="tablist" aria-label="便签归档视图">
-          <button
-            type="button"
-            class="archive-switch-btn"
-            :class="{ active: noteArchiveMode === 'active' }"
-            @click="setNoteArchiveMode('active')"
-            title="当前便签"
-          >
-            <i class="fas fa-note-sticky"></i>
-            <span>当前</span>
-            <strong>{{ activeNoteCount }}</strong>
-          </button>
-          <button
-            type="button"
-            class="archive-switch-btn"
-            :class="{ active: noteArchiveMode === 'archived' }"
-            @click="setNoteArchiveMode('archived')"
-            title="归档箱"
-          >
-            <i class="fas fa-box-archive"></i>
-            <span>归档</span>
-            <strong>{{ archivedNoteCount }}</strong>
-          </button>
         </div>
 
         <transition name="filters-fold">
@@ -185,6 +186,7 @@
           </button>
         </div>
 
+        <Teleport to="body">
         <div
           v-if="noteContextMenu.visible"
           class="note-context-menu"
@@ -215,6 +217,7 @@
             <span>删除便签</span>
           </button>
         </div>
+        </Teleport>
       </div>
 
       <!-- Sidebar Resizer -->
@@ -243,8 +246,42 @@
         <template v-else>
           <div class="editor-header">
             <div class="editor-toolbar">
+              <div ref="editorModeRef" class="editor-mode-switch" role="tablist" aria-label="编辑模式">
+                <span class="editor-mode-thumb" :style="editorThumbStyle" aria-hidden="true"></span>
+                <button
+                  type="button"
+                  class="toolbar-btn mode-btn"
+                  :class="{ active: editorMode === 'edit' }"
+                  @click="setEditorMode('edit')"
+                  title="编辑"
+                >
+                  <i class="fas fa-pen"></i>
+                  <span>编辑</span>
+                </button>
+                <button
+                  type="button"
+                  class="toolbar-btn mode-btn"
+                  :class="{ active: editorMode === 'split' }"
+                  @click="setEditorMode('split')"
+                  title="分屏"
+                >
+                  <i class="fas fa-columns"></i>
+                  <span>分屏</span>
+                </button>
+                <button
+                  type="button"
+                  class="toolbar-btn mode-btn"
+                  :class="{ active: editorMode === 'preview' }"
+                  @click="setEditorMode('preview')"
+                  title="预览"
+                >
+                  <i class="fas fa-eye"></i>
+                  <span>预览</span>
+                </button>
+              </div>
+
               <button
-                class="toolbar-btn"
+                class="toolbar-btn pin-btn"
                 :class="{ active: selectedNote.is_pinned }"
                 @click="togglePin"
                 :title="selectedNote.is_pinned ? '取消置顶' : '置顶'"
@@ -274,6 +311,7 @@
                   <span>{{ selectedProjectLabel }}</span>
                 </button>
                 <div v-if="showProjectSelector" class="project-selector-panel">
+                  <div class="selector-panel-title">关联项目</div>
                   <label
                     v-for="proj in activeProjectOptions"
                     :key="proj.id"
@@ -291,111 +329,6 @@
                     暂无项目
                   </div>
                 </div>
-              </div>
-
-              <div v-show="!toolbarCollapsed" class="editor-toolbar-tools">
-              <div class="markdown-toolbar" aria-label="Markdown 快速格式">
-                <button type="button" class="toolbar-btn markdown-btn markdown-text-btn" @mousedown.prevent @click="applyMarkdownCommand('heading1')" title="一级标题">
-                  H1
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-text-btn" @mousedown.prevent @click="applyMarkdownCommand('heading2')" title="二级标题">
-                  H2
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-text-btn" @mousedown.prevent @click="applyMarkdownCommand('heading3')" title="三级标题">
-                  H3
-                </button>
-                <span class="toolbar-divider"></span>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('bold')" title="加粗">
-                  <i class="fas fa-bold"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('italic')" title="斜体">
-                  <i class="fas fa-italic"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('strikethrough')" title="删除线">
-                  <i class="fas fa-strikethrough"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('underline')" title="下划线">
-                  <i class="fas fa-underline"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-math-btn" @mousedown.prevent @click="applyMarkdownCommand('inlineMath')" title="行内公式">
-                  fx
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-math-btn" @mousedown.prevent @click="applyMarkdownCommand('displayMath')" title="块级公式">
-                  $$
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('table')" title="插入表格">
-                  <i class="fas fa-table"></i>
-                </button>
-                <span class="toolbar-divider"></span>
-                <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightYellow')" title="黄色色块">
-                  <span class="color-swatch color-swatch-yellow"></span>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightOrange')" title="橙色色块">
-                  <span class="color-swatch color-swatch-orange"></span>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightPink')" title="粉色色块">
-                  <span class="color-swatch color-swatch-pink"></span>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightPurple')" title="紫色色块">
-                  <span class="color-swatch color-swatch-purple"></span>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightBlue')" title="蓝色色块">
-                  <span class="color-swatch color-swatch-blue"></span>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightGreen')" title="绿色色块">
-                  <span class="color-swatch color-swatch-green"></span>
-                </button>
-                <span class="toolbar-divider"></span>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('bulletList')" title="无序列表">
-                  <i class="fas fa-list-ul"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('orderedList')" title="有序列表">
-                  <i class="fas fa-list-ol"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('todo')" title="待办列表">
-                  <i class="fas fa-tasks"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('quote')" title="引用">
-                  <i class="fas fa-quote-left"></i>
-                </button>
-                <span class="toolbar-divider"></span>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('outdent')" title="减少缩进">
-                  <i class="fas fa-outdent"></i>
-                </button>
-                <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('indent')" title="增加缩进">
-                  <i class="fas fa-indent"></i>
-                </button>
-              </div>
-
-              <div ref="editorModeRef" class="editor-mode-switch" role="tablist" aria-label="编辑模式">
-                <span class="editor-mode-thumb" :style="editorThumbStyle" aria-hidden="true"></span>
-                <button
-                  type="button"
-                  class="toolbar-btn mode-btn"
-                  :class="{ active: editorMode === 'edit' }"
-                  @click="setEditorMode('edit')"
-                  title="编辑"
-                >
-                  <i class="fas fa-pen"></i>
-                </button>
-                <button
-                  type="button"
-                  class="toolbar-btn mode-btn"
-                  :class="{ active: editorMode === 'split' }"
-                  @click="setEditorMode('split')"
-                  title="分屏"
-                >
-                  <i class="fas fa-columns"></i>
-                </button>
-                <button
-                  type="button"
-                  class="toolbar-btn mode-btn"
-                  :class="{ active: editorMode === 'preview' }"
-                  @click="setEditorMode('preview')"
-                  title="预览"
-                >
-                  <i class="fas fa-eye"></i>
-                </button>
               </div>
 
               <div class="toolbar-spacer"></div>
@@ -431,8 +364,83 @@
               <button class="toolbar-btn delete-btn" @click="deleteCurrentNote" title="删除">
                 <i class="fas fa-trash"></i>
               </button>
-              </div>
+            </div>
 
+            <div class="editor-formatbar" :class="{ 'is-collapsed': toolbarCollapsed }">
+              <div class="formatbar-wrap">
+                <div class="markdown-toolbar" aria-label="Markdown 快速格式">
+                  <button type="button" class="toolbar-btn markdown-btn markdown-text-btn" @mousedown.prevent @click="applyMarkdownCommand('heading1')" title="一级标题">
+                    H1
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-text-btn" @mousedown.prevent @click="applyMarkdownCommand('heading2')" title="二级标题">
+                    H2
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-text-btn" @mousedown.prevent @click="applyMarkdownCommand('heading3')" title="三级标题">
+                    H3
+                  </button>
+                  <span class="toolbar-divider"></span>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('bold')" title="加粗">
+                    <i class="fas fa-bold"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('italic')" title="斜体">
+                    <i class="fas fa-italic"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('strikethrough')" title="删除线">
+                    <i class="fas fa-strikethrough"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('underline')" title="下划线">
+                    <i class="fas fa-underline"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-math-btn" @mousedown.prevent @click="applyMarkdownCommand('inlineMath')" title="行内公式">
+                    fx
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-math-btn" @mousedown.prevent @click="applyMarkdownCommand('displayMath')" title="块级公式">
+                    $$
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('table')" title="插入表格">
+                    <i class="fas fa-table"></i>
+                  </button>
+                  <span class="toolbar-divider"></span>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightYellow')" title="黄色色块">
+                    <span class="color-swatch color-swatch-yellow"></span>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightOrange')" title="橙色色块">
+                    <span class="color-swatch color-swatch-orange"></span>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightPink')" title="粉色色块">
+                    <span class="color-swatch color-swatch-pink"></span>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightPurple')" title="紫色色块">
+                    <span class="color-swatch color-swatch-purple"></span>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightBlue')" title="蓝色色块">
+                    <span class="color-swatch color-swatch-blue"></span>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn markdown-color-btn" @mousedown.prevent @click="applyMarkdownCommand('highlightGreen')" title="绿色色块">
+                    <span class="color-swatch color-swatch-green"></span>
+                  </button>
+                  <span class="toolbar-divider"></span>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('bulletList')" title="无序列表">
+                    <i class="fas fa-list-ul"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('orderedList')" title="有序列表">
+                    <i class="fas fa-list-ol"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('todo')" title="待办列表">
+                    <i class="fas fa-tasks"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('quote')" title="引用">
+                    <i class="fas fa-quote-left"></i>
+                  </button>
+                  <span class="toolbar-divider"></span>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('outdent')" title="减少缩进">
+                    <i class="fas fa-outdent"></i>
+                  </button>
+                  <button type="button" class="toolbar-btn markdown-btn" @mousedown.prevent @click="applyMarkdownCommand('indent')" title="增加缩进">
+                    <i class="fas fa-indent"></i>
+                  </button>
+                </div>
+              </div>
               <button
                 type="button"
                 class="toolbar-collapse-btn"
@@ -490,7 +498,20 @@
                   @pointerenter="activeZoomPane = 'preview'"
                   @focusin="activeZoomPane = 'preview'"
                   @wheel="handleZoomWheel('preview', $event)"
-                />
+                >
+                  <template #preview-header>
+                    <div v-if="showPreviewHeader" class="preview-note-head">
+                      <div class="preview-note-head-inner">
+                        <h1 class="preview-note-title">{{ editTitle || '无标题便签' }}</h1>
+                        <div class="preview-note-meta">
+                          <span class="meta-pill" :class="{ empty: !selectedNoteCategory }">{{ selectedNoteCategory || '未分类' }}</span>
+                          <span class="meta-pill link" :class="{ empty: selectedNoteProjectIds.length === 0 }">{{ selectedNoteProjectIds.length ? selectedProjectLabel : '未关联项目' }}</span>
+                          <span class="meta-time">更新于 {{ formatFullDate(selectedNote.updated_at) }}</span>
+                        </div>
+                      </div>
+                    </div>
+                  </template>
+                </MarkdownPreviewPane>
               </transition>
             </div>
           </div>
@@ -589,6 +610,9 @@ const toggleToolbar = () => {
 
 // Editor state
 const selectedNote = ref(null)
+// Remember the last opened note for each archive view so switching 当前/归档
+// returns to where the user was instead of resetting the editor.
+const archiveModeSelection = { active: null, archived: null }
 const editTitle = ref('')
 const editContent = ref('')
 const contentRef = ref(null)
@@ -811,6 +835,18 @@ const selectedProjectLabel = computed(() => {
   return `${selectedNoteProjectIds.value.length} 个项目`
 })
 
+// 标题作为正文内容的一部分渲染在滚动区顶部：
+// 正文首块已经是 H1 标题时不再重复渲染；其余情况（无标题层级 / 仅二级标题等）
+// 保留便签标题（预览与分屏右侧都显示），且随正文一起滚动。
+const showPreviewHeader = computed(() => {
+  if (editorMode.value !== 'preview' && editorMode.value !== 'split') return false
+  const content = editContent.value || ''
+  const firstLine = content.split('\n').find(line => line.trim() !== '') || ''
+  if (/^\s{0,3}#\s+\S/.test(firstLine)) return false
+  if (/^\s*<h1[\s>]/i.test(firstLine)) return false
+  return true
+})
+
 // Category methods
 const fetchCategories = async () => {
   try {
@@ -863,24 +899,52 @@ const closeCategoryManager = () => {
   newCategoryName.value = ''
 }
 
-const selectedNoteBelongsToMode = () => {
-  if (!selectedNote.value) return false
-  return Boolean(selectedNote.value.is_archived) === (noteArchiveMode.value === 'archived')
+const rememberNoteSelection = (note) => {
+  if (!note || note.id == null) return
+  archiveModeSelection[note.is_archived ? 'archived' : 'active'] = note.id
+}
+
+const forgetNoteSelection = (noteId) => {
+  if (archiveModeSelection.active === noteId) archiveModeSelection.active = null
+  if (archiveModeSelection.archived === noteId) archiveModeSelection.archived = null
+}
+
+// 切换归档/当前时关闭侧栏列表与指示条的动画，避免离场过渡造成的迟滞感。
+const sidebarSwitchingMode = ref(false)
+let sidebarSwitchTimer = null
+const beginArchiveSwitch = () => {
+  sidebarSwitchingMode.value = true
+  if (sidebarSwitchTimer !== null) window.clearTimeout(sidebarSwitchTimer)
+  sidebarSwitchTimer = window.setTimeout(() => {
+    sidebarSwitchingMode.value = false
+    sidebarSwitchTimer = null
+  }, 360)
 }
 
 const setNoteArchiveMode = async (mode) => {
   if (mode !== 'active' && mode !== 'archived') return
   if (noteArchiveMode.value === mode) return
 
+  if (selectedNote.value) rememberNoteSelection(selectedNote.value)
+
   await autosave.flushSave()
+  beginArchiveSwitch()
   noteArchiveMode.value = mode
-  if (!selectedNoteBelongsToMode()) {
-    selectedNote.value = null
-    editTitle.value = ''
-    editContent.value = ''
-    selectedNoteCategory.value = ''
-    selectedNoteProjectIds.value = []
+
+  const visibleNotes = filteredNotes.value
+  const rememberedId = archiveModeSelection[mode]
+  const target = visibleNotes.find(n => n.id === rememberedId) || visibleNotes[0] || null
+
+  if (target) {
+    await selectNote(target, { keepMode: true, focus: false })
+    return
   }
+
+  selectedNote.value = null
+  editTitle.value = ''
+  editContent.value = ''
+  selectedNoteCategory.value = ''
+  selectedNoteProjectIds.value = []
 }
 
 const updateNoteCategory = async () => {
@@ -964,6 +1028,7 @@ const selectNote = async (note, options = {}) => {
   }
 
   applyNoteSelection(note)
+  rememberNoteSelection(note)
 
   if (flushing) await flushing
 
@@ -1440,6 +1505,8 @@ const toggleContextNoteArchive = async () => {
   await flushPendingSave()
   await notepadStore.archiveNote(note.id, shouldArchive)
   closeNoteContextMenu()
+  forgetNoteSelection(note.id)
+  archiveModeSelection[shouldArchive ? 'archived' : 'active'] = note.id
   if (selectedNote.value?.id === note.id && shouldArchive !== (noteArchiveMode.value === 'archived')) {
     selectedNote.value = null
   }
@@ -1455,6 +1522,7 @@ const deleteNoteWithUndo = async (note) => {
   autosave.cancelSave()
   const deleted = await notepadStore.deleteNote(note.id)
   if (!deleted) return false
+  forgetNoteSelection(snapshot.id)
 
   undoStore.showUndo({
     message: `已删除便签「${snapshot.title || '未命名'}」`,
@@ -1615,6 +1683,8 @@ const toggleArchiveCurrentNote = async () => {
   autosave.cancelSave()
   const updated = await notepadStore.archiveNote(noteId, shouldArchive)
   if (updated) {
+    forgetNoteSelection(noteId)
+    archiveModeSelection[shouldArchive ? 'archived' : 'active'] = noteId
     selectedNote.value = null
     editTitle.value = ''
     editContent.value = ''
@@ -2138,25 +2208,116 @@ watch(() => route.query.noteId, () => {
 <style scoped>
 @import '../styles/bongmaster.css';
 
+/* ============================================================
+   Bencho × Finance visual language, scoped to the notepad page
+   ============================================================ */
+.notepad-view,
+.category-modal,
+.note-context-menu {
+  --np-font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Hiragino Sans GB', 'Helvetica Neue', Arial, sans-serif;
+  --np-font-read: 'Iowan Old Style', 'Songti SC', 'STSong', 'Noto Serif CJK SC', 'SimSun', Georgia, serif;
+  --np-font-mono: ui-monospace, 'SFMono-Regular', 'SF Mono', Menlo, Consolas, monospace;
+  --np-bg: #ffffff;
+  --np-canvas: #f7f6f3;
+  --np-surface: #f7f7f6;
+  --np-surface-2: #f1f1f0;
+  --np-surface-3: #ecebe7;
+  --np-ink: #17181a;
+  --np-ink-2: #3c3b37;
+  --np-ink-3: #5c5b56;
+  --np-ink-4: #6f6e68;
+  --np-ink-5: #85847e;
+  --np-edge: rgba(23, 24, 26, 0.08);
+  --np-edge-strong: rgba(23, 24, 26, 0.14);
+  --np-line-soft: rgba(23, 24, 26, 0.055);
+  --np-ok: #15803d;
+  --np-ok-soft: #e9f5ee;
+  --np-ember: #b8431c;
+  --np-ember-soft: #fbeee8;
+  --np-gold: #8a6a25;
+  --np-gold-soft: #f8f1e2;
+  --np-info: #3f4fc4;
+  --np-info-soft: #eef1ff;
+  --np-r-card: 15px;
+  --np-r-inner: 11px;
+  --np-r-pill: 999px;
+}
+
+.notepad-view *,
+.notepad-view *::before,
+.notepad-view *::after,
+.category-modal *,
+.category-modal *::before,
+.category-modal *::after,
+.note-context-menu *,
+.note-context-menu *::before,
+.note-context-menu *::after {
+  box-sizing: border-box;
+}
+
+/* Hide scrollbars across the whole notepad experience (scrolling still works) */
+.notepad-view,
+.category-modal,
+.note-context-menu,
+.notepad-view *,
+.category-modal *,
+.note-context-menu * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.notepad-view::-webkit-scrollbar,
+.category-modal::-webkit-scrollbar,
+.note-context-menu::-webkit-scrollbar,
+.notepad-view *::-webkit-scrollbar,
+.category-modal *::-webkit-scrollbar,
+.note-context-menu *::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
 .notepad-view {
   height: calc(100vh - var(--bm-navbar-height));
+  padding: 12px;
+  background: var(--np-canvas);
+  color: var(--np-ink);
+  font-family: var(--np-font-ui);
+  font-size: 13px;
+  line-height: 1.4;
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
 .notepad-container {
   display: flex;
+  gap: 0;
   height: 100%;
+  min-height: 0;
 }
 
-/* Left Sidebar */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* ============================================================
+   Sidebar
+   ============================================================ */
 .notepad-sidebar {
   position: relative;
   flex-shrink: 0;
-  background: #f5f5f7;
-  border-right: 1px solid #e0e0e4;
+  min-height: 0;
   display: flex;
   flex-direction: column;
+  background: var(--np-bg);
+  border: 1px solid var(--np-edge);
+  border-radius: var(--np-r-card);
+  box-shadow: 0 1px 2px rgba(23, 24, 26, 0.02);
   overflow: hidden;
+  animation: npCardIn 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
 }
 
 .notepad-sidebar > * {
@@ -2164,113 +2325,171 @@ watch(() => route.query.noteId, () => {
   z-index: 1;
 }
 
-.sidebar-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--bm-border-subtle);
-}
-
-.sidebar-header h2 {
-  color: var(--bm-text-primary);
-}
-
-.sidebar-header-actions {
+.sidebar-topbar {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 6px;
+  padding: 10px 12px 8px;
+  container-type: inline-size;
+}
+
+.sidebar-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* Narrow sidebar: compact the segmented switch so all controls fit one row. */
+@container (max-width: 300px) {
+  .archive-switch-btn {
+    gap: 4px;
+    padding: 0 6px;
+  }
+
+  .archive-switch-btn i {
+    display: none;
+  }
+
+  .btn-new {
+    padding: 0 11px;
+  }
 }
 
 .btn-filter-toggle {
-  width: 26px;
-  height: 26px;
-  display: flex;
+  width: 34px;
+  height: 34px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  color: #8e8e93;
-  font-size: 11px;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  color: var(--np-ink-4);
+  font-size: 13px;
   cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
+  transition: background 150ms ease, color 150ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .btn-filter-toggle:hover {
-  background: var(--bm-bg-hover);
-  color: var(--bm-text-primary);
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.btn-filter-toggle:active {
+  transform: scale(0.88);
 }
 
 .btn-filter-toggle.is-collapsed {
-  color: #007aff;
-  background: rgb(0 122 255 / 0.1);
+  background: var(--np-surface);
+  color: var(--np-ink);
+  box-shadow: inset 0 0 0 1px var(--np-edge);
 }
 
 .btn-new {
-  width: 28px;
-  height: 28px;
-  display: flex;
+  height: 34px;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--bm-bg-card) 82%, transparent);
-  color: var(--bm-text-secondary);
-  border: 1px solid var(--bm-border-subtle);
-  border-radius: 50%;
+  gap: 6px;
+  padding: 0 14px;
+  background: var(--np-ink);
+  color: #fff;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  box-shadow: none;
+  transition: background 150ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .btn-new i {
-  font-size: 0.75rem;
+  font-size: 11px;
+  transition: transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .btn-new:hover {
-  background: var(--bm-bg-hover);
-  border-color: var(--bm-border-strong);
-  color: var(--bm-accent-blue);
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
-  animation: notepadTinyHop 300ms steps(3, end);
-  transform: translateY(-1px);
+  background: #2e2f33;
+  color: #fff;
+  box-shadow: none;
+  animation: none;
+  transform: none;
+}
+
+.btn-new:hover i {
+  transform: scale(1.18) rotate(90deg);
 }
 
 .btn-new:active {
-  transform: translateY(0);
+  transform: scale(0.94);
   box-shadow: none;
 }
 
+.btn-new-label {
+  line-height: 1;
+}
+
+/* Archive segmented switch with sliding thumb */
 .archive-switch {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  padding: 8px 14px 0;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 2px;
+  margin: 0;
+  padding: 2px;
+  background: var(--np-surface);
+  border: 0;
+  border-radius: var(--np-r-pill);
+}
+
+.archive-switch-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 2px;
+  width: calc(50% - 3px);
+  border-radius: var(--np-r-pill);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(23, 24, 26, 0.08), 0 0 0 1px rgba(23, 24, 26, 0.04);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.archive-switch:has(.archive-switch-btn:last-child.active) .archive-switch-thumb {
+  transform: translateX(calc(100% + 2px));
 }
 
 .archive-switch-btn {
-  display: flex;
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   height: 30px;
-  padding: 0 8px;
-  background: color-mix(in srgb, var(--bm-bg-card) 72%, transparent);
-  border: 1px solid var(--bm-border-subtle);
-  border-radius: 8px;
-  color: var(--bm-text-secondary);
-  font-size: 12px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  background: transparent;
+  color: var(--np-ink-4);
+  font-size: 12.5px;
+  font-weight: 500;
   cursor: pointer;
-  transition:
-    background 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease,
-    box-shadow 150ms ease;
+  box-shadow: none;
+  transition: color 180ms ease;
 }
 
 .archive-switch-btn i {
-  font-size: 0.75rem;
+  font-size: 12px;
+  opacity: 0.78;
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .archive-switch-btn span {
@@ -2280,36 +2499,46 @@ watch(() => route.query.noteId, () => {
 }
 
 .archive-switch-btn strong {
-  font-size: 0.6875rem;
-  font-weight: 700;
-  color: var(--bm-text-muted);
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--np-ink-5);
+  font-variant-numeric: tabular-nums;
+  transition: color 180ms ease;
 }
 
 .archive-switch-btn:hover {
-  background: var(--bm-bg-hover);
-  border-color: var(--bm-border-default);
+  background: transparent;
+  border-color: transparent;
+  color: var(--np-ink);
 }
 
 .archive-switch-btn.active {
-  background: var(--bm-accent-blue);
-  border-color: var(--bm-accent-blue);
-  color: white;
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--bm-accent-blue) 24%, transparent);
+  background: transparent;
+  border-color: transparent;
+  color: var(--np-ink);
+  box-shadow: none;
+}
+
+.archive-switch-btn.active i {
+  opacity: 1;
+  animation: npIconPop 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .archive-switch-btn.active strong {
-  color: rgba(255, 255, 255, 0.82);
+  color: var(--np-ink-3);
 }
 
-/* Category Filter */
+/* Filters + search */
 .sidebar-filters {
   overflow: hidden;
+  flex: none;
 }
 
 .filters-fold-enter-active,
 .filters-fold-leave-active {
   overflow: hidden;
-  transition: max-height 220ms ease, opacity 180ms ease;
+  transition: max-height 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms ease;
 }
 
 .filters-fold-enter-from,
@@ -2331,334 +2560,68 @@ watch(() => route.query.noteId, () => {
   padding: 8px 14px 0;
 }
 
-.sidebar-footer {
-  flex-shrink: 0;
-  padding: 6px 10px 8px;
-  border-top: 1px solid #e6e6ea;
-}
-
-.sidebar-footer-btn {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #6e6e73;
-  font-size: 12.5px;
-  text-align: left;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.sidebar-footer-btn i {
-  width: 14px;
-  color: #8e8e93;
+.category-select {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 30px;
+  padding: 0 24px 0 11px;
+  border: 1px solid var(--np-edge);
+  border-radius: 9px;
+  background-color: var(--np-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.6 5 6.6l3-3' fill='none' stroke='%2385847e' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  color: var(--np-ink-3);
   font-size: 12px;
-  text-align: center;
+  outline: none;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 180ms ease;
 }
 
-.sidebar-footer-btn:hover {
-  background: #e8e8ed;
-  color: #1d1d1f;
+.category-select:hover {
+  background-color: var(--np-surface-2);
+  border-color: var(--np-edge-strong);
+  color: var(--np-ink);
 }
 
-.sidebar-footer-btn em {
-  margin-left: auto;
-  color: #a1a1a6;
-  font-size: 11px;
-  font-style: normal;
-}
-
-.category-header {
-  display: flex;
-  align-items: center;
-  gap: var(--bm-space-sm);
+.category-select:focus {
+  border-color: var(--np-ink);
+  background-color: #fff;
+  color: var(--np-ink);
+  box-shadow: 0 0 0 3px rgba(23, 24, 26, 0.05);
 }
 
 .project-filter-select {
   margin-top: 0;
 }
 
-.category-select {
-  flex: 1 1 0;
-  min-width: 0;
-  height: 30px;
-  padding: 0 8px;
-  background: var(--bm-bg-hover);
-  border: 1px solid var(--bm-border-default);
-  border-radius: 8px;
-  font-size: 12px;
-  color: var(--bm-text-primary);
-  outline: none;
-  cursor: pointer;
-}
-
-.category-select:focus {
-  border-color: var(--bm-accent-blue);
-}
-
-/* Category Modal */
-.category-modal {
-  position: fixed;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.45);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 1400;
-}
-
-.category-modal-motion-enter-active,
-.category-modal-motion-leave-active {
-  transition: opacity 180ms ease;
-}
-
-.category-modal-motion-enter-active .category-modal-content,
-.category-modal-motion-leave-active .category-modal-content {
-  transition:
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms ease;
-}
-
-.category-modal-motion-enter-from,
-.category-modal-motion-leave-to {
-  opacity: 0;
-}
-
-.category-modal-motion-enter-from .category-modal-content,
-.category-modal-motion-leave-to .category-modal-content {
-  opacity: 0;
-  transform: translateY(8px) scale(0.985);
-}
-
-.category-modal-content {
-  background: var(--bm-bg-card);
-  border-radius: var(--bm-radius-lg);
-  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.15);
-  width: 400px;
-  max-width: 90vw;
-  max-height: 80vh;
-  display: flex;
-  flex-direction: column;
-}
-
-.category-modal-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--bm-space-lg) var(--bm-space-xl);
-  border-bottom: 1px solid var(--bm-border-subtle);
-}
-
-.category-modal-header h3 {
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: var(--bm-text-primary);
-}
-
-.category-modal-close {
-  width: 26px;
-  height: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  background: transparent;
-  border: 0;
-  border-radius: 50%;
-  color: #6e6e73;
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
-  transition: background 140ms ease, color 140ms ease;
-}
-
-.category-modal-close:hover {
-  background: #ededf0;
-  color: #1d1d1f;
-}
-
-.category-modal-body {
-  padding: var(--bm-space-lg) var(--bm-space-xl);
-  flex: 1;
-  overflow-y: auto;
-}
-
-.new-category-form {
-  display: flex;
-  gap: var(--bm-space-sm);
-  margin-bottom: var(--bm-space-lg);
-}
-
-.category-input {
-  flex: 1;
-  padding: var(--bm-space-sm) var(--bm-space-md);
-  background: var(--bm-bg-hover);
-  border: 1px solid var(--bm-border-default);
-  border-radius: var(--bm-radius-md);
-  font-size: 0.875rem;
-  color: var(--bm-text-primary);
-  outline: none;
-}
-
-.category-input:focus {
-  border-color: var(--bm-accent-blue);
-}
-
-.btn-add-category {
-  display: flex;
-  align-items: center;
-  gap: var(--bm-space-xs);
-  padding: var(--bm-space-sm) var(--bm-space-md);
-  background: var(--bm-accent-blue);
-  color: white;
-  border: none;
-  border-radius: var(--bm-radius-md);
-  font-size: 0.875rem;
-  cursor: pointer;
-  transition: all 150ms ease;
-}
-
-.btn-add-category:hover:not(:disabled) {
-  background: var(--bm-accent-blue-hover);
-}
-
-.btn-add-category:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.category-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--bm-space-sm);
-}
-
-.category-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--bm-space-sm) var(--bm-space-md);
-  background: var(--bm-bg-hover);
-  border-radius: var(--bm-radius-md);
-}
-
-.category-name {
-  font-size: 0.875rem;
-  color: var(--bm-text-primary);
-}
-
-.btn-delete-category {
-  width: 28px;
-  height: 28px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: none;
-  border-radius: var(--bm-radius-sm);
-  color: var(--bm-text-muted);
-  cursor: pointer;
-  transition: all 150ms ease;
-}
-
-.btn-delete-category:hover {
-  background: var(--bm-accent-red);
-  color: white;
-}
-
-.category-empty {
-  text-align: center;
-  padding: var(--bm-space-lg);
-  color: var(--bm-text-muted);
-  font-size: 0.875rem;
-}
-
-/* Note Category Badge */
-.note-category-row {
-  margin-bottom: var(--bm-space-xs);
-}
-
-.note-category-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  background: var(--bm-accent-blue);
-  color: white;
-  font-size: 0.6875rem;
-  border-radius: var(--bm-radius-sm);
-  font-weight: 500;
-}
-
-.note-item.active .note-category-badge {
-  background: rgba(255, 255, 255, 0.9);
-  color: var(--bm-accent-blue);
-}
-
-.note-project-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-wrap: wrap;
-  margin-bottom: var(--bm-space-xs);
-}
-
-.note-project-badge,
-.note-project-more {
-  display: inline-flex;
-  align-items: center;
-  max-width: 120px;
-  padding: 2px 7px;
-  background: var(--bm-bg-hover);
-  border: 1px solid var(--bm-border-subtle);
-  color: var(--bm-text-secondary);
-  font-size: 0.6875rem;
-  line-height: 1.2;
-  border-radius: var(--bm-radius-sm);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.note-item.active .note-project-badge,
-.note-item.active .note-project-more {
-  background: rgba(255, 255, 255, 0.16);
-  border-color: rgba(255, 255, 255, 0.3);
-  color: rgba(255, 255, 255, 0.92);
-}
-
 .sidebar-search {
-  padding: 8px 14px 8px;
+  padding: 8px 14px;
 }
 
 .search-box {
   display: flex;
   align-items: center;
   gap: 6px;
-  height: 30px;
-  padding: 0 8px;
-  background: var(--bm-bg-hover);
-  border: 1px solid var(--bm-border-default);
-  border-radius: 8px;
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    background 150ms ease;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--np-surface);
+  border: 1px solid var(--np-edge);
+  border-radius: 9px;
+  transition: border-color 150ms ease, box-shadow 180ms ease, background 150ms ease;
 }
 
 .search-box:focus-within {
-  border-color: var(--bm-accent-blue);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--bm-accent-blue) 14%, transparent);
+  border-color: var(--np-ink);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(23, 24, 26, 0.05);
 }
 
 .search-box i {
-  color: var(--bm-text-muted);
-  font-size: 0.875rem;
+  color: var(--np-ink-5);
+  font-size: 12px;
 }
 
 .search-box input {
@@ -2668,59 +2631,73 @@ watch(() => route.query.noteId, () => {
   border: none;
   outline: none;
   font-size: 12.5px;
-  color: var(--bm-text-primary);
+  color: var(--np-ink);
 }
 
 .search-box input::placeholder {
-  color: var(--bm-text-muted);
+  color: var(--np-ink-5);
 }
 
 .btn-clear {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bm-text-muted);
-  color: var(--bm-bg-card);
+  background: var(--np-surface-3);
+  color: var(--np-ink-4);
   border: none;
   border-radius: 50%;
-  font-size: 0.625rem;
+  font-size: 9px;
   cursor: pointer;
-  opacity: 0.7;
-  transition: opacity 150ms;
+  opacity: 0.85;
+  transition: opacity 150ms ease, transform 180ms ease;
 }
 
 .btn-clear:hover {
   opacity: 1;
+  transform: scale(1.08);
 }
 
 .sidebar-filter-hint {
   display: flex;
   align-items: center;
-  padding: 0 14px 6px;
+  padding: 0 14px 8px;
 }
 
 .btn-filter-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(0 122 255 / 0.1);
-  color: #007aff;
-  font-size: 10.5px;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--np-edge);
+  border-radius: var(--np-r-pill);
+  background: var(--np-surface);
+  color: var(--np-ink-3);
+  font-size: 11.5px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
 }
 
-.btn-filter-chip i { font-size: 9px; }
+.btn-filter-chip:hover {
+  background: var(--np-surface-2);
+  color: var(--np-ink);
+}
 
+/* Note list */
 .sidebar-list {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
-  padding: 4px var(--bm-space-md) 0;
+  padding: 8px;
+}
+
+.note-list-inner {
+  position: relative;
+  z-index: 1;
 }
 
 .note-list-indicator {
@@ -2728,74 +2705,11 @@ watch(() => route.query.noteId, () => {
   left: 0;
   top: 0;
   z-index: 0;
-  border-radius: 8px;
-  background: #e4e4e9;
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1), height 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  border-radius: var(--np-r-inner);
+  background: var(--np-surface);
+  box-shadow: inset 0 0 0 1px var(--np-edge);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1), height 320ms cubic-bezier(0.22, 1, 0.36, 1);
   pointer-events: none;
-}
-
-.note-context-menu {
-  position: fixed;
-  z-index: 1200;
-  min-width: 184px;
-  padding: 5px;
-  border: 1px solid rgb(0 0 0 / 0.08);
-  border-radius: 10px;
-  background: rgb(250 250 252 / 0.97);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.18), 0 1px 3px rgb(0 0 0 / 0.08);
-  backdrop-filter: blur(20px) saturate(1.2);
-  animation: noteMenuIn 120ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.context-menu-item {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 9px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: #1d1d1f;
-  font-size: 13px;
-  line-height: 1.35;
-  text-align: left;
-  cursor: pointer;
-}
-
-.context-menu-item i {
-  width: 14px;
-  flex: 0 0 14px;
-  color: #8e8e93;
-  font-size: 11px;
-  text-align: center;
-}
-
-.context-menu-item:hover {
-  background: #e8e8ed;
-}
-
-.context-menu-item.danger {
-  color: #d70015;
-}
-
-.context-menu-item.danger i {
-  color: #d70015;
-}
-
-.context-menu-item.danger:hover {
-  background: #ffe9e9;
-}
-
-.context-menu-divider {
-  height: 1px;
-  margin: 4px 7px;
-  background: rgb(0 0 0 / 0.08);
-}
-
-@keyframes noteMenuIn {
-  from { opacity: 0; transform: scale(0.97) translateY(-3px); }
-  to { opacity: 1; transform: none; }
 }
 
 .note-item {
@@ -2804,73 +2718,59 @@ watch(() => route.query.noteId, () => {
   overflow: hidden;
   display: flex;
   align-items: flex-start;
-  gap: 5px;
-  height: 78px;
-  padding: 8px 9px 9px;
-  border-radius: 8px;
+  gap: 6px;
+  min-height: 78px;
+  padding: 10px 11px;
+  border-radius: var(--np-r-inner);
   cursor: pointer;
-  transition: background 140ms ease;
+  transition: background 150ms ease, opacity 220ms ease;
 }
 
 .note-item + .note-item::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  right: 9px;
-  left: 9px;
-  height: 1px;
-  background: #e6e6ea;
-  pointer-events: none;
-}
-
-.note-item.active::before,
-.note-item.context-open::before,
-.note-item.active + .note-item::before,
-.note-item.context-open + .note-item::before {
   display: none;
+  content: none;
 }
 
 .note-item:hover {
-  background: #f2f2f4;
+  background: rgba(23, 24, 26, 0.028);
 }
 
 .note-item.active {
   background: transparent;
 }
 
+.note-item.active:hover {
+  background: transparent;
+}
+
 .note-item.context-open {
   background: #fff;
-  box-shadow: 0 0 0 1.5px #e8a33d;
+  box-shadow: 0 0 0 1.5px var(--np-gold);
 }
 
 .note-item.archived {
-  opacity: 0.86;
+  opacity: 0.88;
 }
 
 .pin-indicator {
-  padding-top: 2px;
-  color: #ff9f0a;
-  font-size: 9px;
+  padding-top: 1px;
+  color: var(--np-gold);
+  font-size: 11px;
+  flex: none;
+  display: flex;
+}
+
+.note-item:hover .pin-indicator i {
+  animation: npPinWiggle 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .note-preview {
   position: relative;
   flex: 1;
   min-width: 0;
-}
-
-.note-list-motion-move,
-.note-list-motion-enter-active,
-.note-list-motion-leave-active {
-  transition:
-    opacity 220ms ease,
-    transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.note-list-motion-enter-from,
-.note-list-motion-leave-to {
-  opacity: 0;
-  transform: translateY(-6px) scale(0.99);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .note-title-row {
@@ -2881,78 +2781,143 @@ watch(() => route.query.noteId, () => {
 }
 
 .note-title {
-  font-weight: 600;
-  font-size: 13px;
-  color: #1d1d1f;
+  font-weight: 500;
+  font-size: 13.5px;
+  letter-spacing: -0.005em;
+  color: var(--np-ink);
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.note-item:hover .note-title {
+  transform: translateX(1px);
+}
+
+.note-item.active .note-title {
+  font-weight: 600;
 }
 
 .note-meta-row {
   display: flex;
   align-items: baseline;
   gap: 6px;
-  margin-top: 2px;
+  margin-top: 0;
   min-width: 0;
   overflow: hidden;
-}
-
-.note-folder-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 3px;
-  min-width: 0;
-  color: #8e8e93;
-  font-size: 11px;
-}
-
-.note-folder-row i {
-  color: #b0b0b6;
-  font-size: 9px;
-  flex-shrink: 0;
-}
-
-.note-folder-name,
-.note-folder-project {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.note-folder-project {
-  color: #a1a1a6;
-  flex-shrink: 1;
-}
-
-.note-archive-badge {
-  flex-shrink: 0;
-  padding: 1px 5px;
-  background: #fff;
-  border: 1px solid #e5e5ea;
-  border-radius: 4px;
-  color: #8e8e93;
-  font-size: 9.5px;
-  line-height: 1.3;
 }
 
 .note-date {
-  font-size: 11.5px;
-  color: #6e6e73;
+  font-size: 11px;
+  color: var(--np-ink-5);
   flex-shrink: 0;
   font-variant-numeric: tabular-nums;
 }
 
 .note-content-preview {
-  font-size: 11.5px;
-  color: #8e8e93;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--np-ink-4);
   min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.note-item:hover .note-content-preview {
+  color: var(--np-ink-3);
+}
+
+.note-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 1px;
+  min-width: 0;
+  color: var(--np-ink-5);
+  font-size: 10.5px;
+}
+
+.note-folder-row i {
+  display: none;
+}
+
+.note-folder-name {
+  flex: none;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border-radius: var(--np-r-pill);
+  background: rgba(23, 24, 26, 0.055);
+  color: var(--np-ink-3);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-folder-project {
+  min-width: 0;
+  color: var(--np-ink-5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-archive-badge {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  height: 19px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  background: var(--np-surface-2);
+  color: var(--np-ink-4);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+.note-list-motion-move,
+.note-list-motion-enter-active,
+.note-list-motion-leave-active {
+  transition: opacity 220ms ease, transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.note-list-motion-enter-from,
+.note-list-motion-leave-to {
+  opacity: 0;
+  transform: translateY(8px) scale(0.99);
+}
+
+/* Switching 当前/归档: skip sidebar list, indicator and switch anim so the
+   new list appears immediately instead of waiting on leave transitions. */
+.notepad-sidebar.is-mode-switching .note-list-motion-move,
+.notepad-sidebar.is-mode-switching .note-list-motion-enter-active,
+.notepad-sidebar.is-mode-switching .note-list-motion-leave-active {
+  transition: none !important;
+  animation: none !important;
+}
+
+.notepad-sidebar.is-mode-switching .note-list-motion-enter-from,
+.notepad-sidebar.is-mode-switching .note-list-motion-leave-to {
+  opacity: 1;
+  transform: none;
+}
+
+.notepad-sidebar.is-mode-switching .note-list-indicator,
+.notepad-sidebar.is-mode-switching .archive-switch-thumb {
+  transition: none !important;
+}
+
+.notepad-sidebar.is-mode-switching .archive-switch-btn.active i {
+  animation: none !important;
 }
 
 .sidebar-empty {
@@ -2960,56 +2925,423 @@ watch(() => route.query.noteId, () => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: var(--bm-space-3xl);
-  color: var(--bm-text-muted);
+  gap: 8px;
+  padding: 44px 16px;
+  color: var(--np-ink-5);
 }
 
 .sidebar-empty i {
-  font-size: 2rem;
-  margin-bottom: var(--bm-space-md);
+  font-size: 28px;
+  margin: 0;
   opacity: 0.5;
-  animation: notepadEmptyFloat 1800ms steps(4, end) infinite;
+  animation: none;
 }
 
 .sidebar-empty p {
-  font-size: 0.875rem;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--np-ink-5);
 }
 
-/* Sidebar Resizer */
-.sidebar-resizer {
-  width: 4px;
-  flex-shrink: 0;
-  cursor: col-resize;
+/* Sidebar footer */
+.sidebar-footer {
+  flex: none;
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--np-line-soft);
+}
+
+.sidebar-footer-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
-  transition: background 150ms;
+  color: var(--np-ink-4);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.sidebar-footer-btn i {
+  width: 15px;
+  color: var(--np-ink-5);
+  font-size: 13px;
+  text-align: center;
+}
+
+.sidebar-footer-btn:hover {
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.sidebar-footer-btn em {
+  margin-left: auto;
+  height: 19px;
+  min-width: 22px;
+  padding: 0 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--np-r-pill);
+  background: var(--np-surface);
+  color: var(--np-ink-5);
+  font-size: 10.5px;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sidebar resizer */
+.sidebar-resizer {
   position: relative;
+  width: 9px;
+  flex-shrink: 0;
+  margin: 0;
+  background: transparent;
+  cursor: col-resize;
+  transition: background 150ms ease;
 }
 
-.sidebar-resizer:hover,
-.sidebar-resizer.resizing {
-  background: var(--bm-accent-blue);
+.sidebar-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 2px;
+  height: 28px;
+  border-radius: var(--np-r-pill);
+  background: var(--np-ink-5);
+  transform: translate(-50%, -50%);
+  opacity: 0;
+  transition: opacity 150ms ease;
+  pointer-events: none;
 }
 
-/* Right Editor Area */
+.sidebar-resizer:hover::after,
+.sidebar-resizer.resizing::after {
+  opacity: 0.55;
+}
+
+/* ============================================================
+   Note context menu
+   ============================================================ */
+.note-context-menu {
+  position: fixed;
+  z-index: 1200;
+  min-width: 204px;
+  padding: 6px;
+  border: 1px solid var(--np-edge);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 14px 38px rgba(23, 24, 26, 0.14), 0 2px 6px rgba(23, 24, 26, 0.06);
+  animation: noteMenuIn 220ms cubic-bezier(0.22, 1.36, 0.5, 1);
+  font-family: var(--np-font-ui);
+}
+
+.context-menu-item {
+  width: 100%;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--np-ink-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.context-menu-item i {
+  width: 15px;
+  flex: 0 0 15px;
+  color: var(--np-ink-4);
+  font-size: 12px;
+  text-align: center;
+}
+
+.context-menu-item:hover {
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.context-menu-item.danger {
+  color: var(--np-ember);
+}
+
+.context-menu-item.danger i {
+  color: var(--np-ember);
+}
+
+.context-menu-item.danger:hover {
+  background: var(--np-ember-soft);
+}
+
+.context-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--np-line-soft);
+}
+
+@keyframes noteMenuIn {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ============================================================
+   Category manager modal (teleported to body)
+   ============================================================ */
+.category-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(23, 24, 26, 0.28);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  font-family: var(--np-font-ui);
+  color: var(--np-ink);
+}
+
+.category-modal-motion-enter-active,
+.category-modal-motion-leave-active {
+  transition: opacity 180ms ease;
+}
+
+.category-modal-motion-enter-active .category-modal-content,
+.category-modal-motion-leave-active .category-modal-content {
+  transition:
+    transform 340ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    opacity 220ms ease;
+}
+
+.category-modal-motion-enter-from,
+.category-modal-motion-leave-to {
+  opacity: 0;
+}
+
+.category-modal-motion-enter-from .category-modal-content,
+.category-modal-motion-leave-to .category-modal-content {
+  opacity: 0.4;
+  transform: translateY(10px) scale(0.96);
+}
+
+.category-modal-content {
+  width: 404px;
+  max-width: calc(100vw - 40px);
+  max-height: min(78vh, 560px);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid var(--np-edge);
+  border-radius: 20px;
+  box-shadow: 0 26px 64px rgba(23, 24, 26, 0.2), 0 2px 8px rgba(23, 24, 26, 0.06);
+  overflow: hidden;
+}
+
+.category-modal-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 18px 18px 14px;
+  border-bottom: 0;
+}
+
+.category-modal-header h3 {
+  margin: 0;
+  font-family: var(--np-font-ui);
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--np-ink);
+}
+
+.category-modal-close {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--np-ink-4);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.category-modal-close:hover {
+  background: var(--np-surface);
+  color: var(--np-ink);
+  transform: rotate(90deg);
+}
+
+.category-modal-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 18px 16px;
+}
+
+.new-category-form {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.category-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--np-edge);
+  border-radius: 11px;
+  background: var(--np-surface);
+  color: var(--np-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  outline: none;
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 180ms ease;
+}
+
+.category-input::placeholder {
+  color: var(--np-ink-5);
+}
+
+.category-input:focus {
+  border-color: var(--np-ink);
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(23, 24, 26, 0.05);
+}
+
+.btn-add-category {
+  flex: none;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  background: var(--np-ink);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 150ms ease, opacity 150ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.btn-add-category i {
+  font-size: 10px;
+}
+
+.btn-add-category:hover:not(:disabled) {
+  background: #2e2f33;
+}
+
+.btn-add-category:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.btn-add-category:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+.category-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.category-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 4px 0 11px;
+  border-radius: 9px;
+  transition: background 140ms ease;
+}
+
+.category-item:hover {
+  background: var(--np-surface);
+}
+
+.category-name {
+  font-size: 13px;
+  color: var(--np-ink-2);
+}
+
+.btn-delete-category {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  background: transparent;
+  color: var(--np-ink-5);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease, transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.btn-delete-category:hover {
+  background: var(--np-ember-soft);
+  color: var(--np-ember);
+}
+
+.btn-delete-category:active {
+  transform: scale(0.86);
+}
+
+.category-empty {
+  padding: 20px 8px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--np-ink-5);
+}
+
+/* ============================================================
+   Editor shell
+   ============================================================ */
 .notepad-editor-area {
   position: relative;
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bm-bg-card);
-  min-width: 0;
+  background: var(--np-bg);
+  border: 1px solid var(--np-edge);
+  border-radius: var(--np-r-card);
+  box-shadow: 0 1px 2px rgba(23, 24, 26, 0.02);
+  overflow: hidden;
+  animation: npCardIn 560ms cubic-bezier(0.22, 1, 0.36, 1) 70ms backwards;
 }
 
 .notepad-editor-area::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(rgba(46, 170, 220, 0.024) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(46, 170, 220, 0.018) 1px, transparent 1px);
-  background-size: 10px 10px;
-  opacity: 0.36;
+  display: none;
+  content: none;
 }
 
 .notepad-editor-area > * {
@@ -3017,7 +3349,7 @@ watch(() => route.query.noteId, () => {
   z-index: 1;
 }
 
-/* Editor Empty State */
+/* Empty state */
 .editor-empty {
   flex: 1;
   display: flex;
@@ -3029,280 +3361,473 @@ watch(() => route.query.noteId, () => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--bm-space-lg);
-  color: var(--bm-text-muted);
+  gap: 8px;
+  color: var(--np-ink-5);
 }
 
-.empty-content i {
-  font-size: 4rem;
-  opacity: 0.3;
+.empty-content > i {
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 15px;
+  background: var(--np-surface);
+  color: var(--np-ink-5);
+  font-size: 23px;
+  opacity: 1;
+  margin-bottom: 4px;
 }
 
 .empty-content p {
-  font-size: 1.125rem;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--np-ink-2);
 }
 
 .empty-content span {
-  font-size: 0.875rem;
+  font-size: 12px;
+  color: var(--np-ink-5);
 }
 
 .btn-create {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  min-height: 34px;
-  padding: 0.45rem 0.8rem;
-  background: var(--bm-bg-card);
-  color: var(--bm-text-primary);
-  border: 1px solid var(--bm-border-default);
-  border-radius: var(--bm-radius-md);
-  font-size: 0.875rem;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  margin-top: 8px;
+  padding: 0 14px;
+  background: var(--np-ink);
+  color: #fff;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  font-size: 12.5px;
   font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  transition: background 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+  box-shadow: none;
+  transition: background 150ms ease, transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .btn-create i {
-  font-size: 0.75rem;
-  color: var(--bm-accent-blue);
+  width: auto;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: 11px;
+  color: #fff;
+  display: inline-block;
 }
 
 .btn-create:hover {
-  background: var(--bm-bg-hover);
-  border-color: var(--bm-border-strong);
-  color: var(--bm-accent-blue);
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.08);
-  animation: notepadTinyHop 300ms steps(3, end);
-  transform: translateY(-1px);
+  background: #2e2f33;
+  color: #fff;
+  border-color: transparent;
+  box-shadow: none;
+  animation: none;
+  transform: none;
 }
 
 .btn-create:active {
-  transform: translateY(0);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  transform: scale(0.94);
 }
 
-/* Editor Header */
+/* Header */
 .editor-header {
   position: relative;
   z-index: 10;
-  padding: 8px 14px;
-  border-bottom: 1px solid var(--bm-border-subtle);
-  flex-shrink: 0;
+  flex: none;
+  padding: 8px 12px 0;
+  border-bottom: 1px solid var(--np-line-soft);
 }
 
 .editor-header::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 1px;
-  background: #ececf0;
+  display: none;
+  content: none;
+}
+
+.editor-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  padding-bottom: 8px;
+}
+
+.toolbar-btn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  color: var(--np-ink-4);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 140ms ease;
+}
+
+.toolbar-btn:hover {
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.toolbar-btn:active {
+  transform: scale(0.88);
+}
+
+.toolbar-btn:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.toolbar-btn.active {
+  background: var(--np-surface-2);
+  color: var(--np-ink);
+}
+
+.pin-btn.active {
+  background: var(--np-gold-soft);
+  color: var(--np-gold);
+}
+
+.pin-btn:hover i {
+  transform: rotate(-14deg) scale(1.06);
+}
+
+.pin-btn i {
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.pin-btn.active i {
+  animation: npPinWiggle 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .note-category-selector {
   display: flex;
   align-items: center;
+  min-width: 0;
 }
 
 .category-dropdown {
-  height: 28px;
-  padding: 0 6px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  font-size: 12.5px;
-  color: #3a3a3c;
-  outline: none;
+  height: 30px;
+  max-width: 124px;
+  padding: 0 25px 0 11px;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  background-color: var(--np-surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 10 10'%3E%3Cpath d='M2 3.6 5 6.6l3-3' fill='none' stroke='%2385847e' stroke-width='1.3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 9px center;
+  color: var(--np-ink-3);
+  font-size: 12px;
+  font-weight: 500;
   cursor: pointer;
-  min-width: 84px;
+  outline: none;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 150ms ease, color 150ms ease, box-shadow 180ms ease;
 }
 
 .category-dropdown:hover {
-  background: #ededf0;
+  background-color: var(--np-surface-2);
+  color: var(--np-ink);
 }
 
 .category-dropdown:focus {
-  border-color: var(--bm-accent-blue);
+  box-shadow: 0 0 0 2px var(--np-edge-strong);
 }
 
 .note-project-selector {
   position: relative;
+  min-width: 0;
 }
 
 .project-selector-btn {
-  height: 28px;
-  max-width: 180px;
+  height: 30px;
+  max-width: 164px;
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 0 8px;
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  color: #6e6e73;
+  gap: 5px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  background: var(--np-surface);
+  color: var(--np-ink-3);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
   cursor: pointer;
-  font-size: 12.5px;
-  transition: background 140ms ease, color 140ms ease;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.project-selector-btn i {
+  font-size: 11px;
+  color: var(--np-ink-5);
+  transition: color 150ms ease;
 }
 
 .project-selector-btn span {
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .project-selector-btn:hover {
-  background: #ededf0;
+  background: var(--np-surface-2);
+  color: var(--np-ink);
 }
 
 .project-selector-btn.active {
-  background: rgb(0 122 255 / 0.1);
-  color: #007aff;
+  background: var(--np-info-soft);
+  color: var(--np-info);
+}
+
+.project-selector-btn.active i {
+  color: var(--np-info);
+  opacity: 0.85;
 }
 
 .project-selector-panel {
   position: absolute;
   top: calc(100% + 6px);
   left: 0;
-  z-index: 20;
-  width: 240px;
-  max-height: 280px;
-  overflow-y: auto;
-  padding: var(--bm-space-sm);
-  background: var(--bm-bg-card);
-  border: 1px solid var(--bm-border-default);
-  border-radius: var(--bm-radius-md);
-  box-shadow: var(--bm-shadow-lg);
-  animation: selectorPanelDrop 160ms steps(3, end);
+  z-index: 40;
+  min-width: 200px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--np-edge);
+  border-radius: 14px;
+  box-shadow: 0 14px 38px rgba(23, 24, 26, 0.14), 0 2px 6px rgba(23, 24, 26, 0.06);
+  animation: selectorPanelDrop 220ms cubic-bezier(0.22, 1.36, 0.5, 1);
+}
+
+.selector-panel-title {
+  padding: 5px 10px 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  color: var(--np-ink-5);
+  text-transform: uppercase;
 }
 
 .project-option {
   display: flex;
   align-items: center;
-  gap: var(--bm-space-sm);
-  padding: var(--bm-space-sm);
-  border-radius: var(--bm-radius-sm);
-  color: var(--bm-text-primary);
-  font-size: 0.8125rem;
-  cursor: pointer;
-}
-
-.project-option:hover {
-  background: var(--bm-bg-hover);
-}
-
-.project-option input {
-  flex: 0 0 auto;
-}
-
-.project-selector-empty {
-  padding: var(--bm-space-md);
-  color: var(--bm-text-muted);
-  font-size: 0.8125rem;
-  text-align: center;
-}
-
-.editor-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-.editor-toolbar-tools {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.editor-toolbar-tools::-webkit-scrollbar {
-  display: none;
-}
-
-.toolbar-collapse-btn {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  background: transparent;
-  color: #8e8e93;
-  font-size: 10px;
-  cursor: pointer;
-  transition: background 150ms ease, color 150ms ease;
-}
-
-.toolbar-collapse-btn:hover {
-  background: var(--bm-bg-hover);
-  color: var(--bm-text-primary);
-}
-
-.toolbar-collapse-btn.is-collapsed {
-  background: rgb(0 122 255 / 0.1);
-  color: #007aff;
-}
-
-.toolbar-btn {
-  width: 28px;
-  height: 28px;
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  color: #4a4a4f;
-  font-size: 12px;
+  gap: 9px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--np-ink-2);
+  font-size: 12.5px;
   cursor: pointer;
   transition: background 140ms ease, color 140ms ease;
 }
 
+.project-option:hover {
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.project-option input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--np-ink);
+  cursor: pointer;
+}
+
+.project-selector-empty {
+  padding: 9px 10px;
+  font-size: 12px;
+  color: var(--np-ink-5);
+}
+
+@keyframes selectorPanelDrop {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+.toolbar-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Mode switch */
+.editor-mode-switch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  flex: none;
+  background: var(--np-surface);
+  border: 0;
+  border-radius: var(--np-r-pill);
+}
+
+.editor-mode-thumb {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: var(--np-r-pill);
+  background: #fff;
+  border: 0;
+  box-shadow: 0 1px 2px rgba(23, 24, 26, 0.08), 0 0 0 1px rgba(23, 24, 26, 0.04);
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.mode-btn {
+  position: relative;
+  z-index: 1;
+  width: auto;
+  height: 30px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: var(--np-r-pill);
+  background: transparent;
+  color: var(--np-ink-4);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mode-btn:hover {
+  background: transparent;
+  color: var(--np-ink);
+}
+
+.mode-btn i {
+  font-size: 12px;
+  opacity: 0.75;
+  transition: opacity 180ms ease, transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mode-btn.active {
+  background: transparent;
+  color: var(--np-ink);
+}
+
+.mode-btn.active i {
+  opacity: 1;
+  animation: npIconPop 340ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.apple-notes-btn.active {
+  background: var(--np-ok-soft);
+  color: var(--np-ok);
+}
+
+.apple-notes-btn:hover:not(:disabled) {
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.pdf-export-btn:hover:not(:disabled) {
+  background: var(--np-ember-soft);
+  color: var(--np-ember);
+}
+
+.delete-btn:hover {
+  background: var(--np-ember-soft);
+  color: var(--np-ember);
+}
+
+/* Format toolbar row */
+.editor-formatbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-top: 1px solid var(--np-line-soft);
+  transition: padding 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.formatbar-wrap {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+}
+
 .markdown-toolbar {
+  min-width: 0;
+  min-height: 0;
   display: flex;
   align-items: center;
   gap: 1px;
   padding: 3px;
-  flex: 0 0 auto;
-  background: rgb(255 255 255 / 0.72);
-  border: 1px solid #e3e3e8;
-  border-radius: 10px;
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
-  backdrop-filter: blur(10px);
+  background: var(--np-surface);
+  border: 0;
+  border-radius: 11px;
+  box-shadow: none;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.markdown-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.editor-formatbar.is-collapsed {
+  padding: 4px 0;
+}
+
+.editor-formatbar.is-collapsed .formatbar-wrap {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.editor-formatbar.is-collapsed .markdown-toolbar {
+  transform: translateY(-5px);
 }
 
 .markdown-btn {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   border: 0;
+  border-radius: 9px;
   background: transparent;
   font-size: 11.5px;
-  font-weight: 600;
-  border-radius: 6px;
+  font-weight: 500;
+  color: var(--np-ink-3);
+}
+
+.markdown-btn:hover {
+  background: #fff;
+  color: var(--np-ink);
+  box-shadow: 0 1px 2px rgba(23, 24, 26, 0.07);
 }
 
 .markdown-text-btn {
   font-weight: 600;
-  font-size: 11px;
+  font-size: 11.5px;
   letter-spacing: 0;
-  font-family: var(--bm-font-ui);
+  font-family: var(--np-font-ui);
+}
+
+.markdown-math-btn {
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .markdown-color-btn {
-  width: 21px;
+  width: 30px;
   padding: 0;
 }
 
@@ -3311,85 +3836,61 @@ watch(() => route.query.noteId, () => {
   height: 13px;
   display: block;
   border-radius: 4px;
-  border: 1px solid rgba(15, 23, 42, 0.16);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.45);
+  border: 0;
+  box-shadow: inset 0 0 0 1px rgba(23, 24, 26, 0.12), inset 0 0 0 2px rgba(255, 255, 255, 0.35);
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.color-swatch-yellow {
-  background: #fff2a8;
+.markdown-color-btn:hover .color-swatch {
+  transform: scale(1.16);
 }
 
-.color-swatch-orange {
-  background: #ffd6a5;
-}
-
-.color-swatch-pink {
-  background: #ffd1dc;
-}
-
-.color-swatch-purple {
-  background: #eadcff;
-}
-
-.color-swatch-blue {
-  background: #cfe8ff;
-}
-
-.color-swatch-green {
-  background: #d8f5d1;
-}
+.color-swatch-yellow { background: #fff2a8; }
+.color-swatch-orange { background: #ffd6a5; }
+.color-swatch-pink { background: #ffd1dc; }
+.color-swatch-purple { background: #eadcff; }
+.color-swatch-blue { background: #cfe8ff; }
+.color-swatch-green { background: #d8f5d1; }
 
 .toolbar-divider {
   width: 1px;
   height: 16px;
   margin: 0 3px;
-  background: #e0e0e5;
+  background: var(--np-edge);
+  flex: none;
 }
 
-.toolbar-btn:hover {
-  background: #ededf0;
-  color: #1d1d1f;
+.toolbar-collapse-btn {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--np-ink-5);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
 }
 
-.toolbar-btn:disabled {
-  cursor: progress;
-  opacity: 0.65;
+.toolbar-collapse-btn:hover {
+  background: var(--np-surface);
+  color: var(--np-ink);
 }
 
-.toolbar-btn.active {
-  background: #e2e2e7;
-  color: #1d1d1f;
+.toolbar-collapse-btn.is-collapsed {
+  background: var(--np-surface);
+  color: var(--np-ink);
 }
 
-.apple-notes-btn.active {
-  background: rgb(48 209 88 / 0.14);
-  color: #248a3d;
-}
-
-.apple-notes-btn:hover:not(:disabled) {
-  background: #ededf0;
-  color: #1d1d1f;
-}
-
-.pdf-export-btn:hover:not(:disabled) {
-  background: rgb(255 59 48 / 0.1);
-  color: #c1271f;
-}
-
-.pdf-export-status i {
-  color: var(--bm-accent-red);
-}
-
-.delete-btn:hover {
-  background: rgb(255 59 48 / 0.12);
-  color: #c1271f;
-}
-
-.toolbar-spacer {
-  flex: 1;
-}
-
-/* Editor Body */
+/* ============================================================
+   Editor body + preview/editor panes
+   ============================================================ */
 .editor-body {
   position: relative;
   flex: 1;
@@ -3400,6 +3901,68 @@ watch(() => route.query.noteId, () => {
   overflow: visible;
 }
 
+.editor-body::before {
+  display: none;
+  content: none;
+}
+
+.preview-note-head {
+  flex: none;
+  padding: 12px 0 16px;
+}
+
+.preview-note-head-inner {
+  max-width: none;
+  margin: 0;
+}
+
+.preview-note-title {
+  margin: 0;
+  font-family: var(--np-font-read);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--np-ink);
+  overflow-wrap: anywhere;
+}
+
+.preview-note-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 9px;
+  font-size: 11.5px;
+  color: var(--np-ink-5);
+  font-variant-numeric: tabular-nums;
+}
+
+.meta-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--np-r-pill);
+  background: var(--np-surface);
+  color: var(--np-ink-4);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.meta-pill.link {
+  background: var(--np-info-soft);
+  color: var(--np-info);
+}
+
+.meta-pill.empty {
+  color: var(--np-ink-5);
+}
+
+.meta-time {
+  margin-left: 2px;
+}
+
 .editor-workspace {
   position: relative;
   min-height: 0;
@@ -3407,11 +3970,7 @@ watch(() => route.query.noteId, () => {
   display: flex;
   flex-direction: row;
   overflow: hidden;
-  background: var(--bm-border-subtle);
-}
-
-.editor-workspace > * {
-  min-width: 0;
+  background: transparent;
 }
 
 .editor-workspace.mode-edit,
@@ -3420,85 +3979,44 @@ watch(() => route.query.noteId, () => {
 }
 
 .editor-split-resizer {
-  width: 14px;
+  width: 12px;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bm-bg-hover);
-  border-left: 1px solid var(--bm-border-subtle);
-  border-right: 1px solid var(--bm-border-subtle);
+  background: transparent;
+  border-left: 1px solid var(--np-line-soft);
+  border-right: 1px solid var(--np-line-soft);
   cursor: col-resize;
   user-select: none;
   transition: background 150ms ease;
 }
 
 .editor-split-resizer:hover {
-  background: color-mix(in srgb, var(--bm-accent-blue) 8%, var(--bm-bg-hover));
+  background: var(--np-surface);
 }
 
 .resizer-grip {
   width: 3px;
   height: 34px;
   border-radius: 2px;
-  background: var(--bm-border-default);
-  transition:
-    height 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 150ms ease;
+  background: var(--np-edge-strong);
+  transition: height 180ms cubic-bezier(0.22, 1, 0.36, 1), background 150ms ease;
 }
 
 .editor-split-resizer:hover .resizer-grip {
   height: 44px;
-  background: var(--bm-accent-blue);
-}
-
-.editor-mode-switch {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  background: var(--bm-bg-hover);
-  border: 1px solid var(--bm-border-subtle);
-  border-radius: var(--bm-radius-md);
-}
-
-.editor-mode-thumb {
-  position: absolute;
-  left: 0;
-  top: 0;
-  border-radius: var(--bm-radius-md);
-  background: var(--bm-bg-card);
-  border: 1px solid var(--bm-border-default);
-  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), width 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-
-.mode-btn {
-  position: relative;
-  z-index: 1;
-  width: 30px;
-  height: 30px;
-  border-color: transparent;
-  background: transparent;
-  font-size: 0.8125rem;
-}
-
-.mode-btn.active {
-  background: transparent;
-  border-color: transparent;
-  color: var(--bm-accent-blue);
+  background: var(--np-ink-5);
 }
 
 .editor-mode-panel-enter-active,
 .editor-mode-panel-leave-active {
   transition:
-    opacity 150ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 200ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 320ms ease;
 }
 
-/* A leaving panel must not squeeze the panel taking its place, or intercept
-   input while it fades out. */
 .editor-mode-panel-leave-active {
   position: absolute;
   inset: 0;
@@ -3508,143 +4026,416 @@ watch(() => route.query.noteId, () => {
 .editor-mode-panel-enter-from,
 .editor-mode-panel-leave-to {
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(6px);
+  filter: blur(1.5px);
 }
 
-.editor-body::before {
-  content: '';
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: block;
-  height: 2px;
-  margin-top: 0;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--bm-accent-blue) 24%, transparent) 0 9px,
-      transparent 9px 15px
-    );
-  opacity: 0.28;
-  pointer-events: none;
-}
-
-.editor-title {
+/* Markdown preview pane (child component) */
+.notepad-editor-area :deep(.markdown-preview-pane) {
   background: transparent;
+  color: var(--np-ink);
+  font-family: var(--np-font-ui);
+}
+
+.notepad-editor-area :deep(.markdown-preview-scroll) {
+  padding: 10px 40px 64px;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content) {
+  max-width: none;
+  margin: 0;
+  font-family: var(--np-font-read);
+  line-height: 1.8;
+  color: #222324;
+  caret-color: var(--np-ink);
+}
+
+.notepad-editor-area :deep(.markdown-preview-content h1),
+.notepad-editor-area :deep(.markdown-preview-content h2),
+.notepad-editor-area :deep(.markdown-preview-content h3) {
+  font-family: var(--np-font-read);
+  color: var(--np-ink);
+  line-height: 1.42;
+  letter-spacing: -0.01em;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content h1) {
+  font-size: 1.65em;
+  margin: 1.05em 0 0.45em;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content h2) {
+  font-size: 1.28em;
+  margin: 1.5em 0 0.5em;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content h3) {
+  font-size: 1.12em;
+  margin: 1.35em 0 0.4em;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content h1:hover),
+.notepad-editor-area :deep(.markdown-preview-content h2:hover),
+.notepad-editor-area :deep(.markdown-preview-content h3:hover) {
+  color: var(--np-ink);
+}
+
+.notepad-editor-area :deep(.markdown-preview-content p) {
+  margin: 0.62em 0;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content ul),
+.notepad-editor-area :deep(.markdown-preview-content ol) {
+  margin: 0.6em 0;
+  padding-left: 1.35em;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content li) {
+  margin: 0.28em 0;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content li::marker) {
+  color: var(--np-ink-5);
+}
+
+.notepad-editor-area :deep(.markdown-preview-content input[type="checkbox"]) {
+  width: 13px;
+  height: 13px;
+  margin: 0 0.45em 0 0;
+  vertical-align: -2px;
+  accent-color: var(--np-ink);
+}
+
+.notepad-editor-area :deep(.markdown-preview-content blockquote) {
+  margin: 1.05em 0;
+  padding: 10px 14px;
+  border-left: 2px solid var(--np-ink);
+  border-radius: 0 10px 10px 0;
+  background: var(--np-surface);
+  color: var(--np-ink-3);
+  font-size: 0.95em;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content blockquote p) {
+  margin: 0.12em 0;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content code) {
+  font-family: var(--np-font-mono);
+  font-size: 0.9em;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--np-surface);
+  border: 1px solid var(--np-line-soft);
+  color: var(--np-ink-2);
+}
+
+.notepad-editor-area :deep(.markdown-preview-content pre) {
+  margin: 0.9em 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--np-surface);
+  border: 1px solid var(--np-edge);
+  overflow-x: auto;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content pre code) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.9em;
+  line-height: 1.65;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content table) {
+  width: 100%;
+  margin: 1.05em 0;
+  border-collapse: collapse;
+  font-family: var(--np-font-ui);
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content th) {
+  padding: 0 10px 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--np-edge-strong);
+  background: transparent;
+  color: var(--np-ink-5);
+  font-size: 0.78em;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content td) {
+  padding: 8px 10px 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--np-line-soft);
+  color: var(--np-ink-2);
+  vertical-align: top;
+  word-break: break-word;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content tr:last-child td) {
+  border-bottom: 0;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content hr) {
   border: none;
-  border-bottom: 1px solid var(--bm-border-subtle);
-  padding: var(--bm-space-md) var(--bm-space-xl);
-  font-size: 1.75rem;
+  border-top: 1px solid var(--np-edge);
+  margin: 1.4em 0;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content del),
+.notepad-editor-area :deep(.markdown-preview-content s) {
+  text-decoration-thickness: 1.5px;
+  opacity: 0.72;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content u) {
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 0.16em;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content a) {
+  color: var(--np-info);
+  text-decoration: none;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content a:hover) {
+  text-decoration: underline;
+}
+
+.notepad-editor-area :deep(.markdown-preview-content img) {
+  border-radius: 10px;
+}
+
+.notepad-editor-area :deep(.markdown-preview-empty) {
+  color: var(--np-ink-5);
+  font-size: 12px;
+}
+
+/* 正文滚到标题下沿时按自身滚动进度渐隐——用滚动驱动动画淡出真实文本，
+   不叠加渐变遮罩，也不影响选中、点击与编辑。 */
+@supports (animation-timeline: view()) {
+  .notepad-editor-area :deep(.markdown-preview-content > *),
+  .preview-note-head {
+    animation: npScrollFadeOut linear both;
+    animation-timeline: view(block);
+    animation-range: exit 0% exit 100%;
+  }
+}
+
+@keyframes npScrollFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* Preview outline */
+.notepad-editor-area :deep(.markdown-preview-outline) {
+  padding: 16px 12px 16px 4px;
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-resizer::after) {
+  background: var(--np-line-soft);
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-resizer:hover::after),
+.notepad-editor-area :deep(.markdown-preview-outline-resizer:active::after) {
+  background: var(--np-ink-5);
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-title) {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: var(--np-ink-5);
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-toggle) {
+  border-radius: 8px;
+  color: var(--np-ink-5);
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-toggle:hover) {
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-item) {
+  padding: 6px 9px;
+  border-radius: 8px;
+  color: var(--np-ink-4);
+  font-size: 12px;
+  line-height: 1.35;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-item:hover) {
+  background: var(--np-surface);
+  color: var(--np-ink);
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-item.active) {
+  background: var(--np-surface);
+  color: var(--np-ink);
+  font-weight: 500;
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-restore) {
+  border: 1px solid var(--np-edge);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--np-ink-4);
+}
+
+.notepad-editor-area :deep(.markdown-preview-outline-restore:hover) {
+  border-color: var(--np-edge-strong);
+  color: var(--np-ink);
+}
+
+.editor-workspace.mode-split :deep(.markdown-preview-scroll),
+.editor-workspace.mode-split :deep(.markdown-title-input),
+.editor-workspace.mode-split :deep(.markdown-body-textarea) {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+/* Markdown editor pane (child component) */
+.notepad-editor-area :deep(.markdown-title-input) {
+  width: 100%;
+  justify-self: stretch;
+  margin: 0;
+  padding: 22px 40px 8px;
+  font-family: var(--np-font-read);
+  font-size: 26px;
   font-weight: 600;
-  color: var(--bm-text-primary);
-  outline: none;
-  margin-bottom: var(--bm-space-lg);
+  line-height: 1.3;
+  letter-spacing: -0.015em;
+  color: var(--np-ink);
+  border-bottom: 1px solid var(--np-line-soft);
+  transition: border-color 200ms ease;
 }
 
-.editor-title::placeholder {
-  color: var(--bm-text-muted);
+.notepad-editor-area :deep(.markdown-title-input::placeholder) {
+  color: var(--np-ink-5);
 }
 
-.editor-title:focus {
-  border-bottom-color: var(--bm-accent-blue);
-  box-shadow: 0 1px 0 color-mix(in srgb, var(--bm-accent-blue) 24%, transparent);
+.notepad-editor-area :deep(.markdown-title-input:focus) {
+  border-bottom-color: var(--np-ink-5);
+  box-shadow: none;
 }
 
-.editor-content {
-  flex: 1;
-  background: transparent;
-  border: none;
-  resize: none;
-  font-size: 1rem;
-  line-height: 1.7;
-  color: var(--bm-text-primary);
-  outline: none;
-  font-family: inherit;
+.notepad-editor-area :deep(.markdown-body-textarea) {
+  width: 100%;
+  justify-self: stretch;
+  margin: 0;
+  padding: 14px 40px 64px;
+  font-family: var(--np-font-mono);
+  font-size: 13.5px;
+  line-height: 1.85;
+  color: var(--np-ink-2);
+  caret-color: var(--np-ink);
 }
 
-.editor-content::placeholder {
-  color: var(--bm-text-muted);
+.notepad-editor-area :deep(.markdown-body-textarea::placeholder) {
+  color: var(--np-ink-5);
 }
 
-/* Editor Footer */
+/* ============================================================
+   Footer / status bar
+   ============================================================ */
 .editor-footer {
   position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: var(--bm-space-md) var(--bm-space-xl);
-  border-top: 1px solid var(--bm-border-subtle);
-  font-size: 0.75rem;
-  color: var(--bm-text-muted);
-  flex-shrink: 0;
+  gap: 10px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--np-line-soft);
+  background: #fcfcfb;
+  font-size: 11.5px;
+  color: var(--np-ink-5);
+  font-variant-numeric: tabular-nums;
 }
 
 .editor-footer::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  left: var(--bm-space-xl);
-  width: 80px;
-  height: 1px;
-  background:
-    linear-gradient(
-      90deg,
-      var(--bm-accent-blue),
-      transparent
-    );
-  opacity: 0.32;
+  display: none;
+  content: none;
 }
 
 .footer-left {
   display: flex;
   align-items: center;
-  gap: var(--bm-space-md);
+  gap: 8px;
   min-width: 0;
+}
+
+.footer-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .save-status-text {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--bm-space-xs);
-  min-width: 3.6em;
+  gap: 5px;
+  min-width: 0;
+  color: var(--np-ink-4);
+  font-size: 11.5px;
 }
 
 .save-status-text::before {
   content: '';
-  width: 6px;
-  height: 6px;
-  background: var(--bm-text-tertiary);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--np-ok);
+  transition: background 200ms ease;
+}
+
+.save-status-text.state-dirty {
+  color: var(--np-gold);
 }
 
 .save-status-text.state-dirty::before {
-  background: var(--bm-accent-orange);
-  animation: savePixelBlink 650ms steps(2, end) infinite;
+  background: var(--np-gold);
+  animation: npDotPulse 1s ease-in-out infinite;
+}
+
+.save-status-text.state-saving {
+  color: var(--np-info);
 }
 
 .save-status-text.state-saving::before {
-  background: var(--bm-accent-blue);
-  animation: savePixelMarch 900ms steps(3, end) infinite;
+  background: var(--np-info);
+  animation: npDotPulse 0.65s ease-in-out infinite;
 }
 
 .save-status-text.state-saved::before {
-  background: var(--bm-accent-teal);
+  background: var(--np-ok);
+  animation: npDotPop 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 .save-status-text.state-error {
   cursor: pointer;
-  color: var(--bm-accent-red);
+  color: var(--np-ember);
 }
 
 .save-status-text.state-error::before {
-  background: var(--bm-accent-red);
+  background: var(--np-ember);
 }
 
 .save-status-enter-active,
 .save-status-leave-active {
-  transition:
-    opacity 160ms ease,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .save-status-enter-from,
@@ -3656,92 +4447,121 @@ watch(() => route.query.noteId, () => {
 .apple-sync-status {
   display: inline-flex;
   align-items: center;
-  gap: var(--bm-space-xs);
-  color: var(--bm-accent-teal);
+  gap: 4px;
+  color: var(--np-ink-4);
+  font-size: 11.5px;
 }
 
-.footer-right {
-  display: flex;
-  align-items: center;
-  gap: var(--bm-space-md);
+.pdf-export-status i {
+  color: var(--np-ember);
 }
 
 .zoom-status {
-  color: var(--bm-text-muted);
-  font-variant-numeric: tabular-nums;
+  color: var(--np-ink-5);
   white-space: nowrap;
 }
 
-@keyframes notepadPixelDrift {
-  0% { background-position: 0 0, 0 0; }
-  100% { background-position: 40px 24px, 40px 24px; }
+/* ============================================================
+   Motion
+   ============================================================ */
+@keyframes npCardIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.995); }
+  to { opacity: 1; transform: none; }
 }
 
-@keyframes notepadTinyHop {
-  0% { transform: translateY(0); }
-  45% { transform: translateY(-2px); }
-  100% { transform: translateY(-1px); }
+@keyframes npIconPop {
+  0% { transform: scale(0.86); }
+  55% { transform: scale(1.2); }
+  100% { transform: scale(1); }
 }
 
-@keyframes noteItemHop {
-  0% { transform: translate(0, 0); }
-  45% { transform: translate(-1px, -3px); }
-  100% { transform: translate(-1px, -1px); }
+@keyframes npPinWiggle {
+  0% { transform: rotate(0) scale(1); }
+  35% { transform: rotate(-18deg) scale(1.18); }
+  70% { transform: rotate(9deg) scale(1.04); }
+  100% { transform: rotate(0) scale(1); }
 }
 
-@keyframes activeNoteSweep {
-  0%, 24% { opacity: 0; transform: translateX(-12px); }
-  52% { opacity: 0.72; }
-  100% { opacity: 0; transform: translateX(12px); }
+@keyframes npDotPulse {
+  0%, 100% { opacity: 0.45; transform: scale(0.9); }
+  50% { opacity: 1; transform: scale(1.1); }
 }
 
-@keyframes pinPixelBlink {
-  0%, 100% { opacity: 0.46; }
-  50% { opacity: 0.9; }
+@keyframes npDotPop {
+  0% { transform: scale(0.6); }
+  55% { transform: scale(1.45); }
+  100% { transform: scale(1); }
 }
 
-@keyframes notepadEmptyFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-4px); }
-}
-
-@keyframes editorHeaderSweep {
-  0%, 24% { opacity: 0; transform: translateX(-16px); }
-  54% { opacity: 0.7; }
-  100% { opacity: 0; transform: translateX(16px); }
-}
-
-@keyframes selectorPanelDrop {
-  0% { opacity: 0; transform: translateY(-4px); }
-  100% { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes toolbarPixelPress {
-  0% { transform: translateY(0); }
-  50% { transform: translateY(-1px); }
-  100% { transform: translateY(0); }
-}
-
-@keyframes savePixelBlink {
-  0%, 100% { opacity: 0.42; }
-  50% { opacity: 1; }
-}
-
-@keyframes savePixelMarch {
-  0% {
-    box-shadow:
-      9px 0 0 color-mix(in srgb, var(--bm-accent-blue) 42%, transparent),
-      18px 0 0 color-mix(in srgb, var(--bm-accent-blue) 18%, transparent);
+/* ============================================================
+   Responsive
+   ============================================================ */
+@media (max-width: 1360px) {
+  .notepad-editor-area :deep(.markdown-preview-scroll),
+  .notepad-editor-area :deep(.markdown-title-input),
+  .notepad-editor-area :deep(.markdown-body-textarea) {
+    padding-left: 30px;
+    padding-right: 30px;
   }
-  50% {
-    box-shadow:
-      9px 0 0 color-mix(in srgb, var(--bm-accent-blue) 78%, transparent),
-      18px 0 0 color-mix(in srgb, var(--bm-accent-blue) 36%, transparent);
+}
+
+@media (max-width: 1120px) {
+  .mode-btn span {
+    display: none;
   }
-  100% {
-    box-shadow:
-      9px 0 0 color-mix(in srgb, var(--bm-accent-blue) 42%, transparent),
-      18px 0 0 color-mix(in srgb, var(--bm-accent-blue) 18%, transparent);
+
+  .mode-btn {
+    padding: 0 9px;
+  }
+
+  .project-selector-btn {
+    max-width: 110px;
+  }
+}
+
+@media (max-width: 900px) {
+  .notepad-view {
+    padding: 8px;
+  }
+
+  .sidebar-resizer {
+    width: 6px;
+  }
+
+  .btn-new-label {
+    display: none;
+  }
+
+  .btn-new {
+    width: 30px;
+    padding: 0;
+  }
+
+  .preview-note-title {
+    font-size: 22px;
+  }
+
+  .notepad-editor-area :deep(.markdown-preview-scroll),
+  .notepad-editor-area :deep(.markdown-title-input),
+  .notepad-editor-area :deep(.markdown-body-textarea) {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .editor-formatbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notepad-view *,
+  .notepad-view *::before,
+  .notepad-view *::after,
+  .category-modal *,
+  .category-modal *::before,
+  .category-modal *::after {
+    animation: none !important;
+    transition: none !important;
   }
 }
 </style>

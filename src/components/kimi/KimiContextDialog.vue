@@ -462,13 +462,13 @@ onBeforeUnmount(() => {
     <p v-if="error" class="ctx-error">读取失败：{{ error }}<button type="button" class="ctx-link" @click="loadSummary">重试</button></p>
 
     <div v-if="windowOpen" class="ctx-window">
-      <div class="ctx-window-row"><span>当前模型</span><strong>{{ modelLabel || modelId || '默认模型' }}</strong></div>
+      <div class="ctx-window-row"><span>当前模型</span><strong>{{ modelLabel || modelId || '未加载模型' }}</strong></div>
       <div class="ctx-window-row"><span>窗口大小</span><strong>{{ formatTokens(max) }} tokens</strong></div>
       <div class="ctx-window-row"><span>自动压缩</span><strong>{{ thresholdLabel }}</strong></div>
       <label class="ctx-window-select">
         <span>切换模型</span>
         <select :value="modelId" @change="onPickModel">
-          <option v-if="!modelId" value="">默认模型</option>
+          <option v-if="!modelId" value="">{{ store.kernelDefault?.display_name || store.kernelDefault?.model || '未加载模型' }}</option>
           <optgroup v-for="group in modelGroups" :key="group.provider" :label="group.provider">
             <option v-for="model in group.items" :key="model.model" :value="model.model">{{ model.display_name || model.model }} · {{ formatTokens(model.max_context_size) }}</option>
           </optgroup>
@@ -489,7 +489,7 @@ onBeforeUnmount(() => {
           <span>强度</span>
           <select :value="compactModelPref.thinking" aria-label="压缩强度" :disabled="!compactModelPref.model || !compactEfforts.length" @change="onPickCompactThinking">
             <option v-if="!compactModelPref.model" value="">跟随主模型</option>
-            <option v-else-if="!compactEfforts.length" value="">默认</option>
+            <option v-else-if="!compactEfforts.length" value="">—</option>
             <option v-for="level in compactEfforts" :key="level" :value="level">{{ effortLabel(level) }}</option>
           </select>
         </label>

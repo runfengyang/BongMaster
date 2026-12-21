@@ -1,7 +1,7 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useKimiLiveStore } from '../../stores/kimi-live-store'
-import { errorMessage } from '../../host/env'
+import { errorMessage, openExternal } from '../../host/env'
 import { opencodeApi as settings } from '../../host/opencode-api'
 
 const props = defineProps({ open: { type: Boolean, default: false } })
@@ -12,7 +12,13 @@ const tabs = [
   { id: 'kernel', label: '内核' },
   { id: 'providers', label: 'Provider' },
   { id: 'models', label: '模型' },
+  { id: 'permission', label: '权限' },
   { id: 'skills', label: '技能' }
+]
+const permissionModes = [
+  { id: 'manual', label: '请求批准', hint: '编辑外部文件和使用互联网时始终询问' },
+  { id: 'yolo', label: '帮我批准', hint: '仅对检测到的风险操作请求批准' },
+  { id: 'auto', label: '完全访问', hint: '可不受限制地访问互联网和你电脑上的任何文件' }
 ]
 const tab = ref('providers')
 const info = ref(null)
@@ -39,9 +45,16 @@ const providerMessage = ref('')
 const showApiKey = ref(false)
 const providerForm = reactive({ id: '', name: '', protocol: 'openai_chat', baseURL: '', apiKey: '', attachments: true, models: [] })
 const protocols = [
-  { id: 'openai_chat', label: 'OpenAI Chat Completions' },
-  { id: 'openai_responses', label: 'OpenAI Responses' }
+  { id: 'openai_chat', label: 'OpenAI 兼容 · Chat Completions' },
+  { id: 'openai_responses', label: 'OpenAI 兼容 · Responses' },
+  { id: 'openai', label: 'OpenAI 原生 · Responses' },
+  { id: 'openai_chat_native', label: 'OpenAI 原生 · Chat Completions' },
+  { id: 'deepseek', label: 'DeepSeek 原生 · Chat Completions' }
 ]
+const DEFAULT_CONTEXT = 256000
+function protocolLabel(id) {
+  return protocols.find(item => item.id === id)?.label || String(id || '')
+}
 const resolvedProviderId = computed(() => editingProviderId.value || providerForm.id.trim() || providerIdFrom(providerForm.name))
 const providerInitial = computed(() => {
   const source = String(providerForm.name || 'P').trim()
@@ -57,6 +70,146 @@ const filtered = computed(() => {
 })
 const selected = computed(() => integrations.value.find(item => item.id === selectedId.value) || null)
 const connectedIds = computed(() => new Set(credentials.value.map(item => String(item.integrationID || item.integration_id || ''))))
+const oauthMethods = computed(() => {
+  const methods = Array.isArray(selected.value?.methods) ? selected.value.methods : []
+  return methods.filter(method => method && method.type === 'oauth' && method.id)
+})
+const oauthAttempt = ref(null)
+const oauthBusy = ref(false)
+const oauthSubmitting = ref(false)
+const oauthError = ref('')
+const oauthNotice = ref('')
+const oauthCode = ref('')
+let oauthTimer = null
+const OAUTH_METHOD_LABELS = {
+  'chatgpt-token-sharing': '使用 ChatGPT 账号登录',
+  'chatgpt-browser': 'ChatGPT 浏览器登录（旧版）',
+  'chatgpt-headless': 'ChatGPT 设备码登录（旧版）'
+}
+function oauthMethodLabel(method) {
+  return OAUTH_METHOD_LABELS[method.id] || method.label || '账号授权登录'
+}
+// OpenCode 的「Sign in with ChatGPT」用的是 OpenAI token-sharing 预览：账号为 Free 套餐时
+// 换 token 会返回 400（OpenCode 只显示 Request failed: 400，不透出 OpenAI 的错误内容）。
+function oauthFailureText(message) {
+  const text = String(message || '')
+  if (/Request failed:\s*400/i.test(text)) {
+    return 'OpenAI 拒绝了授权（Request failed: 400）。常见原因是 ChatGPT 账号是 Free 套餐，该登录方式需要付费订阅；可以改用下方的「ChatGPT 浏览器登录（旧版）」'
+  }
+  return text || '授权失败，请重试'
+}
+function stopOAuthTimer() {
+  if (oauthTimer) { clearTimeout(oauthTimer); oauthTimer = null }
+}
+async function cancelOAuth() {
+  stopOAuthTimer()
+  const attempt = oauthAttempt.value
+  oauthAttempt.value = null
+  oauthBusy.value = false
+  oauthSubmitting.value = false
+  oauthCode.value = ''
+  oauthNotice.value = ''
+  oauthError.value = ''
+  if (attempt && settings?.oauthCancel) {
+    await settings.oauthCancel(attempt.integrationID, attempt.attemptID).catch(() => {})
+  }
+}
+async function refreshAfterOAuth() {
+  await load()
+  await new Promise(resolve => setTimeout(resolve, 800))
+  await store.refreshStatus?.(true).catch(() => {})
+  await store.loadModels?.()
+}
+async function pollOAuth() {
+  const attempt = oauthAttempt.value
+  if (!attempt || !settings) return
+  if (Number(attempt.time?.expires) && Date.now() > Number(attempt.time.expires)) {
+    await cancelOAuth()
+    oauthError.value = '授权已超时，请重新发起登录'
+    return
+  }
+  try {
+    const result = await settings.oauthStatus(attempt.integrationID, attempt.attemptID)
+    const state = String(result?.status || '')
+    if (state === 'complete') {
+      stopOAuthTimer()
+      oauthAttempt.value = null
+      oauthBusy.value = false
+      oauthSubmitting.value = false
+      oauthCode.value = ''
+      oauthNotice.value = ''
+      oauthError.value = ''
+      message.value = `已连接 ${selected.value?.name || attempt.integrationID}`
+      await refreshAfterOAuth()
+      return
+    }
+    if (state === 'failed' || state === 'expired') {
+      stopOAuthTimer()
+      oauthAttempt.value = null
+      oauthBusy.value = false
+      oauthSubmitting.value = false
+      oauthError.value = state === 'expired'
+        ? '授权已过期，请重新发起登录'
+        : oauthFailureText(result?.message || '授权失败，请重试')
+      return
+    }
+  } catch (failure) {
+    const text = errorMessage(failure)
+    if (/not found/i.test(text)) {
+      await cancelOAuth()
+      oauthError.value = '授权已取消或已失效，请重新发起登录'
+      return
+    }
+  }
+  if (oauthAttempt.value) {
+    stopOAuthTimer()
+    oauthTimer = setTimeout(() => { pollOAuth() }, 1500)
+  }
+}
+async function startOAuth(method) {
+  if (!settings || oauthBusy.value || !selectedId.value) return
+  await cancelOAuth()
+  oauthBusy.value = true
+  message.value = ''
+  error.value = ''
+  try {
+    const attempt = await settings.connectOAuth(selectedId.value, method.id, {})
+    if (!attempt?.attemptID) throw new Error('OpenCode 没有返回授权信息')
+    oauthAttempt.value = { ...attempt, integrationID: selectedId.value, methodID: method.id }
+    oauthNotice.value = attempt.instructions || '请在浏览器中完成授权'
+    oauthError.value = attempt.openError ? `无法自动打开浏览器（${attempt.openError}），请点击「重新打开授权页面」` : ''
+    oauthTimer = setTimeout(() => { pollOAuth() }, 1200)
+  } catch (failure) {
+    oauthBusy.value = false
+    oauthError.value = errorMessage(failure)
+  }
+}
+async function submitOAuthCode() {
+  const attempt = oauthAttempt.value
+  if (!attempt || !settings || oauthSubmitting.value) return
+  const code = oauthCode.value.trim()
+  if (!code) {
+    oauthError.value = attempt.mode === 'code' ? '请填写授权码' : '请粘贴浏览器地址栏里的回调 URL'
+    return
+  }
+  oauthSubmitting.value = true
+  oauthError.value = ''
+  try {
+    await settings.oauthComplete(attempt.integrationID, attempt.attemptID, code)
+    oauthCode.value = ''
+    oauthNotice.value = '已提交授权信息，等待完成…'
+    stopOAuthTimer()
+    oauthTimer = setTimeout(() => { pollOAuth() }, 800)
+  } catch (failure) {
+    oauthError.value = errorMessage(failure)
+  } finally {
+    oauthSubmitting.value = false
+  }
+}
+async function reopenOAuthUrl() {
+  const url = oauthAttempt.value?.url
+  if (url) openExternal(url)
+}
 const currentVersion = computed(() => info.value?.current || '—')
 const bundledVersion = computed(() => info.value?.bundled || '—')
 const canUpdate = computed(() => Boolean(info.value?.latest && info.value.updateAvailable))
@@ -64,21 +217,28 @@ const skillSystem = computed(() => Array.isArray(skillSources.value?.system) ? s
 const skillCount = computed(() => Array.isArray(store.skills) ? store.skills.length : 0)
 const defaultOpenCodeModel = computed(() => store.defaultModels?.opencode || '')
 const defaultOpenCodeThinking = computed(() => store.defaultModels?.thinking?.opencode || '')
+const kernelDefaultModel = computed(() => store.kernelDefault || null)
 const defaultOpenCodeModelInfo = computed(() => store.models.find(item => item.model === defaultOpenCodeModel.value) || null)
 const defaultOpenCodeEfforts = computed(() => {
   const efforts = defaultOpenCodeModelInfo.value?.support_efforts
   return Array.isArray(efforts) ? efforts : []
 })
+const modelDefaultEffort = computed(() => String(defaultOpenCodeModelInfo.value?.default_effort || ''))
+const effectiveDefaultModelInfo = computed(() => defaultOpenCodeModel.value ? defaultOpenCodeModelInfo.value : kernelDefaultModel.value)
+const effectiveDefaultThinking = computed(() => defaultOpenCodeModel.value
+  ? (defaultOpenCodeThinking.value || modelDefaultEffort.value)
+  : String(kernelDefaultModel.value?.default_effort || ''))
 function effortLabel(level) {
   const value = String(level || '')
   return value.length <= 4 ? value.charAt(0).toUpperCase() + value.slice(1) : value
 }
 const defaultModelLabel = computed(() => {
-  if (!defaultOpenCodeModel.value) return '跟随 OpenCode 内核默认'
-  const model = defaultOpenCodeModelInfo.value
-  const label = model?.display_name || model?.model || defaultOpenCodeModel.value
-  return defaultOpenCodeThinking.value ? `${label} · ${effortLabel(defaultOpenCodeThinking.value)}` : label
+  const model = effectiveDefaultModelInfo.value
+  const label = model?.display_name || model?.model || defaultOpenCodeModel.value || kernelDefaultModel.value?.model || '未加载模型'
+  const thinking = effectiveDefaultThinking.value
+  return thinking ? `${label} · ${effortLabel(thinking)}` : label
 })
+const defaultPermissionLabel = computed(() => permissionModes.find(item => item.id === store.defaultPermission)?.label || '完全访问')
 
 function close() { emit('close') }
 
@@ -107,7 +267,10 @@ async function load() {
 }
 
 watch(() => props.open, open => {
-  if (!open) return
+  if (!open) {
+    if (oauthAttempt.value) cancelOAuth().catch(() => {})
+    return
+  }
   message.value = ''
   error.value = ''
   providerMessage.value = ''
@@ -119,6 +282,12 @@ watch(() => props.open, open => {
   tab.value = 'providers'
   load()
 }, { immediate: true })
+onBeforeUnmount(() => {
+  stopOAuthTimer()
+  const attempt = oauthAttempt.value
+  oauthAttempt.value = null
+  if (attempt && settings?.oauthCancel) settings.oauthCancel(attempt.integrationID, attempt.attemptID).catch(() => {})
+})
 
 watch(tab, value => {
   if (value === 'skills') store.loadSkills?.(store.sessionId || '').catch(() => {})
@@ -219,15 +388,31 @@ async function removeCredential(id) {
 }
 
 function pickProvider(id) {
+  if (oauthAttempt.value) cancelOAuth().catch(() => {})
   selectedId.value = selectedId.value === id ? '' : id
   error.value = ''
   message.value = ''
 }
 
+function effortsText(value) {
+  if (Array.isArray(value)) return value.join(',')
+  return String(value || '')
+}
+function parseEfforts(value) {
+  const source = Array.isArray(value) ? value : String(value || '').split(/[,，\s]+/)
+  const values = []
+  for (const raw of source) {
+    const effort = String(raw || '').trim().toLowerCase()
+    if (!effort || !/^[a-z0-9][a-z0-9._-]*$/.test(effort) || values.includes(effort)) continue
+    values.push(effort)
+  }
+  return values
+}
 function newModelRow(row = {}) {
   return {
     id: String(row.id || ''),
-    context: String(row.context || 128000),
+    context: String(row.context || DEFAULT_CONTEXT),
+    efforts: effortsText(row.efforts),
     name: String(row.name && row.name !== row.id ? row.name : '')
   }
 }
@@ -260,7 +445,7 @@ function editCustomProvider(provider) {
   editingHasApiKey.value = Boolean(provider.hasApiKey)
   providerForm.id = provider.id
   providerForm.name = provider.name || provider.id
-  providerForm.protocol = provider.protocol === 'openai_responses' ? 'openai_responses' : 'openai_chat'
+  providerForm.protocol = protocols.some(item => item.id === provider.protocol) ? provider.protocol : 'openai_chat'
   providerForm.baseURL = provider.baseURL || ''
   providerForm.apiKey = ''
   providerForm.attachments = provider.attachments !== false
@@ -307,7 +492,8 @@ async function fetchModels() {
         const prev = previous.get(row.id)
         return {
           id: row.id,
-          context: String(prev?.context || row.context || 128000),
+          context: String(prev?.context || row.context || DEFAULT_CONTEXT),
+          efforts: prev?.efforts || effortsText(row.efforts),
           name: prev?.name || ''
         }
       })
@@ -328,7 +514,7 @@ async function saveCustomProvider() {
   if (!providerForm.apiKey.trim() && !editingHasApiKey.value) { providerError.value = '请填写 API Key'; return }
   if (!providerForm.baseURL.trim()) { providerError.value = '请填写 Base URL'; return }
   const models = providerForm.models
-    .map(row => ({ id: row.id.trim(), context: Number(String(row.context).replace(/[^0-9]/g, '')) || 0, name: row.name.trim() }))
+    .map(row => ({ id: row.id.trim(), context: Number(String(row.context).replace(/[^0-9]/g, '')) || 0, efforts: parseEfforts(row.efforts), name: row.name.trim() }))
     .filter(row => row.id)
   if (!models.length) { providerError.value = '请至少填写一个模型 ID'; return }
   if (models.some(row => !row.context || row.context < 1024)) { providerError.value = '请为每个模型填写有效的上下文长度'; return }
@@ -450,7 +636,7 @@ async function restartKernel() {
               <button type="button" class="bp-oc-back" aria-label="返回 Provider 列表" @click="resetProviderForm">←</button>
               <span class="bp-oc-avatar" aria-hidden="true">{{ providerInitial }}</span>
               <strong class="bp-oc-editor-name">{{ providerForm.name || '添加自定义 Provider' }}</strong>
-              <span class="bp-oc-protocol-pill">{{ providerForm.protocol }}</span>
+              <span class="bp-oc-protocol-pill" :title="protocolLabel(providerForm.protocol)">{{ protocolLabel(providerForm.protocol) }}</span>
             </div>
             <form class="bp-oc-editor-form" @submit.prevent="saveCustomProvider">
               <label class="bp-oc-field">
@@ -502,18 +688,21 @@ async function restartKernel() {
               <div class="bp-oc-model-labels">
                 <span>模型 ID <i>*</i></span>
                 <span>上下文 <i>*</i></span>
+                <span>思考档位</span>
                 <span>显示名</span>
                 <span></span>
               </div>
               <div v-for="(row, index) in providerForm.models" :key="index" class="bp-oc-model-row">
                 <input v-model="row.id" class="bm-form-control" placeholder="模型 ID" aria-label="模型 ID" autocomplete="off">
-                <input v-model="row.context" class="bm-form-control" inputmode="numeric" placeholder="128000" aria-label="上下文长度" autocomplete="off">
+                <input v-model="row.context" class="bm-form-control" inputmode="numeric" placeholder="256000" aria-label="上下文长度" autocomplete="off">
+                <input v-model="row.efforts" class="bm-form-control" placeholder="默认" aria-label="思考档位" title="用逗号分隔，例如 low,high,max；留空使用 OpenCode 默认" autocomplete="off">
                 <input v-model="row.name" class="bm-form-control" placeholder="可选" aria-label="显示名" autocomplete="off">
                 <button type="button" class="bp-oc-trash" aria-label="删除模型" @click="removeModelRow(index)">
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 7h16M9 7V4.8h6V7m-8 0 .8 12.2h8.4L18 7M10 11v5m4-5v5"/></svg>
                 </button>
               </div>
               <button type="button" class="bp-oc-add-model" @click="addModelRow">＋ 添加模型</button>
+              <p class="bp-kimi-settings-note">思考档位留空跟随 OpenCode 默认；需要更高档位可填 <code>low,high,max</code>（需上游支持对应 reasoning_effort）。</p>
 
               <p v-if="providerError" class="bp-kimi-settings-error" role="alert">{{ providerError }}</p>
               <p v-if="providerMessage" class="bp-kimi-settings-note">{{ providerMessage }}</p>
@@ -561,6 +750,42 @@ async function restartKernel() {
                 </button>
               </div>
               <div v-if="selected" class="bp-oc-connect">
+                <template v-if="oauthMethods.length">
+                  <p class="bp-kimi-settings-note">使用 {{ selected.name }} 账号授权登录，无需 API Key。ChatGPT 账号为 Free 套餐时请用旧版登录。</p>
+                  <div class="bp-kimi-settings-actions">
+                    <button
+                      v-for="(method, index) in oauthMethods"
+                      :key="method.id"
+                      type="button"
+                      class="bm-btn"
+                      :class="{ 'bm-btn-primary': index === 0 }"
+                      :disabled="oauthBusy || Boolean(busy)"
+                      @click="startOAuth(method)"
+                    >
+                      {{ oauthBusy && oauthAttempt?.methodID === method.id ? '等待授权…' : oauthMethodLabel(method) }}
+                    </button>
+                  </div>
+                  <div v-if="oauthAttempt" class="bp-oc-oauth-box">
+                    <p class="bp-kimi-settings-note">{{ oauthNotice }}</p>
+                    <div class="bp-kimi-settings-actions">
+                      <button type="button" class="bm-btn" @click="reopenOAuthUrl">重新打开授权页面</button>
+                      <button type="button" class="bm-btn" @click="cancelOAuth">取消登录</button>
+                    </div>
+                    <template v-if="oauthAttempt.paste || oauthAttempt.mode === 'code'">
+                      <input
+                        v-model="oauthCode"
+                        class="bm-form-control"
+                        :placeholder="oauthAttempt.mode === 'code' ? '粘贴授权码' : '粘贴浏览器地址栏里的回调 URL'"
+                        @keydown.enter.prevent="submitOAuthCode"
+                      >
+                      <div class="bp-kimi-settings-actions">
+                        <button type="button" class="bm-btn" :disabled="oauthSubmitting" @click="submitOAuthCode">{{ oauthSubmitting ? '提交中…' : '提交授权信息' }}</button>
+                      </div>
+                    </template>
+                  </div>
+                  <p v-if="oauthError" class="bp-kimi-settings-error" role="alert">{{ oauthError }}</p>
+                  <div class="bp-oc-divider">或填写 API Key</div>
+                </template>
                 <p class="bp-kimi-settings-note">为 {{ selected.name }} 填写 API Key</p>
                 <input v-model="keyInput" type="password" class="bm-form-control" :placeholder="`${selected.name} API Key`" @keydown.enter.prevent="connect">
                 <div class="bp-kimi-settings-actions">
@@ -578,7 +803,7 @@ async function restartKernel() {
                 <div class="bp-kimi-provider-main">
                   <strong>{{ provider.name || provider.id }}</strong>
                   <span>{{ provider.id }} · {{ provider.baseURL }}</span>
-                  <small>{{ (provider.models || []).length }} 个模型 · {{ provider.protocol === 'openai_responses' ? 'OpenAI Responses' : 'OpenAI Chat Completions' }} · {{ provider.hasApiKey ? '已有 Key' : '未填写 Key' }}</small>
+                  <small>{{ (provider.models || []).length }} 个模型 · {{ protocolLabel(provider.protocol) }} · {{ provider.hasApiKey ? '已有 Key' : '未填写 Key' }}</small>
                 </div>
                 <div class="bp-kimi-provider-actions">
                   <button type="button" class="bm-btn" :disabled="providerBusy" @click="editCustomProvider(provider)">编辑</button>
@@ -588,7 +813,7 @@ async function restartKernel() {
               <div class="bp-kimi-settings-actions">
                 <button type="button" class="bm-btn bm-btn-primary" @click="openAddCustomProvider">＋ 添加自定义 Provider</button>
               </div>
-              <p v-if="!customProviders.length" class="bp-kimi-settings-note">支持第三方中转或自建的 OpenAI 兼容接口，可选择 Chat Completions 或 Responses 协议。</p>
+              <p v-if="!customProviders.length" class="bp-kimi-settings-note">支持第三方中转或自建接口：可选 OpenAI 兼容（Chat Completions / Responses）、OpenAI 原生或 DeepSeek 原生协议。</p>
             </div>
           </template>
         </template>
@@ -613,7 +838,7 @@ async function restartKernel() {
                 @click="store.setDefaultModel('opencode', '')"
               >
                 <span>跟随 OpenCode 内核默认</span>
-                <small>自动选择</small>
+                <small>{{ kernelDefaultModel?.display_name || kernelDefaultModel?.model || '自动选择' }}</small>
               </button>
               <button
                 v-for="model in store.models"
@@ -635,7 +860,7 @@ async function restartKernel() {
           <div v-if="defaultOpenCodeModel" class="bp-kimi-settings-group">
             <div class="bp-kimi-settings-row">
               <span>默认思考强度</span>
-              <strong>{{ defaultOpenCodeThinking ? effortLabel(defaultOpenCodeThinking) : '默认' }}</strong>
+              <strong>{{ effectiveDefaultThinking ? effortLabel(effectiveDefaultThinking) : '—' }}</strong>
             </div>
             <div v-if="defaultOpenCodeEfforts.length" class="bp-oc-provider-list" role="radiogroup" aria-label="默认思考强度">
               <button
@@ -646,8 +871,8 @@ async function restartKernel() {
                 :aria-checked="!defaultOpenCodeThinking"
                 @click="store.setDefaultThinking('opencode', '')"
               >
-                <span>默认</span>
-                <small>由 OpenCode 内核决定</small>
+                <span>{{ modelDefaultEffort ? effortLabel(modelDefaultEffort) : '不指定' }}</span>
+                <small>{{ modelDefaultEffort ? '未单独指定时采用' : '由 OpenCode 内核决定' }}</small>
               </button>
               <button
                 v-for="level in defaultOpenCodeEfforts"
@@ -664,7 +889,32 @@ async function restartKernel() {
               </button>
             </div>
             <p v-else class="bp-kimi-settings-note">{{ store.models.length ? '当前默认模型没有可选思考强度。' : '模型列表尚未加载，刷新后可选思考强度。' }}</p>
-            <p class="bp-kimi-settings-note">选定后，新建的 OpenCode 对话会以该思考强度（variant）请求模型；选「默认」则由 OpenCode 内核决定。</p>
+            <p class="bp-kimi-settings-note">选定后，新建的 OpenCode 对话会以该思考强度（variant）请求模型；未单独指定时采用模型默认档位{{ modelDefaultEffort ? `（${effortLabel(modelDefaultEffort)}）` : '' }}。</p>
+          </div>
+        </template>
+
+        <template v-else-if="tab === 'permission'">
+          <div class="bp-kimi-settings-group">
+            <div class="bp-kimi-settings-row">
+              <span>默认权限</span>
+              <strong>{{ defaultPermissionLabel }}</strong>
+            </div>
+            <div class="bp-oc-provider-list bp-oc-permission-list" role="radiogroup" aria-label="默认权限">
+              <button
+                v-for="option in permissionModes"
+                :key="option.id"
+                type="button"
+                class="bp-oc-provider"
+                :class="{ active: store.defaultPermission === option.id }"
+                role="radio"
+                :aria-checked="store.defaultPermission === option.id"
+                @click="store.setDefaultPermission(option.id)"
+              >
+                <span>{{ option.label }}</span>
+                <small>{{ option.hint }}</small>
+              </button>
+            </div>
+            <p class="bp-kimi-settings-note">默认权限只影响新建对话；已有对话继续使用各自的权限模式。</p>
           </div>
         </template>
 
@@ -731,7 +981,13 @@ async function restartKernel() {
 .bp-oc-provider:hover { background: var(--bm-bg-hover); }
 .bp-oc-provider.active { border-color: var(--bm-accent-blue); background: color-mix(in srgb, var(--bm-accent-blue) 7%, transparent); }
 .bp-oc-provider small { color: var(--bm-text-muted); font: 9.5px var(--bm-font-data); }
+.bp-oc-permission-list { max-height: none; }
+.bp-oc-permission-list .bp-oc-provider { flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 9px; }
+.bp-oc-permission-list .bp-oc-provider small { font: 10.5px/1.5 var(--bm-font-body); }
 .bp-oc-connect { display: flex; flex-direction: column; gap: 6px; padding-top: 4px; }
+.bp-oc-oauth-box { display: flex; flex-direction: column; gap: 6px; padding: 7px 8px; border: 1px solid var(--bm-border-subtle); border-radius: 8px; background: var(--bm-bg-sidebar); }
+.bp-oc-divider { display: flex; align-items: center; gap: 8px; color: var(--bm-text-muted); font-size: 10.5px; }
+.bp-oc-divider::before, .bp-oc-divider::after { content: ''; height: 1px; flex: 1; background: var(--bm-border-subtle); }
 .bp-oc-cred-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; }
 .bp-oc-skill-source { display: flex; flex-direction: column; gap: 2px; padding: 5px 7px; border-radius: 6px; background: var(--bm-bg-sidebar); font-size: 10.5px; }
 .bp-oc-skill-source span { color: var(--bm-text-secondary); }
@@ -754,7 +1010,7 @@ async function restartKernel() {
 .bp-oc-back:hover { background: var(--bm-bg-hover); color: var(--bm-text-primary); }
 .bp-oc-avatar { display: grid; width: 26px; height: 26px; place-items: center; border-radius: 7px; background: color-mix(in srgb, var(--bm-text-primary) 8%, transparent); color: var(--bm-text-secondary); font-size: 12px; font-weight: 600; }
 .bp-oc-editor-name { max-width: 320px; overflow: hidden; font-size: 13px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
-.bp-oc-protocol-pill { padding: 2px 7px; border: 1px solid var(--bm-border-default); border-radius: 999px; color: var(--bm-text-secondary); font: 9.5px/1.35 var(--bm-font-mono, ui-monospace, monospace); }
+.bp-oc-protocol-pill { max-width: 210px; overflow: hidden; padding: 2px 7px; border: 1px solid var(--bm-border-default); border-radius: 999px; color: var(--bm-text-secondary); font: 9.5px/1.35 var(--bm-font-mono, ui-monospace, monospace); text-overflow: ellipsis; white-space: nowrap; }
 .bp-oc-editor-form { display: flex; flex-direction: column; gap: 12px; }
 .bp-oc-field { display: flex; flex-direction: column; gap: 5px; }
 .bp-oc-label { display: inline-flex; align-items: baseline; gap: 4px; color: var(--bm-text-secondary); font-size: 11.5px; }
@@ -775,7 +1031,7 @@ async function restartKernel() {
 .bp-oc-check small { color: var(--bm-text-muted); font-size: 10.5px; }
 .bp-oc-models-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .bp-oc-models-head .bm-btn { height: 26px; padding: 0 10px; font-size: 11px; }
-.bp-oc-model-labels, .bp-oc-model-row { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.8fr) minmax(0, 1fr) 26px; gap: 8px; align-items: center; }
+.bp-oc-model-labels, .bp-oc-model-row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.72fr) minmax(0, 0.9fr) minmax(0, 0.9fr) 26px; gap: 8px; align-items: center; }
 .bp-oc-model-labels { margin-bottom: -6px; color: var(--bm-text-secondary); font-size: 11px; }
 .bp-oc-model-row .bm-form-control { height: 32px; padding: 5px 9px; font-size: 12px; }
 .bp-oc-trash { display: grid; width: 26px; height: 26px; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--bm-text-muted); }
